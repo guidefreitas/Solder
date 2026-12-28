@@ -231,9 +231,9 @@ float SolderProcessor::slowestBlock() const noexcept { return *std::max_element 
 void SolderProcessor::followLoad()
 {
     modes->refresh(); const auto now = juce::Time::getMillisecondCounter(); const double dt = juce::jlimit (0.0, 1.0, (now - std::exchange (lastTick, now)) * 0.001);
-    const auto r = meter.taken(); recent[recentPos] = r.slowest; recentPos = (recentPos + 1) % recent.size();
+    auto r = meter.taken(); recent[recentPos] = r.slowest; recentPos = (recentPos + 1) % recent.size();
     const bool sound = playing.exchange (0) > 0.003f, starting = now - preparedAt.load() < 1500; bool busy = now - preparedAt.load() < 500; for (auto& s : slots) busy = busy || (s->loaded() && s->engine.isBuilding());
-    if (amp().drawing != playedWith) { playedWith = amp().drawing; autoQuality.restart(); }        // another amp starts at its best
+    if (amp().drawing != playedWith) { playedWith = amp().drawing; autoQuality.restart(); r.high = r.blocks = 0; r.slowest = 0; }        // another amp starts at its best: these blocks were the old one's
     const auto all = steps(); std::vector<float> costs; for (size_t i = 0; i + 1 < all.size(); ++i) costs.push_back (all[i].cost);
     if (qualityMode() == QualityMode::automatic) autoQuality.update (dt, r, sound, busy, costs); else autoQuality.restart();
     for (auto& s : slots) if (s->loaded()) s->engine.setQuality (qualityFor (*s));

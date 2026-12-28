@@ -344,7 +344,13 @@ static void autoQuality()
     Rig rig (QualityMode::automatic); rig.prepare(); ui ([&] { rig.p->amp().setSchematic (factoryAmp ("Mark IIC"), CircuitSlot::newAmp); }); rig.settle(); juce::Thread::sleep (2200); const auto* before = rig.p->amp().engine.live(); juce::ignoreUnused (before);
     auto load = [&] (double wall) { for (int i = 0; i < 12; ++i) { rig.p->meter.add (wall, wall, false); rig.play (0.01); juce::Thread::sleep (30); } rig.settle(); rig.play (0.05); }; ui ([&] { rig.p->clearDropouts(); }); load (0.85);
     ui ([&] { check (rig.p->stepsDown() >= 1 && rig.p->amp().engine.live()->isSplit(), "Auto splits the amp first"); }); load (1.3); load (1.3); ui ([&] { check (rig.p->amp().engine.live()->internalRate() == 48000, "then lowers the rate"); check (rig.p->dropouts().count > 0 && rig.p->dropouts().reason.isNotEmpty(), "dropouts are counted and explained"); rig.p->clearDropouts(); check (rig.p->dropouts().count == 0, "and can be reset"); });
-    ui ([&] { rig.p->amp().setSchematic (factoryAmp ("Champ"), CircuitSlot::newAmp); }); juce::Thread::sleep (120); ui ([&] { check (rig.p->stepsDown() == 0, "another amp starts at its best"); });
+    // The new amp is ready before Solder looks at the meter again, which still holds the old amp's slow blocks: they say nothing about the new one
+    ui ([&]
+    {
+        auto& s = rig.p->amp(); s.setSchematic (factoryAmp ("Champ"), CircuitSlot::newAmp); for (int i = 0; i < 3000 && s.engine.isBuilding(); ++i) { s.engine.finishNow(); juce::Thread::sleep (1); }
+        check (! s.engine.isBuilding(), "the new amp is ready"); for (int i = 0; i < 12; ++i) rig.p->meter.add (0.9, 0.9, false);
+    });
+    int down = -1; for (int i = 0; i < 100 && down != 0; ++i) { juce::Thread::sleep (30); ui ([&] { down = rig.p->stepsDown(); }); } check (down == 0, "another amp starts at its best");
 }
 
 #if JUCE_MAC
