@@ -354,6 +354,8 @@ static void equalizerFilters()
             near (20 * std::log10 (toneOf (b, 0, f, rate) / 0.5), want, 0.05, juce::String (f) + " Hz at " + juce::String (rate)); near (toneOf (b, 1, f, rate) / toneOf (b, 0, f, rate), 0.25, 1e-3, "right channel");
         }
     }
+    // Without points nothing changes, also when 0 dB has a rounding error, as on Apple silicon
+    for (double level : { 2.7e-7, -2.7e-7 }) { Equalizer e; e.prepare (sr); float l[256], r[256]; bool same = true; for (int i = 0; i < 256; ++i) l[i] = r[i] = 0.5f - (float) i * 1e-5f; e.process (l, r, 256, {}, true, level); for (int i = 0; i < 256; ++i) same = same && l[i] == 0.5f - (float) i * 1e-5f && r[i] == l[i]; check (same, "0 dB without points leaves every sample as it was"); }
     // Moving, switching and retyping points while a low tone plays: no clicks, nothing runs away
     Equalizer e; e.prepare (sr); Equalizer::Bands w; juce::Random rnd (11); float last = 0, step = 0, prior = 0, top = 0; bool on = true; double level = 0; const int N = 256;
     for (int k = 0; k < 6000; ++k)

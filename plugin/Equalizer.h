@@ -64,7 +64,8 @@ public:
     /** In place. Adding, removing, switching and changing the kind of a point fades over a few milliseconds; everything else glides. Without points, the sound passes untouched. */
     void process (float* left, float* right, int n, const Bands& want, bool on, double levelDb) noexcept
     {
-        const double wantLevel = on ? std::pow (10.0, levelDb / 20) : 1.0; bool idle = level == 1 && wantLevel == 1;
+        const double wantLevel = on && std::abs (levelDb) > 0.001 ? std::pow (10.0, levelDb / 20) : 1.0;       // a 0 dB setting can arrive as 0.0000003, depending on how the processor rounds
+        bool idle = level == 1 && wantLevel == 1;
         for (size_t i = 0; i < bands.size(); ++i) idle = idle && bands[i].mix == 0 && ! (on && want[i].on && want[i].type != EqBand::unused); if (idle) { fresh = false; return; }
         const double glide = 1 - std::exp (-chunk / (0.012 * rate)), fade = 1 / (0.008 * rate), slew = 1 - std::exp (-1 / (0.012 * rate)); if (fresh) level = wantLevel;
         for (int pos = 0; pos < n; pos += chunk)
