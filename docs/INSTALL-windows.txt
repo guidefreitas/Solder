@@ -7,11 +7,17 @@ Solder for Windows (64-bit Windows 10 or 11)
 These builds aren't signed, so Windows warns you the first time you open the app:
 click More info, then Run anyway.
 
-For the shortest delay in the app, open Audio settings and choose "Windows Audio (Exclusive Mode)"
-and the smallest buffer that plays without crackling. The app doesn't use ASIO drivers.
-In a DAW, the DAW's own audio driver is used, ASIO included.
+For the shortest delay in the app, open Audio settings, choose ASIO and your interface's driver, and
+the smallest buffer that plays without crackling. If your interface has no ASIO driver, try
+"Windows Audio (Exclusive Mode)". In a DAW, the DAW's own audio settings count.
 
 Training NAM models from the app works on macOS and Linux only. Playing .nam files works here.
+
+Solder's own code is under the Apache License 2.0. Solder.exe also contains Steinberg's ASIO
+interface, used under the GNU General Public License version 3, so Solder.exe as a whole is
+distributed under those terms. Both texts are in the Licences folder. Source code:
+https://github.com/guidefreitas/Solder
+ASIO is a trademark of Steinberg Media Technologies GmbH.
 
 The demo guitar recording is from DryGuitarSamples by Mike Oliphant (CC BY 4.0), edited.
 https://github.com/mikeoliphant/DryGuitarSamples

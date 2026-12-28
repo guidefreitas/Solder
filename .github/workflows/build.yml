@@ -36,6 +36,9 @@ jobs:
           $app = Start-Process "$dir/Solder.exe" -ArgumentList "--render `"$PWD/assets/demo_riff.flac`" `"$env:RUNNER_TEMP/out.wav`" AA964 Volume=6" -PassThru
           if (-not $app.WaitForExit(300000)) { $app.Kill(); throw 'The app did not finish rendering' }
           if ($app.ExitCode -ne 0 -or (Get-Item "$env:RUNNER_TEMP/out.wav").Length -lt 100000) { throw "Rendering with the app failed, exit code $($app.ExitCode)" }
+          $text = [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes("$dir/Solder.exe")).Replace("`0", '')
+          if (-not $text.Contains('software\asio')) { throw 'The app was built without ASIO' }
+          if ((Get-ChildItem "$dir/Licences").Count -ne 3) { throw 'Licence texts are missing from the zip' }
           # Tracktion's plugin checker does here what Apple's auval does on the Mac
           Invoke-WebRequest https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Windows.zip -OutFile "$env:RUNNER_TEMP/pluginval.zip"
           Expand-Archive "$env:RUNNER_TEMP/pluginval.zip" "$env:RUNNER_TEMP/pluginval"

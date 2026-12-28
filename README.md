@@ -102,7 +102,7 @@ The zip ends up in `build-windows\`. Clang isn't optional in practice: the solve
 
 What's different on Windows:
 
-- **Audio drivers:** the app uses Windows' own audio, not ASIO. In Audio settings, choose *Windows Audio (Exclusive Mode)* for the shortest delay. In a DAW, the DAW's driver counts, ASIO included. `build_windows.ps1 -Asio` builds the app with ASIO; such a build is under the GPLv3 unless you have Steinberg's own licence.
+- **Audio drivers:** for the shortest delay in the app, set Audio settings to *ASIO* and pick your interface's driver. Without one, try *Windows Audio (Exclusive Mode)*. In a DAW, the DAW's driver counts. ASIO puts the Windows app under the GPLv3, unless you have Steinberg's own licence; `build_windows.ps1 -NoAsio` leaves it out.
 - **NAM training** from the app needs a Mac or Linux. Playing `.nam` files works.
 - **Command line:** PowerShell doesn't wait for a windowed app, so render with `Start-Process -Wait .\Solder.exe -ArgumentList '--render in.wav out.wav "AA964"'`.
 

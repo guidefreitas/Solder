@@ -19,7 +19,7 @@ if (MSVC)
 endif()
 option (SOLDER_BUILD_TESTS "Build the command-line test tools" ON)
 option (SOLDER_COPY_PLUGINS "Install the plugins into the user plugin folders after building" OFF)
-option (SOLDER_ASIO "Windows: let the app use ASIO drivers. Steinberg's ASIO files are under the GPLv3 or Steinberg's own licence, and so is a build with them" OFF)
+option (SOLDER_ASIO "Windows: let the app use ASIO drivers. Steinberg's ASIO files are under the GPLv3 or Steinberg's own licence, and so is a build with them" ON)
 
 # JUCE: point SOLDER_JUCE_PATH at an existing checkout, otherwise it is downloaded.
 set (SOLDER_JUCE_PATH "" CACHE PATH "Existing JUCE checkout")

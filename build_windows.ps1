@@ -1,8 +1,8 @@
 # Builds Solder on Windows and packs the app and the VST3 into a zip. Installs nothing.
 #   powershell -ExecutionPolicy Bypass -File build_windows.ps1          build, test and pack
-#   ... build_windows.ps1 -Asio                                         the app can also use ASIO drivers (GPLv3, see README.md)
+#   ... build_windows.ps1 -NoAsio                                       leave out ASIO, and with it the GPLv3 (see README.md)
 # Needs Visual Studio or its Build Tools, with "Desktop development with C++" and "C++ Clang tools for Windows".
-param ([switch] $Asio)
+param ([switch] $NoAsio)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 function Run { $exe, $rest = $args; & $exe @rest; if ($LASTEXITCODE -ne 0) { throw "$exe failed with exit code $LASTEXITCODE" } }
@@ -15,7 +15,7 @@ if (-not $cmake) {       # Visual Studio brings its own
 }
 $out = 'build-windows/out'
 Write-Host '== Configuring (the first run downloads JUCE)'
-Run $cmake -S . -B $out -A x64 -T ClangCL "-DSOLDER_ASIO=$(if ($Asio) { 'ON' } else { 'OFF' })"
+Run $cmake -S . -B $out -A x64 -T ClangCL "-DSOLDER_ASIO=$(if ($NoAsio) { 'OFF' } else { 'ON' })"
 Write-Host '== Building (a few minutes)'
 Run $cmake --build $out --config Release --parallel $env:NUMBER_OF_PROCESSORS
 Write-Host '== Checking the circuit solver on this PC'
@@ -31,5 +31,12 @@ Remove-Item $pkg, $zip -Recurse -Force -ErrorAction SilentlyContinue
 New-Item $pkg -ItemType Directory | Out-Null
 Copy-Item $app, $vst3 $pkg -Recurse
 Get-Content docs/INSTALL-windows.txt | Set-Content "$pkg/INSTALL.txt"        # with Windows line endings
+New-Item "$pkg/Licences" -ItemType Directory | Out-Null
+Copy-Item LICENSE "$pkg/Licences/Solder (Apache 2.0).txt"
+if (-not $NoAsio) {
+    $asio = Get-ChildItem $out -Recurse -Filter LICENSE.txt | Where-Object { $_.FullName -like '*juce_audio_devices*asio*' } | Select-Object -First 1
+    Copy-Item $asio.FullName "$pkg/Licences/Steinberg ASIO.txt"
+    Copy-Item docs/licences/GPL-3.0.txt "$pkg/Licences/GPL 3.0.txt"
+}
 Compress-Archive $pkg $zip; Remove-Item $pkg -Recurse -Force
 Write-Host "Packed $zip"
