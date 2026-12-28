@@ -4,7 +4,7 @@ A guitar amp and pedal simulator that simulates the actual circuits. Every resis
 
 ![The amp page with panel controls, live tube readings and the input/output scope](docs/amp.png)
 
-- **Twenty-one amps, drawn part by part** from factory schematics (five from owners' and builders' drawings), and an editor for changing them or drawing your own.
+- **Twenty-two amps, drawn part by part** from factory schematics (five from owners' and builders' drawings), and an editor for changing them or drawing your own.
 - **Nine pedals, simulated the same way**: Tube Screamer, SD-1, RAT, Fuzz Face, Klon Centaur, Nobels ODR-Mini 2, Rangemaster, Schaffer Replica and the Boss NS-2 noise gate, plus a starter circuit for building your own.
 - **Real circuit simulation in real time.** The whole amp, power supply included, is solved as one system with the methods SPICE uses, and matches ngspice closely (figures below).
 - **Live measurements.** Click any wire for its voltage and waveform, watch tube currents and dissipation, and compare input and output on a two-channel scope.
@@ -25,6 +25,7 @@ A guitar amp and pedal simulator that simulates the actual circuits. Every resis
 | Fender '65 Deluxe Reverb AB763 | Fender schematic |
 | Fender Champ 5F1 | Fender schematic |
 | Marshall JCM800 2203 | Marshall preamp and output stage drawings, 1988 |
+| Marshall JCM800 2203 Zakk Wylde (2203ZW) | The 2203 drawings above, with 6550s and the bias parts technicians report for Marshall's 6550 amps; no drawing of the 2203ZW was found |
 | Vox AC30 Top Boost | Vox Sound circuit diagram, February 1971 |
 | Vox AC4 (single-ended Class A) | Vox drawing V-1-1, US version |
 | Fender Twin 5F8-A | Fender schematic |
