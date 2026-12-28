@@ -1,4 +1,6 @@
-# Builds the Mac plugins and app on every push. Pushing a version tag (v1.1.0) also publishes the build as a release.
+# Builds the Mac and Windows plugins and app on every push. Pushing a version tag (v1.1.0) also publishes the build as a release.
+# The Mac job makes the release. The Windows zip joins it afterwards, so a failed Windows build never holds the release up:
+# fix or re-run it, and the zip is added then.
 name: build
 on:
   push:
@@ -18,3 +20,41 @@ jobs:
       - if: startsWith(github.ref, 'refs/tags/v')
         env: { GH_TOKEN: '${{ github.token }}' }
         run: gh release create "$GITHUB_REF_NAME" build-mac/Solder-*-mac-universal.zip --title "Solder ${GITHUB_REF_NAME#v}" --notes-file "docs/releases/$GITHUB_REF_NAME.md"
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./build_windows.ps1
+      - name: Try the packed app and plugin
+        run: |
+          Expand-Archive (Get-Item build-windows/Solder-*-windows-x64.zip) "$env:RUNNER_TEMP/try"
+          $dir = (Get-Item "$env:RUNNER_TEMP/try/Solder-*").FullName
+          $app = Start-Process "$dir/Solder.exe" -ArgumentList "--render `"$PWD/assets/demo_riff.flac`" `"$env:RUNNER_TEMP/out.wav`" AA964 Volume=6" -PassThru
+          if (-not $app.WaitForExit(300000)) { $app.Kill(); throw 'The app did not finish rendering' }
+          if ($app.ExitCode -ne 0 -or (Get-Item "$env:RUNNER_TEMP/out.wav").Length -lt 100000) { throw "Rendering with the app failed, exit code $($app.ExitCode)" }
+          # Tracktion's plugin checker does here what Apple's auval does on the Mac
+          Invoke-WebRequest https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Windows.zip -OutFile "$env:RUNNER_TEMP/pluginval.zip"
+          Expand-Archive "$env:RUNNER_TEMP/pluginval.zip" "$env:RUNNER_TEMP/pluginval"
+          $check = Start-Process "$env:RUNNER_TEMP/pluginval/pluginval.exe" -ArgumentList "--strictness-level 5 --validate-in-process --output-dir `"$env:RUNNER_TEMP/pluginval`" --validate `"$dir/Solder.vst3`"" -PassThru
+          if (-not $check.WaitForExit(900000)) { $check.Kill(); $code = 'timeout' } else { $code = $check.ExitCode }
+          Get-ChildItem "$env:RUNNER_TEMP/pluginval/*.txt" | Get-Content -Tail 60
+          if ($code -ne 0) { throw "pluginval: $code" }
+          Write-Host 'pluginval: PASS'
+      - uses: actions/upload-artifact@v4
+        with: { name: Solder-windows, path: build-windows/Solder-*-windows-x64.zip }
+
+  windows-release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [mac, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: Solder-windows }
+      - env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh release upload "$GITHUB_REF_NAME" Solder-*-windows-x64.zip --clobber --repo "$GITHUB_REPOSITORY"

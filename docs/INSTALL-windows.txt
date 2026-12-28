@@ -1,0 +1,17 @@
+Solder for Windows (64-bit Windows 10 or 11)
+
+1. Solder.exe: put it anywhere and open it. There is nothing to install.
+2. Solder.vst3: copy the whole folder to C:\Program Files\Common Files\VST3
+   Windows asks for permission. Then rescan plugins in your DAW.
+
+These builds aren't signed, so Windows warns you the first time you open the app:
+click More info, then Run anyway.
+
+For the shortest delay in the app, open Audio settings and choose "Windows Audio (Exclusive Mode)"
+and the smallest buffer that plays without crackling. The app doesn't use ASIO drivers.
+In a DAW, the DAW's own audio driver is used, ASIO included.
+
+Training NAM models from the app works on macOS and Linux only. Playing .nam files works here.
+
+The demo guitar recording is from DryGuitarSamples by Mike Oliphant (CC BY 4.0), edited.
+https://github.com/mikeoliphant/DryGuitarSamples

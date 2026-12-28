@@ -1,6 +1,6 @@
 # Solder
 
-A guitar amp and pedal simulator that simulates the actual circuits. Every resistor, capacitor, tube, transformer and the power supply is a component you can see, edit and replace. AU and VST3 plugins, plus a standalone app, for macOS.
+A guitar amp and pedal simulator that simulates the actual circuits. Every resistor, capacitor, tube, transformer and the power supply is a component you can see, edit and replace. AU and VST3 plugins, plus a standalone app, for macOS. On Windows, the VST3 and the app.
 
 ![The amp page with panel controls, live tube readings and the input/output scope](docs/amp.png)
 
@@ -87,7 +87,24 @@ This builds everything and installs it for your user:
 
 It finishes by running the solver tests and Apple's `auval` on the Audio Unit. Add `--universal` to build for Intel and Apple silicon.
 
-On Linux or Windows: `cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build` (VST3 and app). Windows is untested.
+On Linux: `cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build` (VST3 and app).
+
+## Install on Windows
+
+Every push to `main` builds a zip for 64-bit Windows 10 and 11 with `Solder.exe`, `Solder.vst3` and instructions. It is on the run's page under [Actions](https://github.com/guidefreitas/Solder/actions/workflows/build.yml), and releases after 1.4.0 have it too. It has been through the automatic tests on Windows, but hardly been played there yet.
+
+To build it yourself, install [Visual Studio](https://visualstudio.microsoft.com/downloads/) (Community or the Build Tools) with *Desktop development with C++* and its optional component *C++ Clang tools for Windows*, plus [Git](https://git-scm.com/downloads/win). Then, in PowerShell:
+
+    cd path\to\Solder
+    powershell -ExecutionPolicy Bypass -File build_windows.ps1
+
+The zip ends up in `build-windows\`. Clang isn't optional in practice: the solver's fast paths are written for it, and with Microsoft's own compiler many amps are too slow to play.
+
+What's different on Windows:
+
+- **Audio drivers:** the app uses Windows' own audio, not ASIO. In Audio settings, choose *Windows Audio (Exclusive Mode)* for the shortest delay. In a DAW, the DAW's driver counts, ASIO included. `build_windows.ps1 -Asio` builds the app with ASIO; such a build is under the GPLv3 unless you have Steinberg's own licence.
+- **NAM training** from the app needs a Mac or Linux. Playing `.nam` files works.
+- **Command line:** PowerShell doesn't wait for a windowed app, so render with `Start-Process -Wait .\Solder.exe -ArgumentList '--render in.wav out.wav "AA964"'`.
 
 ## Using it
 

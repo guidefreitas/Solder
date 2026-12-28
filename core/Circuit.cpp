@@ -4,6 +4,9 @@
 #include <cstring>
 #include <algorithm>
 #include <cstdint>
+#if defined(_MSC_VER)
+ #include <intrin.h>
+#endif
 
 #if defined(__GNUC__) || defined(__clang__)
  #define SOLDER_RESTRICT __restrict__
@@ -66,6 +69,18 @@ template <int> static SOLDER_INLINE void gemvBody (double* SOLDER_RESTRICT y, co
 }
 static void gemvBase (double* y, const double* z, int rows, int cols, const double* x) noexcept { gemvBody<0> (y, z, rows, cols, x); }
 #if (defined(__x86_64__) || defined(_M_X64)) && (defined(__GNUC__) || defined(__clang__))
+#if defined(_MSC_VER)
+// __builtin_cpu_supports needs Clang's runtime library, which isn't linked on Windows, so ask the processor itself
+__attribute__((target ("xsave"))) static bool cpuHasAvx2() noexcept
+{
+    int r[4]; __cpuid (r, 0); if (r[0] < 7) return false;
+    __cpuid (r, 1); const bool fma = (r[2] >> 12) & 1, osxsave = (r[2] >> 27) & 1, avx = (r[2] >> 28) & 1;
+    if (! (fma && osxsave && avx) || (_xgetbv (0) & 6) != 6) return false;         // Windows must also save the wide registers
+    __cpuidex (r, 7, 0); return (r[1] >> 5) & 1;
+}
+#else
+static bool cpuHasAvx2() noexcept { __builtin_cpu_init(); return __builtin_cpu_supports ("avx2") && __builtin_cpu_supports ("fma"); }
+#endif
 __attribute__((target ("avx2,fma"))) static void gemvAvx2 (double* SOLDER_RESTRICT y, const double* SOLDER_RESTRICT z, int rows, int cols, const double* SOLDER_RESTRICT x) noexcept
 {
     int c = 0;
@@ -78,7 +93,8 @@ __attribute__((target ("avx2,fma"))) static void gemvAvx2 (double* SOLDER_RESTRI
     for (; c < cols; ++c, z += rows) { const double a = x[c]; for (int r = 0; r < rows; ++r) y[r] += z[r] * a; }
 }
 using GemvFn = void (*) (double*, const double*, int, int, const double*) noexcept;
-static const GemvFn gemv = (__builtin_cpu_init(), __builtin_cpu_supports ("avx2") && __builtin_cpu_supports ("fma")) ? gemvAvx2 : gemvBase;
+static const bool hasAvx2 = cpuHasAvx2();
+static const GemvFn gemv = hasAvx2 ? gemvAvx2 : gemvBase;
 #else
 static constexpr auto gemv = gemvBase;
 #endif
@@ -210,7 +226,6 @@ SOLDER_AVX2 static bool eliminateAvx2 (double* a, double* b, int na, int st) noe
 SOLDER_AVX2 static void triodesAvx2 (const double* k, const int* port, const double* v, double* cur, double* D) noexcept { triodesBody<1> (k, port, v, cur, D); }
 static bool eliminateBase (double* a, double* b, int na, int st) noexcept { return eliminateBody<0> (a, b, na, st); }
 static void triodesBase (const double* k, const int* port, const double* v, double* cur, double* D) noexcept { triodesBody<0> (k, port, v, cur, D); }
-static const bool hasAvx2 = (__builtin_cpu_init(), __builtin_cpu_supports ("avx2") && __builtin_cpu_supports ("fma"));
 static const auto eliminate = hasAvx2 ? eliminateAvx2 : eliminateBase;
 static const auto evalTriodes = hasAvx2 ? triodesAvx2 : triodesBase;
 #else

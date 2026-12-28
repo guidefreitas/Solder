@@ -20,6 +20,9 @@ public:
         folder.onClick = [this] { chooser = std::make_unique<juce::FileChooser> ("Save NAM models in", dest); chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories, [this] (auto& c) { if (c.getResult() != juce::File()) { dest = c.getResult(); folder.setButtonText (shortPath (dest)); } }); };
         go.onClick = [this] { if (isThreadRunning()) stop(); else start(); }; reveal.onClick = [this] { result.revealToUser(); }; reveal.setVisible (false); bar.setVisible (false); bar.setPercentageDisplay (false);
         status = toolsReady() ? "The circuits and their knobs are captured as they are now." : "The first run downloads the training tools (Python, PyTorch, MLX): about 1 GB, into Library/Application Support/Solder.";
+       #if JUCE_WINDOWS
+        status = "Training from the app works on macOS and Linux only. A model trained there plays on the NAM page here."; go.setEnabled (false);
+       #endif
         addChildComponent (summary); addChildComponent (listen); listen.setTooltip ("Load it next to the circuit and switch between them"); listen.onClick = [this] { if (onListen) onListen (result); }; addChildComponent (again); again.onClick = [this] { showForm(); status = "The circuits and their knobs are captured as they are now."; detail.clear(); };
         setSize (560, 372);
     }
