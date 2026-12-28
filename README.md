@@ -4,7 +4,7 @@ A guitar amp and pedal simulator that simulates the actual circuits. Every resis
 
 ![The amp page with panel controls, live tube readings and the input/output scope](docs/amp.png)
 
-- **Ten amps, drawn part by part** from factory schematics (one from owners' tracings), and an editor for changing them or drawing your own.
+- **Fifteen amps, drawn part by part** from factory schematics (one from owners' tracings), and an editor for changing them or drawing your own.
 - **Four pedals, simulated the same way**: Tube Screamer, SD-1, RAT and Fuzz Face, plus a starter circuit for building your own.
 - **Real circuit simulation in real time.** The whole amp, power supply included, is solved as one system with the methods SPICE uses, and matches ngspice closely (figures below).
 - **Live measurements.** Click any wire for its voltage and waveform, watch tube currents and dissipation, and compare input and output on a two-channel scope.
@@ -33,6 +33,11 @@ A guitar amp and pedal simulator that simulates the actual circuits. Every resis
 | Fender Twin Reverb AB763 | Fender schematic |
 | Matchless DC-30 | Owner's hand-drawn schematic of an early amp, with voltages |
 | Mesa/Boogie Dual Rectifier (four 6L6s) | Owner's schematic traced from an RF-1F board, June 1993, with voltages |
+| Fender Bassman 5F6-A | Fender schematic |
+| Marshall JTM45 | Marshall "JTM 45 basic schematic for trem amps", without the tremolo |
+| Marshall 1987 50 W Plexi | Unicord/Marshall drawing 70-19-11, July 1970 |
+| Hiwatt DR103 | Drawing in the Hiwatt owner's manual |
+| Orange OR120 (Graphic, MkII) | 1972 circuit as redrawn by B. Hickmott, 2004 |
 
 Each amp's notes list what isn't on the drawings and had to be estimated.
 
@@ -85,7 +90,9 @@ Editing a circuit:
 - Click a part to change its value, tube type or model parameters. The Parts list tab shows everything as an editable table.
 - Click a wire to see its voltage and waveform.
 - Pick a part on the left and click the board to place it. `W` draws wires, `R` rotates, `F` flips, `Backspace` deletes, `Cmd-Z` undoes, `0` fits the view.
-- Give a pot or switch a panel name and it becomes a knob, and a host-automatable parameter (up to 16). A rotary switch with a name becomes a knob that steps through its contacts. Controls of the same kind with the same name are ganged and share one knob.
+- Give a pot or switch a panel name and it becomes a knob, and a host-automatable parameter (up to 16). Controls of the same kind with the same name are ganged and share one knob.
+- A rotary switch that connects one contact at a time is a part of its own: name it and it becomes a stepped knob. The Matchless DC-30's Tone is one.
+- A rotary switch whose contacts stay closed as you turn further is several switches with the same panel name. Set `steps` to its number of positions, and `from` on each switch to the first position in which it is closed. The Orange OR120's F.A.C. is one.
 - If an edit doesn't work electrically, the problem is listed and the last working version keeps playing.
 - New amps: amp name menu > New empty amp, or start from "Starter: one gain stage". A circuit needs one Guitar input and one Output probe. Amps save as readable text files in `Documents/Solder Amps`.
 - Export SPICE netlist (same menu) writes a deck for ngspice with the same device equations.
@@ -177,6 +184,9 @@ The whole amp is one system of equations, solved with the methods SPICE uses: mo
 - Mark IIC+ against ngspice at 96 kHz: 0.02 % RMS error on the rhythm channel, 0.03 % on the lead channel. The Dual Rectifier is the heaviest amp to run and the Mark IIC+ comes next, at about a quarter more work than the S.I.R. Marshall.
 - 5150, Twin Reverb, DC-30 and Dual Rectifier against ngspice at 96 kHz: 0.003 to 0.1 % RMS error on every channel, except 0.2 % on the Twin's Vibrato channel.
 - Twin Reverb: supplies and bias within 2 % of Fender's printed voltages, preamp and phase inverter plates within 5 %. DC-30: all six supply voltages within 3 % of the drawing. Dual Rectifier: all 13 supply, bias and plate voltages checked are within 5 %. Peavey's drawing has no voltages, so the 5150's supply and bias were set to what owners measure (487 V and -55 V).
+- Bassman 5F6-A, JTM45, 1987, DR103 and OR120 against ngspice at 96 kHz: 0.01 to 0.08 % RMS error.
+- Bassman 5F6-A and JTM45: supplies, plates and bias within 10 % of the voltages on their drawings, leaving out two readings: the Bassman's phase inverter cathode, 26 % higher than drawn, and a JTM45 bias figure of 10.5 V, too low for KT66s at these voltages.
+- Hiwatt DR103: bias within 1 %, second stage plate 14 % and first stage plates 31 % above the drawing's figures. The 1987 and OR120 drawings give no voltages to check.
 - Pedals against ngspice at 96 kHz: 0.05 to 0.2 % RMS error, and 0.6 to 0.7 % for the RAT and Fuzz Face at full distortion.
 - Fuzz Face bias: Q1 at -0.6 V and Q2 at -4.9 V, where the published targets are -0.5 to -0.7 V and about -4.5 V.
 - Twin 5F8-A: supplies, bias and stage voltages within 5 % of the figures on Fender's schematic.
@@ -188,7 +198,7 @@ That shows the equations are solved correctly and the DC conditions are right. I
 
 Known limits:
 
-- The factory drawings don't give transformer internals. Those values are estimates (usually parts T1, T2, T3), and so are the reverb tank, the Deluxe Reverb's optocoupler, bias tap and speaker, the Champ's HT voltage and speaker, and the AC4's speaker and winding voltage.
+- The factory drawings don't give transformer internals. Those values are estimates (usually parts T1, T2, T3), and so are the reverb tank, the Deluxe Reverb's optocoupler, bias tap and speaker, the Champ's HT voltage and speaker, the AC4's speaker and winding voltage, and the 1987's and OR120's high voltage and bias.
 - Pedals don't load each other or see the amp's input impedance, except where a drawing includes the load.
 - The cabinets are models, not measurements, and haven't been compared with recordings. The speaker models are corrected by up to about 10 dB towards typical published curves, and the microphone curves are drawn by hand from memory of the makers' charts. They are not data for one speaker or microphone. A good measured IR may still sound more real.
 - The room is an empty box with flat walls, and a microphone doesn't disturb the sound around it.
@@ -203,4 +213,4 @@ Known limits:
 
 This project's own code has no licence yet, so all rights are reserved until one is added.
 
-NAM export uses [neural-amp-modeler](https://github.com/sdatkinson/neural-amp-modeler) by Steven Atkinson (MIT), downloaded at first use. NAM playback uses his [NeuralAmpModelerCore](https://github.com/sdatkinson/NeuralAmpModelerCore) (MIT) with [Eigen](https://eigen.tuxfamily.org) (MPL 2.0) and [JSON for Modern C++](https://github.com/nlohmann/json) (MIT). Built on [JUCE](https://juce.com) 9, which is dual-licensed: AGPLv3 or a commercial licence. Personal use is fine; if you distribute builds, one of those applies. The demo guitar is from [DryGuitarSamples](https://github.com/mikeoliphant/DryGuitarSamples) by Mike Oliphant ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), edited: see `assets/LICENSE-demo-riff.txt`. Fonts: Barlow and IBM Plex Mono (SIL Open Font License, texts in `assets/`). Fender, Princeton, Champ, Twin, Marshall, JCM800, Mesa/Boogie, Mark IIC+, Vox, AC30, AC4, Ibanez, Tube Screamer, Boss, ProCo, RAT and Fuzz Face are trademarks of their owners, and Slash is the guitarist's name; all are used only to identify the circuits being modelled. This project isn't affiliated with or endorsed by any of them.
+NAM export uses [neural-amp-modeler](https://github.com/sdatkinson/neural-amp-modeler) by Steven Atkinson (MIT), downloaded at first use. NAM playback uses his [NeuralAmpModelerCore](https://github.com/sdatkinson/NeuralAmpModelerCore) (MIT) with [Eigen](https://eigen.tuxfamily.org) (MPL 2.0) and [JSON for Modern C++](https://github.com/nlohmann/json) (MIT). Built on [JUCE](https://juce.com) 9, which is dual-licensed: AGPLv3 or a commercial licence. Personal use is fine; if you distribute builds, one of those applies. The demo guitar is from [DryGuitarSamples](https://github.com/mikeoliphant/DryGuitarSamples) by Mike Oliphant ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), edited: see `assets/LICENSE-demo-riff.txt`. Fonts: Barlow and IBM Plex Mono (SIL Open Font License, texts in `assets/`). Fender, Princeton, Champ, Twin, Bassman, Marshall, JCM800, Hiwatt, Orange, Mesa/Boogie, Mark IIC+, Vox, AC30, AC4, Ibanez, Tube Screamer, Boss, ProCo, RAT and Fuzz Face are trademarks of their owners, and Slash is the guitarist's name; all are used only to identify the circuits being modelled. This project isn't affiliated with or endorsed by any of them.

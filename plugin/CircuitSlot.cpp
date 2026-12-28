@@ -16,8 +16,7 @@ static std::vector<std::pair<juce::String, float>> panelDefaults (const Schemati
         if (isPanelControl (p.type) && ! p.get ("knob").empty())
         {
             const float set = p.type == PartType::Pot ? juce::jlimit (0.0f, 1.0f, juce::String (p.get ("set")).getFloatValue() / 10.0f)
-                            : p.type == PartType::Rotary ? juce::jlimit (0.0f, 1.0f, (std::round (juce::String (p.get ("set")).getFloatValue()) - 1) / juce::jmax (1.0f, std::round (juce::String (p.get ("positions")).getFloatValue()) - 1))
-                                                      : (((p.get ("set") == "closed") != (p.get ("on") == "open")) ? 1.0f : 0.0f);
+                                                      : (float) SwitchSetting (p).value;
             e.push_back ({ juce::String (p.get ("order")).getDoubleValue(), juce::String::fromUTF8 (p.name.c_str()), juce::String::fromUTF8 (p.get ("knob").c_str()), set, p.type == PartType::Switch });
         }
     std::stable_sort (e.begin(), e.end(), [] (auto& a, auto& b) { return a.order < b.order; });
@@ -112,7 +111,7 @@ Schematic CircuitSlot::schematicWithKnobs() const
         {
             if (p.type != type || p.get ("knob") != name) continue;
             if (type == PartType::Pot) p.params["set"] = juce::String (v * 10.0f, 2).toStdString();
-            else if (type == PartType::Rotary) p.params["set"] = std::to_string (1 + juce::roundToInt (v * (std::round (juce::String (p.get ("positions")).getFloatValue()) - 1)));
+            else if (const int steps = SwitchSetting (p).steps; steps > 2 || type == PartType::Rotary) p.params[type == PartType::Rotary ? "set" : "pos"] = std::to_string (1 + juce::roundToInt (v * (float) (steps - 1)));
             else if (type == PartType::Switch) p.params["set"] = ((v > 0.5f) != (p.get ("on") == "open")) ? "closed" : "open";
         }
     }
