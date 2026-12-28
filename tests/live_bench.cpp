@@ -5,8 +5,31 @@
 #include <iostream>
 #include <thread>
 #if JUCE_MAC
+ #include <AudioToolbox/AudioToolbox.h>
+ #include <AudioToolbox/AudioWorkInterval.h>
+ #include <libproc.h>
+ #include <mach/mach_time.h>
+ #include <os/workgroup.h>
+ #include <unistd.h>
 namespace juce { extern void initialiseNSApplication(); }
 #endif
+
+// macOS sets the processor's clock by how close a thread comes to the deadlines it announces. An audio device announces them for its
+// thread; without that a light load only gets a slow clock, and the times mean little. SOLDER_PLAIN=1 leaves it out, to compare.
+struct Deadlines
+{
+   #if JUCE_MAC
+    Deadlines() { if (getenv ("SOLDER_PLAIN") == nullptr) group = AudioWorkIntervalCreate ("live", OS_CLOCK_MACH_ABSOLUTE_TIME, nullptr); joined = group != nullptr && os_workgroup_join (group, &token) == 0; mach_timebase_info (&base); }
+    ~Deadlines() { if (joined) os_workgroup_leave (group, &token); }
+    void start (double period) { if (joined) { const auto now = mach_absolute_time(); os_workgroup_interval_start (group, now, now + (uint64_t) (period * 1e9 * base.denom / base.numer), nullptr); } }
+    void finish() { if (joined) os_workgroup_interval_finish (group, nullptr); }
+    /** Cycles and instructions of the whole process so far. */
+    static std::pair<double, double> work() { rusage_info_v4 r {}; proc_pid_rusage (getpid(), RUSAGE_INFO_V4, (rusage_info_t*) &r); return { (double) r.ri_cycles, (double) r.ri_instructions }; }
+    os_workgroup_interval_t group = nullptr; os_workgroup_join_token_s token {}; mach_timebase_info_data_t base {}; bool joined = false;
+   #else
+    void start (double) {} void finish() {} static std::pair<double, double> work() { return {}; } bool joined = false;
+   #endif
+};
 
 int main (int argc, char** argv)
 {
@@ -26,16 +49,18 @@ int main (int argc, char** argv)
         void run() override
         {
             juce::AudioBuffer<float> b (2, block); juce::MidiBuffer m; juce::int64 n = 0; const double period = block / rate; auto due = juce::Time::getMillisecondCounterHiRes() * 0.001 + period; const double notes[] = { 82.4, 123.5, 164.8, 207.7, 246.9, 329.6 };
+            Deadlines deadlines; if (deadlines.joined) std::cout << "with an audio device's deadlines" << std::endl;
             for (int s = 0; s < seconds; ++s)
             {
-                double worst = 0, sum = 0; int late = 0, count = 0;
+                const auto before = Deadlines::work(); double worst = 0, sum = 0; int late = 0, count = 0;
                 for (; n < (juce::int64) ((s + 1) * rate); n += block)
                 {
                     b.clear(); for (int i = 0; i < block; ++i) { const double t = (double) (n + i) / rate, since = std::fmod (t, 0.5); double x = 0; for (double f : notes) for (int h = 1; h < 6; ++h) x += std::sin (juce::MathConstants<double>::twoPi * f * h * since) / h; b.setSample (0, i, peak * 0.22f * (float) (x * std::exp (-since * 4) * juce::jmin (1.0, since * 800))); }
                     const double now = juce::Time::getMillisecondCounterHiRes() * 0.001; if (now < due - period) std::this_thread::sleep_for (std::chrono::duration<double> (due - period - now)); else if (now > due + 0.1) due = now + period;
-                    const auto t0 = juce::Time::getHighResolutionTicks(); p.processBlock (b, m); const double load = juce::Time::highResolutionTicksToSeconds (juce::Time::getHighResolutionTicks() - t0) / period; worst = juce::jmax (worst, load); sum += load; late += load > 1; ++count; due += period;
+                    deadlines.start (period); const auto t0 = juce::Time::getHighResolutionTicks(); p.processBlock (b, m); const double load = juce::Time::highResolutionTicksToSeconds (juce::Time::getHighResolutionTicks() - t0) / period; worst = juce::jmax (worst, load); sum += load; late += load > 1; ++count; deadlines.finish(); due += period;
                 }
-                const auto* q = p.amp().engine.live(); std::cout << juce::String (s + 1).paddedLeft (' ', 3) << " s: average " << juce::roundToInt (100 * sum / count) << "%, slowest " << juce::roundToInt (100 * worst) << "%, late " << late << " of " << count << ", amp at " << q->internalRate() / 1000 << " kHz" << (q->isSplit() ? ", split" : "") << std::endl;
+                const auto* q = p.amp().engine.live(); std::cout << juce::String (s + 1).paddedLeft (' ', 3) << " s: average " << juce::roundToInt (100 * sum / count) << "%, slowest " << juce::roundToInt (100 * worst) << "%, late " << late << " of " << count << ", amp at " << q->internalRate() / 1000 << " kHz" << (q->isSplit() ? ", split" : "");
+                const auto after = Deadlines::work(); if (after.first > 0) std::cout << ", " << juce::String ((after.first - before.first) * 1e-9 / (sum * period), 2) << " GHz, " << juce::String ((after.second - before.second) * 1e-9, 2) << " G instructions"; std::cout << std::endl;
             }
             juce::MessageManager::getInstance()->stopDispatchLoop();
         }
