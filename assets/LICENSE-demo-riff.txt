@@ -1,0 +1,7 @@
+demo_riff.flac is made from Sample5.wav and Sample4.wav of "DryGuitarSamples" by Mike Oliphant
+https://github.com/mikeoliphant/DryGuitarSamples
+
+Licensed under Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+
+Changes: the two recordings were joined, resampled from 44.1 to 48 kHz, reduced in level and faded at the ends.

@@ -23,7 +23,7 @@ part GND GND 48 34 r0
 part C C2 54 34 r1 value=20u
 part GND GND 54 37 r0
 part C C3 55 10 r0 value=10n
-part POT P2 62 14 r3m value=500k taper=audio mid=15 knob=Volume order=3 set=9.5
+part POT P2 62 14 r3m value=500k taper=audio mid=15 knob=Volume order=3 set=7.5
 part GND GND 62 18 r0
 part R RL 68 18 r1 value=1M
 part GND GND 68 21 r0

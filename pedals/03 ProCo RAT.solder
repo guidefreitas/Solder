@@ -39,7 +39,7 @@ part NET NET 92 15 r0 value=9V
 part R R9 92 26 r1 value=10k
 part GND GND 92 29 r0
 part C C10 97 22 r0 value=1u
-part POT P3 103 25 r3m value=100k taper=audio mid=15 knob=Volume order=3 set=7
+part POT P3 103 25 r3m value=100k taper=audio mid=15 knob=Volume order=3 set=5
 part GND GND 103 29 r0
 part OUT OUT1 113 25 r0 fs=2
 part R RL 108 29 r1 value=1M

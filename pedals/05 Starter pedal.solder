@@ -24,7 +24,7 @@ part D D2 53 23 r3 model=1N4148
 part GND GND 53 27 r0
 part C C5 58 23 r1 value=10n
 part GND GND 58 26 r0
-part POT P2 66 22 r3m value=100k taper=audio mid=15 knob=Level order=2 set=7
+part POT P2 66 22 r3m value=100k taper=audio mid=15 knob=Level order=2 set=5.5
 part GND GND 66 26 r0
 part OUT OUT1 75 22 r0 fs=2
 part NET NET 6 42 r0 value=9V

@@ -36,7 +36,7 @@ part R R8 57 6 r0 value=470
 part GND GND 53 8 r0
 part C C7 78 21 r0 value=1u
 part R R10 84 21 r0 value=4.7k
-part POT VR2 90 24 r3m value=10k taper=linear knob=Level order=3 set=5
+part POT VR2 90 24 r3m value=10k taper=linear knob=Level order=3 set=3
 part NET NET 90 28 r2 value=4.5V
 part R R11 96 24 r0 value=22k
 part C C8 102 24 r0 value=0.047u

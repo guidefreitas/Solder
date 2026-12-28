@@ -11,3 +11,6 @@ These builds aren't notarized by Apple, so macOS blocks them the first time.
 - Plugins: when your DAW reports one as blocked, the same Open Anyway button appears there.
 If you'd rather not do that, build it yourself: the README explains how, and a copy built
 on your own Mac isn't blocked.
+
+The demo guitar recording is from DryGuitarSamples by Mike Oliphant (CC BY 4.0), edited.
+https://github.com/mikeoliphant/DryGuitarSamples
