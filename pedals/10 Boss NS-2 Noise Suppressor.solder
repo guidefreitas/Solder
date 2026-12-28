@@ -12,7 +12,7 @@ part JFET Q1 22 20 r0 model=2SK184
 part NET NET 22 16 r0 value=9V
 part R R56 22 27 r1 value=4.7k
 part GND GND 22 30 r0
-part NET NET 25 20 r0 value=Listen
+part NET NET 30 23 r1 value=Listen
 part C C9 29 26 r0 value=10u
 part R R20 37 26 r0 value=47k
 part R R19 37 20 r0 value=4.7k
@@ -83,7 +83,7 @@ part OPAMP U4B 126 64 r0 model=LM358 vcc=9 vee=-1.5
 part D D12 133 64 r2 model=1N4148
 part R R35 139 59 r1 value=10k
 part NET NET 139 55 r0 value=5.55V
-part NET NET 143 67 r1 value=Control
+part NET NET 139 73 r2 value=Control
 part NET NET 6 92 r0 value=9V
 part VDC B1 6 96 r0 value=9 rs=0
 part GND GND 6 100 r0
@@ -104,7 +104,7 @@ wire 22 22 22 23
 wire 22 23 22 25
 wire 22 29 22 30
 wire 22 23 27 23
-wire 25 23 25 20
+wire 27 23 30 23
 wire 27 23 27 26
 wire 31 26 35 26
 wire 39 26 48 26
@@ -223,7 +223,7 @@ wire 129 64 131 64
 wire 135 64 139 64
 wire 139 61 139 71
 wire 139 57 139 55
-wire 139 67 143 67
+wire 139 71 139 73
 wire 6 92 6 94
 wire 6 98 6 100
 wire 16 92 16 94
