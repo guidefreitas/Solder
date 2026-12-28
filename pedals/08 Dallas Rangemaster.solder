@@ -1,0 +1,61 @@
+solder 1
+title "Dallas Rangemaster"
+notes "The treble booster of 1965: one germanium transistor in a box that sat on top of the amp. It has no distortion of its own to speak of at first; it makes the upper mids and treble much louder, so the amp distorts instead. Use it into an amp that is already close to breaking up.\n\nValues are from the published parts list (ElectroSmash). The small input capacitor, C1, is what removes the bass: 10n makes it a mid booster and 47n a full-range one. The OC44's gain of 100 is an estimate within the range usually recommended, and puts its collector near the usual -7 V.\n\nIts input loads the guitar heavily, and that's part of the sound. So the drawing includes the guitar: RP and LP are the resistance and inductance of a typical single-coil pickup, and Guitar is its volume knob. If a buffered pedal comes first, set RP to 100 and LP to 1u.\n\nBoost is louder than bypass on purpose."
+kind pedal
+
+part IN J1 4 20 r0 rs=100
+part R RP 9 20 r0 value=6k
+part L LP 14 20 r0 value=2.5 r=1
+part POT GV 20 23 r3m value=250k taper=audio mid=15 knob=Guitar order=1 set=10
+part GND GND 20 27 r0
+part C C1 27 23 r0 value=5n
+part R R1 33 18 r1 value=470k
+part NET NET 33 14 r0 value=-9V
+part R R2 33 27 r1 value=68k
+part GND GND 33 30 r0
+part BJT Q1 40 23 r0 model=OC44
+part R R3 40 31 r1 value=3.9k
+part GND GND 40 34 r0
+part C C3 46 31 r1 value=47u
+part GND GND 46 34 r0
+part POT P1 40 17 r3 value=10k taper=audio mid=15 knob=Boost order=2 set=4
+part NET NET 40 13 r0 value=-9V
+part C C2 49 17 r0 value=10n
+part R RL 55 21 r1 value=1M
+part GND GND 55 24 r0
+part OUT OUT1 61 17 r0 fs=2
+part GND GND 12 40 r0
+part VDC B1 8 44 r0 value=9 rs=1
+part NET NET 8 49 r2 value=-9V
+part C C4 15 44 r1 value=47u
+
+wire 6 20 7 20
+wire 11 20 12 20
+wire 16 20 20 20
+wire 20 20 20 21
+wire 20 25 20 27
+wire 22 23 25 23
+wire 29 23 38 23
+wire 33 23 33 20
+wire 33 16 33 14
+wire 33 23 33 25
+wire 33 29 33 30
+wire 40 25 40 27
+wire 40 27 40 29
+wire 40 33 40 34
+wire 40 27 46 27
+wire 46 27 46 29
+wire 46 33 46 34
+wire 40 21 40 19
+wire 40 15 40 13
+wire 42 17 47 17
+wire 51 17 59 17
+wire 55 17 55 19
+wire 55 23 55 24
+wire 12 40 8 40
+wire 8 40 8 42
+wire 8 46 8 49
+wire 8 48 15 48
+wire 15 48 15 46
+wire 15 42 15 40
+wire 15 40 12 40
