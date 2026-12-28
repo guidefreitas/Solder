@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Solder: guitar amps simulated from their schematics</title>
+<meta name="description" content="A guitar amp and pedal simulator for Mac that solves the whole circuit while you play. 21 amps and 8 pedals drawn part by part, calculated cabinets, mics and rooms, and NAM training built in. AU, VST3 and standalone.">
+<meta name="claude:search" content="Website for Solder, a guitar amp and pedal simulator for Mac. Click wires on a playing amp schematic, compare 21 amps, 8 pedals and mic positions on the same riff, watch the film and find the downloads. Drafting-paper look with ink schematics and dark amp panels. Product page, landing page, hotsite.">
+<meta property="og:title" content="Solder: the schematic is the sound">
+<meta property="og:description" content="Guitar amps and pedals simulated part by part, in real time, from their schematics. AU, VST3 and standalone for macOS.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="img/social-card.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#f1ebda">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="logo" href="#main">Solder</a>
+  <nav aria-label="Sections">
+    <a href="#circuit">Circuit</a><a href="#amps">Amps</a><a href="#acoustics">Acoustics</a><a href="#nam">NAM</a><a href="#features">Features</a>
+  </nav>
+  <div class="topright"><a href="https://github.com/guidefreitas/Solder">GitHub</a><a class="btn small" href="#download">Download</a></div>
+</header>
+
+<main id="main">
+<section class="hero">
+  <div class="wrap">
+    <div class="pitch">
+      <h1>The schematic is the sound.</h1>
+      <div>
+        <p>Solder simulates guitar amps and pedals from their circuit diagrams, every resistor, capacitor, tube and transformer, while you play. Change a part on the drawing and you hear the change.</p>
+        <p class="cta"><a class="btn" href="https://github.com/guidefreitas/Solder/releases/latest">Download for Mac</a><a class="btn line" href="https://github.com/guidefreitas/Solder">View on GitHub</a></p>
+      </div>
+    </div>
+    <p class="hint">Click any wire, or start here, and hear the riff at that point.</p>
+    <div class="stops" id="stops" role="group" aria-label="Listen at a point in the circuit"></div>
+    <div class="boardwrap">
+      <div class="board" id="board">
+        <img src="img/champ.webp" width="2300" height="1508" alt="Schematic of the Fender Champ 5F1 as drawn in Solder: guitar jack, two 12AX7 stages, a 6V6 power tube, output transformer and speaker, with the rectifier supply below.">
+      </div>
+    </div>
+    <div class="scope" id="scope">
+      <div class="scopehead"><strong id="netname">Second tube, plate</strong><button class="play" id="wireplay" aria-pressed="false">Play</button></div>
+      <canvas id="trace" role="img" aria-label="Waveform at the selected wire"></canvas>
+      <div class="scopefoot"><span id="dc"></span><span id="pp"></span><span>2 ms/div</span></div>
+    </div>
+    <p class="note">This is a Fender Champ 5F1 with its volume on 10, simulated by Solder. The clips are evened out in loudness; the voltages are the real simulated ones. In the app, clicking a wire shows its live voltage and waveform.</p>
+  </div>
+</section>
+
+<section class="film">
+  <div class="wrap">
+    <video controls preload="none" poster="img/film-poster.jpg" width="1920" height="1080"><source src="video/solder-promo.mp4" type="video/mp4"></video>
+    <p>All footage and sound in this film come from Solder itself.</p>
+  </div>
+</section>
+
+<section class="paper" id="circuit">
+  <div class="wrap">
+    <div class="two">
+      <div>
+        <h2>From drawing to playable amp, in real time</h2>
+        <p>Solder solves the circuit itself. The preamp, tone controls, output transformer, speaker load and power supply are one system of equations, solved about 96,000 times a second with the methods SPICE uses.</p>
+        <p>So the things players describe by feel come out of the circuit on their own: the supply sags when you dig in, the output tubes block and recover, the tone knobs pull on each other, and the feedback loop tightens the low end.</p>
+      </div>
+      <figure class="clip"><video data-clip muted loop playsinline preload="none" poster="img/edit.jpg" width="1280" height="698" src="video/edit.mp4"></video><figcaption><span>A JCM800's 0.022 µF coupling capacitor becomes 470 pF, then goes back.</span></figcaption></figure>
+    </div>
+    <ol class="steps">
+      <li><h3>Draw it</h3><p>Open one of 21 amps or start from an empty board. Place parts, run wires, and give a pot a name to put it on the panel.</p></li>
+      <li><h3>Play it</h3><p>The circuit keeps playing while you edit. If a change doesn't work electrically, Solder lists the problem and the last working version plays on.</p></li>
+      <li><h3>Measure it</h3><p>Click a wire for its voltage and waveform. Watch every tube's current and dissipation, and compare input and output on the scope.</p></li>
+      <li><h3>Take it with you</h3><p>Amps save as readable text files. Export a SPICE netlist, a NAM model or an impulse response.</p></li>
+    </ol>
+    <div class="proof">
+      <p class="big">0.001 to 0.07 %</p>
+      <p>That is how far the JCM800, AC30, Twin 5F8-A and S.I.R. Marshall land from ngspice, the open-source circuit simulator, on 220 and 330 Hz test tones at 96 kHz (RMS error). The <a href="https://github.com/guidefreitas/Solder#accuracy">README lists the figures</a> for the other amps and pedals, together with what is estimated and what hasn't been checked.</p>
+    </div>
+  </div>
+</section>
+
+<section class="dark" id="amps">
+  <div class="wrap">
+    <h2>Twenty-one amps, one riff</h2>
+    <p class="lead">Each one follows a factory, traced or redrawn schematic, part by part. Switch between them while the riff plays.</p>
+    <div class="amps">
+      <div class="amplist" id="amplist" role="group" aria-label="Amps"></div>
+      <div class="ampview">
+        <img id="ampface" src="img/amp-04.webp" width="1756" height="351" alt="Marshall JCM800 2203 panel in Solder">
+        <div class="bar"><button class="play" id="ampplay" aria-pressed="false">Play</button><button class="ghost" id="ampdry" aria-pressed="false">Guitar only</button><div class="progress"><i></i></div></div>
+        <h3 id="ampname">Marshall JCM800 2203</h3>
+        <p id="ampnote"></p>
+        <p class="src" id="ampsrc"></p>
+        <img class="ampcircuit" id="ampcircuit" src="img/circuit-04.webp" width="1168" height="825" loading="lazy" alt="Marshall JCM800 2203 schematic in Solder with live voltages">
+      </div>
+    </div>
+    <p class="fine">Every amp plays the same direct guitar recording at its starting settings, through the cabinet it loads with. Loudness is matched.</p>
+  </div>
+</section>
+
+<section class="dark pedals" id="pedals">
+  <div class="wrap">
+    <h2>Eight pedals in front, simulated the same way</h2>
+    <p class="lead">Up to three at a time, in any order. Open one, change its clipping diodes or its transistors, or build your own from the starter circuit.</p>
+    <div class="board3" id="pedallist" role="group" aria-label="Pedals"></div>
+    <div class="bar"><button class="play" id="pedplay" aria-pressed="false">Play</button><div class="progress"><i></i></div></div>
+    <p class="fine">Heard through the Twin Reverb with loudness matched. The ODR-Mini 2 is the ODR-1 circuit with a related pedal's bass control, because no schematic of the Mini 2 is published. The Schaffer is the Storm version.</p>
+  </div>
+</section>
+
+<section class="wood" id="acoustics">
+  <div class="wrap">
+    <h2>A cabinet, two mics and a room, calculated from acoustics</h2>
+    <p class="lead">There are no fixed snapshots here. Describe the box, the speakers and the room, drag the microphones, and Solder works out the impulse response for exactly that set-up.</p>
+    <div class="spots" id="spots" role="group" aria-label="Microphone positions"></div>
+    <div class="two even">
+      <figure class="clip"><video data-clip muted loop playsinline preload="none" poster="img/cab.jpg" width="1280" height="698" src="video/cab.mp4"></video><figcaption><span>Mic A moves from the middle of the cone to its edge, then away.</span></figcaption></figure>
+      <figure class="clip"><video data-clip muted loop playsinline preload="none" poster="img/room.jpg" width="1280" height="698" src="video/room.mp4"></video><figcaption><span>A small stone room grows into a hall.</span></figcaption></figure>
+    </div>
+    <div class="three">
+      <div><h3>The speaker moves air</h3><p>Thiele-Small parameters and the air in the box set the cone moving. A wave travels out along it, and the sound at the mic is the sum over small pieces of the cone, plus the waves from the cabinet's edges and its open back.</p></div>
+      <div><h3>The mic hears from where it stands</h3><p>Six types, each with its own pickup pattern, response and close-up bass boost. Two mics add and cancel through the difference in travel time, and one switch lines them up.</p></div>
+      <div><h3>The room answers</h3><p>Standing waves for the low notes, individual reflections above them, then a diffuse tail. Floor, wall and ceiling materials, absorbing panels, bass traps and diffusers all count.</p></div>
+    </div>
+    <p class="fine">Mix all of it with an impulse response of your own, or export the cabinet, the room or both as a 24-bit WAV for any IR loader. These are physical models with typical speaker and microphone curves; they haven't been compared with recordings of particular units.</p>
+  </div>
+</section>
+
+<section class="blue" id="nam">
+  <div class="wrap">
+    <div class="two">
+      <div>
+        <h2>Export any rig as a NAM model</h2>
+        <p>Set the knobs, press Train NAM, and Solder turns the amp, the pedals or the whole chain into a Neural Amp Modeler A2 file. No reamping, no cables, no hardware capture. Your amp keeps playing while it trains, and on Apple silicon the training runs on the Mac's GPU.</p>
+        <ul>
+          <li>One .nam file holds both the full and the lite network, with input calibration.</li>
+          <li>Capture the amp, the amp and cabinet, the pedals, pedals and amp, or everything.</li>
+          <li>A report shows how far the model is from the circuit, on a riff it never saw.</li>
+        </ul>
+      </div>
+      <img src="img/nam-train.webp" width="900" height="598" loading="lazy" alt="Solder's Train a NAM A2 model window, set to capture the Marshall JCM800 2203">
+    </div>
+    <div class="two flip">
+      <img src="img/nam-compare.webp" width="1220" height="570" loading="lazy" alt="Solder's NAM page comparing a trained Champ model with the live circuit, which differ by 3.72 percent">
+      <div>
+        <h3>Then check it against the circuit</h3>
+        <p>Load any .nam file, A1 or A2, and flip between it and the live circuit with one key, at matched volume and timing. Difference plays only what the model gets wrong.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="paper" id="wear">
+  <div class="wrap two">
+    <div>
+      <h2>No two amps are alike. Pick yours.</h2>
+      <p>The schematic says 100k. The resistor in a real amp measures 97k, or 108k. Tolerance spreads every part around its drawn value, wear ages capacitors and tubes, and the unit number picks one particular amp that you can always come back to.</p>
+      <p>Find what matters plays a phrase through the circuit once per part and ranks the parts by how much each one changes the sound.</p>
+    </div>
+    <img class="shot" src="img/parts.webp" width="1830" height="1040" loading="lazy" alt="Solder's Parts page: tolerance and wear knobs, and a list of parts ranked by their effect on the sound">
+  </div>
+</section>
+
+<section class="paper features" id="features">
+  <div class="wrap">
+    <h2>Everything in Solder</h2>
+    <div class="cols" id="featurelist">
+      <div><h3>Amps and pedals</h3><ul>
+        <li>21 amps, from the Champ to the Dual Rectifier</li><li>8 pedals, plus a starter pedal and a starter amp to build on</li><li>Pedalboard with three slots, reordering and footswitches</li><li>Stereo: the JC-120's chorus comes from its own speaker</li><li>Spring reverb, tremolo and vibrato as parts of the circuit</li><li>Live tube voltage, current and dissipation on the panel</li></ul></div>
+      <div><h3>Circuit editor</h3><ul>
+        <li>Edit every value, tube type and model parameter</li><li>Place, wire, rotate and flip parts, with undo</li><li>Tubes, transistors, op-amps, diodes, transformers, speakers, spring tanks, optocouplers, rotary switches and bucket-brigade delays</li><li>Named pots and switches become panel knobs that your DAW can automate</li><li>Parts list as an editable table</li><li>Save as readable text, export a SPICE netlist</li></ul></div>
+      <div><h3>Measuring</h3><ul>
+        <li>Voltage and waveform at any wire</li><li>Two-channel scope on every page, side by side or overlaid</li><li>Signal generator: sine, triangle, square, saw, pulse, sigmoid and noise</li><li>Tolerance, wear and numbered units</li><li>Parts ranked by their effect on the sound</li></ul></div>
+      <div><h3>Cabinet, mics and room</h3><ul>
+        <li>Eight cabinet presets, or your own size and open back</li><li>One to four speakers, four speaker types</li><li>Two close mics and a room mic, mono or stereo pair, six types</li><li>Room size, materials, panels, bass traps, diffusers</li><li>Mixer with level, pan, solo, polarity and your own IR</li><li>IR export: cabinet, room or both, 44.1 to 96 kHz</li></ul></div>
+      <div><h3>Neural Amp Modeler</h3><ul>
+        <li>Trains A2 models inside the app, on MLX or PyTorch</li><li>Five choices of what to capture</li><li>Error report with level, spectrum and worst moments</li><li>Plays A1 and A2 .nam files next to the live circuit</li><li>Circuit, NAM and Difference, matched in level and time</li></ul></div>
+      <div><h3>In your set-up</h3><ul>
+        <li>AU and VST3 plugins, and a standalone app</li><li>Plays from your interface, an audio file or the generator</li><li>Auto level sets the input for passive or active pickups</li><li>Render to WAV, and a command line for batch work</li><li>Oversampling: about 96 kHz inside by default</li><li>Split simulation takes about a third off the Mark IIC+'s processor use</li></ul></div>
+    </div>
+  </div>
+</section>
+
+<section class="dark" id="download">
+  <div class="wrap">
+    <div class="two">
+      <div>
+        <h2>Plug in</h2>
+        <p>A universal build for Apple silicon and Intel, macOS 11 or later: the app, the AU and the VST3 in one zip.</p>
+        <p class="cta"><a class="btn" href="https://github.com/guidefreitas/Solder/releases/latest">Download the latest release</a><a class="btn line" href="https://github.com/guidefreitas/Solder">Source on GitHub</a></p>
+        <p class="fine">The builds aren't notarized by Apple. The first time, open the app once, then go to System Settings, Privacy &amp; Security, and click Open Anyway. The biggest amps need a lot of processor time, so turn Low Power Mode off. NAM training downloads about 1 GB of tools on its first run.</p>
+      </div>
+      <div>
+        <h3>Releases</h3>
+        <ul class="rel">
+          <li><a href="https://github.com/guidefreitas/Solder/releases/tag/v1.4.0">Solder 1.4.0</a><span>Eleven more amps, four more pedals, auto level, faster solver</span></li>
+          <li><a href="https://github.com/guidefreitas/Solder/releases/tag/v1.3.0">Solder 1.3.0</a><span>Cabinet, mics and room, IR export, Deluxe Reverb, Mark IIC+, AC4</span></li>
+          <li><a href="https://github.com/guidefreitas/Solder/releases/tag/v1.2.0">Solder 1.2.0</a><span>Pedals</span></li>
+          <li><a href="https://github.com/guidefreitas/Solder/releases/tag/v1.1.0">Solder 1.1.0</a><span>First packaged release</span></li>
+        </ul>
+        <p><a href="https://github.com/guidefreitas/Solder/releases">All releases and notes</a></p>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer class="dark">
+  <div class="wrap">
+    <p><a href="https://github.com/guidefreitas/Solder">GitHub project</a> <a href="https://github.com/guidefreitas/Solder/releases">Releases</a> <a href="https://github.com/guidefreitas/Solder#readme">Documentation</a> <a href="https://github.com/guidefreitas/Solder/issues">Report a problem</a> <a href="https://github.com/guidefreitas/Solder/blob/main/LICENSE">Source licence: Apache 2.0</a></p>
+    <p class="fine">Demo guitar: <a href="https://github.com/mikeoliphant/DryGuitarSamples">DryGuitarSamples</a> by Mike Oliphant, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, edited and played through Solder. NAM is <a href="https://github.com/sdatkinson/neural-amp-modeler">Neural Amp Modeler</a> by Steven Atkinson. Built with JUCE.</p>
+    <p class="fine">Amp, pedal, speaker and microphone names are trademarks of their owners, and Slash is the guitarist's name. They are used only to identify the circuits and equipment being modelled. Solder isn't affiliated with or endorsed by any of them.</p>
+  </div>
+</footer>
+<script src="champ-data.js"></script>
+<script src="site.js"></script>
+</body>
+</html>
