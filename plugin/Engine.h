@@ -108,7 +108,7 @@ private:
     juce::CriticalSection lock;                       // never taken by the audio thread's process()
     Request pending; bool hasPending = false;
     Result finished; bool hasFinished = false;
-    solder::Schematic schematic;
+    solder::Schematic schematic, good;                 // good: the last one that could be built
     double hostRate = 0; int maxBlock = 512, osChoice = 0; std::atomic<int> requestId { 0 };
     std::atomic<bool> building { false };
 

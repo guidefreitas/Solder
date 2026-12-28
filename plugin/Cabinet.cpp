@@ -4,14 +4,15 @@ using namespace solder;
 // ------------------------------------------------------------------------------------------- Building
 Cabinet::Cabinet() : juce::Thread ("Solder acoustics")
 {
-    // Close responses are short: no delay, evenly split. The room can last seconds, so its later part is worked out in larger pieces.
-    for (int i = 0; i < numStrips; ++i) players[(size_t) i].conv = i == room ? std::make_unique<juce::dsp::Convolution> (juce::dsp::Convolution::NonUniform { 1024 }, queue) : std::make_unique<juce::dsp::Convolution> (juce::dsp::Convolution::Latency { 0 }, queue);
+    // Close responses are short: no delay, evenly split
+    for (int i = 0; i < numStrips; ++i) if (i != room) players[(size_t) i].conv = std::make_unique<juce::dsp::Convolution> (juce::dsp::Convolution::Latency { 0 }, queue);
     startThread (juce::Thread::Priority::normal);
 }
 Cabinet::~Cabinet()
 {
     cancelPendingUpdate(); signalThreadShouldExit(); notify(); stopThread (10000);
     for (auto& p : players) { delete p.next.exchange (nullptr); delete p.done.exchange (nullptr); }
+    delete hall.next.exchange (nullptr); delete hall.done.exchange (nullptr);
 }
 
 void Cabinet::normalise (Buffer& b, double sr)
@@ -39,8 +40,8 @@ std::vector<std::complex<float>> Cabinet::responseOf (const Buffer& b, double sr
     return r;
 }
 
-void Cabinet::hand (int strip, Buffer b, double sr) { auto* r = new Ready { std::move (b), sr }; delete players[(size_t) strip].next.exchange (r); collect(); }
-void Cabinet::collect() { for (auto& p : players) delete p.done.exchange (nullptr); }
+void Cabinet::hand (int strip, Buffer b, double sr) { if (strip == room) { delete hall.next.exchange (new LongConvolver (b, sr)); collect(); return; } auto* r = new Ready { std::move (b), sr }; delete players[(size_t) strip].next.exchange (r); collect(); }
+void Cabinet::collect() { for (auto& p : players) delete p.done.exchange (nullptr); delete hall.done.exchange (nullptr); }
 
 Cabinet::Close Cabinet::closeMics (const CabSettings& s, double sr)
 {
@@ -237,20 +238,34 @@ void Cabinet::prepare (const juce::dsp::ProcessSpec& s, const CabSettings& set)
     { const juce::ScopedLock l (lock); wanted = set; asked = true; pending = false; }
     const juce::ScopedLock b (buildLock); const bool changed = s.sampleRate != rate; rate = s.sampleRate;
     if (! (set == builtClose) || closeRate != rate) { buildClose (set, rate); builtClose = set; closeRate = rate; roomRate = -1; }
-    if (set.roomOn && (! sameForRoom (set, builtRoom) || roomRate != rate)) { buildRoom (set, rate); builtRoom = set; }
-    roomRate = rate; if (changed && curve >= 0) useCurve (curve);
-    wet.setSize (2, (int) s.maximumBlockSize);
+    if (set.roomOn && (! sameForRoom (set, builtRoom) || roomRate != rate)) { buildRoom (set, rate); builtRoom = set; roomRate = rate; }
+    if (changed && curve >= 0) useCurve (curve);
+    wet.setSize (2, (int) s.maximumBlockSize); fading.setSize (2, (int) s.maximumBlockSize);
+    if (std::unique_ptr<LongConvolver> r { hall.next.exchange (nullptr) }) hall.now = std::move (r); hall.before = nullptr; hall.fade = 1;
     for (auto& p : players)
     {
+        p.playing = false; p.fresh = true; if (p.conv == nullptr) continue;
         if (std::unique_ptr<Ready> r { p.next.exchange (nullptr) }) p.conv->loadImpulseResponse (std::move (r->ir), r->rate, r->ir.getNumChannels() > 1 ? juce::dsp::Convolution::Stereo::yes : juce::dsp::Convolution::Stereo::no, juce::dsp::Convolution::Trim::no, juce::dsp::Convolution::Normalise::no);
         p.conv->prepare ({ s.sampleRate, s.maximumBlockSize, &p < &players[room] ? 1u : 2u });       // a close microphone is one channel, panned afterwards
-        p.playing = false; p.fresh = true;
     }
     for (auto& f : lo) f.prepare ({ s.sampleRate, s.maximumBlockSize, 1 });
     for (auto& f : hi) f.prepare ({ s.sampleRate, s.maximumBlockSize, 1 });
     for (auto& f : lo) *f.coefficients = juce::dsp::IIR::ArrayCoefficients<float>::makeHighPass (rate, 20.0f);
     for (auto& f : hi) *f.coefficients = juce::dsp::IIR::ArrayCoefficients<float>::makeLowPass (rate, 19000.0f);
     lastLo = lastHi = 0; triggerAsyncUpdate();
+}
+
+void Cabinet::playRoom (const float* in, int n) noexcept
+{
+    auto& h = hall; if (h.before == nullptr && h.done.load() == nullptr) if (auto* r = h.next.exchange (nullptr)) { h.before = std::move (h.now); h.now.reset (r); h.fade = h.before != nullptr && h.before->rate == rate ? 0.0f : 1.0f; }       // it comes in with nothing ringing
+    if (h.now != nullptr && h.now->rate == rate) h.now->process (in, wet.getWritePointer (0), wet.getWritePointer (1), n); else wet.clear (0, n);
+    if (h.before == nullptr) return;
+    if (h.fade < 1)
+    {
+        h.before->process (in, fading.getWritePointer (0), fading.getWritePointer (1), n); const float step = 1.0f / (0.05f * (float) rate), from = h.fade;
+        for (int c = 0; c < 2; ++c) { float* d = wet.getWritePointer (c); const float* o = fading.getReadPointer (c); float g = from; for (int i = 0; i < n; ++i) { g = juce::jmin (1.0f, g + step); d[i] = o[i] + g * (d[i] - o[i]); } h.fade = g; }
+    }
+    if (h.fade >= 1) h.done = h.before.release();
 }
 
 void Cabinet::process (const float* in, Buffer& out, int n, const Mix& mix, float loHz, float hiHz) noexcept
@@ -260,13 +275,14 @@ void Cabinet::process (const float* in, Buffer& out, int n, const Mix& mix, floa
     {
         auto& p = players[i]; const auto& c = mix[i];
         // A new response goes in only when the last one has been collected, so nothing is ever freed here
-        if (p.done.load() == nullptr) if (auto* r = p.next.exchange (nullptr)) { p.conv->loadImpulseResponse (std::move (r->ir), r->rate, r->ir.getNumChannels() > 1 ? juce::dsp::Convolution::Stereo::yes : juce::dsp::Convolution::Stereo::no, juce::dsp::Convolution::Trim::no, juce::dsp::Convolution::Normalise::no); p.done = r; }
+        if (p.conv != nullptr && p.done.load() == nullptr) if (auto* r = p.next.exchange (nullptr)) { p.conv->loadImpulseResponse (std::move (r->ir), r->rate, r->ir.getNumChannels() > 1 ? juce::dsp::Convolution::Stereo::yes : juce::dsp::Convolution::Stereo::no, juce::dsp::Convolution::Trim::no, juce::dsp::Convolution::Normalise::no); p.done = r; }
         const auto want = c.on && (! anySolo || c.solo) ? gainOf (c) : std::array<float, 2> {};
         if (p.fresh) { p.gain = want; p.fresh = false; }                   // just prepared: start at the right level
         if (want[0] == 0 && want[1] == 0 && p.gain[0] == 0 && p.gain[1] == 0) { p.playing = false; continue; }
-        if (! p.playing) { p.conv->reset(); p.playing = true; }
-        const int channels = i < room ? 1 : 2; for (int ch = 0; ch < channels; ++ch) wet.copyFrom (ch, 0, in, n);
-        juce::dsp::AudioBlock<float> block (wet.getArrayOfWritePointers(), (size_t) channels, (size_t) n); p.conv->process (juce::dsp::ProcessContextReplacing<float> (block));
+        const int channels = i < room ? 1 : 2;
+        if (i == room) { if (! p.playing && hall.now != nullptr) hall.now->reset(); playRoom (in, n); }
+        else { if (! p.playing) p.conv->reset(); for (int ch = 0; ch < channels; ++ch) wet.copyFrom (ch, 0, in, n); juce::dsp::AudioBlock<float> block (wet.getArrayOfWritePointers(), (size_t) channels, (size_t) n); p.conv->process (juce::dsp::ProcessContextReplacing<float> (block)); }
+        p.playing = true;
         const float slew = 1 - std::exp (-1.0f / (0.008f * (float) rate)); float pk = 0;
         for (size_t ch = 0; ch < 2; ++ch)
         {

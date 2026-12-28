@@ -166,7 +166,7 @@ The whole amp is one system of equations, solved with the methods SPICE uses: mo
 
 ## Accuracy
 
-`tests/compare_spice.py` compares the engine with ngspice; `tests/unit_tests.cpp` checks operating points against Fender's published voltages. Results from the build this was shipped with:
+`tests/compare_spice.py` compares the engine with ngspice; `tests/unit_tests.cpp` checks operating points against Fender's published voltages, and `tests/plugin_tests.cpp` tests the plugin itself: saved sessions, undo, the drawing board, bypass, sample rates and buffer sizes, cabinets and damaged files. Results from the build this was shipped with:
 
 - Against ngspice at 96 kHz: 0.004 to 0.02 % RMS error for 110 to 440 Hz tones, clean to fully driven; 0.85 % for a 3 kHz tone in heavy overdrive (0.19 % at 192 kHz).
 - JCM800, AC30, 5F8-A and S.I.R. amps against ngspice at 96 kHz: 0.001 to 0.07 % RMS error (220 or 330 Hz tones).
@@ -186,7 +186,7 @@ Known limits:
 - Pedals don't load each other or see the amp's input impedance, except where a drawing includes the load.
 - The cabinets are models, not measurements, and haven't been compared with recordings. The speaker models are corrected by up to about 10 dB towards typical published curves, and the microphone curves are drawn by hand from memory of the makers' charts. They are not data for one speaker or microphone. A good measured IR may still sound more real.
 - The room is an empty box with flat walls, and a microphone doesn't disturb the sound around it.
-- All four strips together took about 4 to 7 % of a core at 48 kHz on the test machine. At 192 kHz with 64-sample buffers they couldn't keep up; use 256.
+- Two close mics and a stereo room mic in a large, bright room take about 2.5 % of a core at 48 kHz on the test machine, and 15 % at 192 kHz. With 64-sample buffers at 192 kHz single buffers can still take 70 % of the time there is, before the amp is added; use 256 there.
 - Not modelled: heater warm-up, transformer hysteresis, tube noise, speaker distortion.
 
 ## Files

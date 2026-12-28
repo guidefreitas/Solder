@@ -140,22 +140,22 @@ void AmpEngine::setOversampling (int choice)
 
 void AmpEngine::prepare (double rate, int block, int choice)
 {
-    Schematic s;
+    Schematic s, spare;
     {
         const juce::ScopedLock sl (lock);
         fadeBuf.assign ((size_t) juce::jmax (block, 64), 0.0f);
         fadeLen = (int) (rate * 0.02);
-        osChoice = choice;
-        const bool same = rate == hostRate && cur != nullptr && block <= maxBlock && ! building.load();
-        hostRate = rate; maxBlock = block;
+        const bool same = rate == hostRate && choice == osChoice && cur != nullptr && block <= maxBlock && ! building.load();
+        osChoice = choice; hostRate = rate; maxBlock = block;
         if (same) return;
-        s = schematic;
+        s = schematic; spare = good;
         hasPending = false; ++requestId;
     }
     std::vector<Diagnostic> d;
     auto r = Runner::create (s, rate, factorFor (choice, rate), block, d);
+    if (r == nullptr && ! spare.parts.empty()) { std::vector<Diagnostic> ignored; s = spare; r = Runner::create (s, rate, factorFor (choice, rate), block, ignored); }       // the last working version, at the new rate
     if (r != nullptr) r->snapControls (knobs);
-    const juce::ScopedLock sl (lock);
+    const juce::ScopedLock sl (lock); if (r != nullptr) good = s;
     finished = { r, d, requestId.load() }; hasFinished = true;
     if (r != nullptr)
     {
@@ -180,6 +180,7 @@ void AmpEngine::run()
         auto r = Runner::create (rq.s, rq.rate, rq.factor, rq.block, d);
         const juce::ScopedLock sl (lock);
         if (rq.id != requestId.load()) continue;           // something newer is on its way
+        if (r != nullptr) good = rq.s;
         finished = { r, std::move (d), rq.id }; hasFinished = true; building = false;
         triggerAsyncUpdate();
     }

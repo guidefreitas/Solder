@@ -92,7 +92,9 @@ void SchematicView::timerCallback() { if (isShowing() && showVoltages && drag ==
 
 void SchematicView::schematicChanged (bool newAmp)
 {
-    sch = proc.edit().schematic();
+    std::vector<std::pair<std::string, size_t>> on;                           // pins on the selected net: nets are numbered afresh after every change
+    if (! newAmp && netSel > 0) for (size_t i = 0; i < sch.parts.size() && i < nets.pinNet.size(); ++i) for (size_t k = 0; k < nets.pinNet[i].size(); ++k) if (nets.pinNet[i][k] == netSel) on.push_back ({ sch.parts[i].name, k });
+    sch = proc.edit().schematic(); drawing = proc.edit().drawing;
     if (newAmp) { selParts.clear(); selWires.clear(); netSel = -1; wirePts.clear(); needFit = true; if (getWidth() > 0) zoomToFit(); }
     else
     {
@@ -100,6 +102,11 @@ void SchematicView::schematicChanged (bool newAmp)
         for (auto it = selWires.begin(); it != selWires.end();) it = *it >= (int) sch.wires.size() ? selWires.erase (it) : std::next (it);
     }
     updateNets();
+    if (! on.empty())
+    {
+        netSel = -1; for (auto& [name, k] : on) if (const int i = name.empty() ? -1 : sch.findPart (name); i >= 0 && k < nets.pinNet[(size_t) i].size()) { netSel = nets.pinNet[(size_t) i][k]; break; }
+        proc.edit().engine.probeNode = juce::jmax (0, netSel);
+    }
     repaint();
 }
 
@@ -134,11 +141,12 @@ void SchematicView::zoomToFit()
     if (sch.parts.empty() || getWidth() < 20) { unit = 10; off = { 60, 60 }; repaint(); return; }
     auto r = partBounds (sch.parts[0]); for (auto& p : sch.parts) r = r.getUnion (partBounds (p));
     r = r.expanded (3);
-    unit = juce::jlimit (3.0f, 16.0f, juce::jmin ((float) getWidth() / r.getWidth(), (float) getHeight() / r.getHeight()));
+    unit = juce::jlimit (1.5f, 16.0f, juce::jmin ((float) getWidth() / r.getWidth(), (float) getHeight() / r.getHeight()));
     off = PF ((float) getWidth() / 2, (float) getHeight() / 2) - r.getCentre() * unit;
     needFit = true; repaint();
 }
-void SchematicView::zoomBy (float f, PF about) { needFit = false; const float nu = juce::jlimit (3.0f, 40.0f, unit * f); off = about - (about - off) * (nu / unit); unit = nu; repaint(); }
+bool SchematicView::showsEverything() const { for (auto& p : sch.parts) { const auto b = partBounds (p); if (! getLocalBounds().toFloat().contains (juce::Rectangle<float> (toScreen (b.getX(), b.getY()), toScreen (b.getRight(), b.getBottom())))) return false; } return true; }
+void SchematicView::zoomBy (float f, PF about) { needFit = false; const float nu = juce::jlimit (1.5f, 40.0f, unit * f); off = about - (about - off) * (nu / unit); unit = nu; repaint(); }
 
 void SchematicView::paint (juce::Graphics& g)
 {
@@ -276,6 +284,7 @@ void SchematicView::selectNet (int net)
     if (onSelection) onSelection();
     repaint();
 }
+void SchematicView::selectWire (int i) { selectNet (i >= 0 && i < (int) nets.wireNet.size() ? nets.wireNet[(size_t) i] : -1); if (netSel >= 0) selWires = { i }; }
 void SchematicView::beginPlacing (PartType t) { placing = sch.makePart (t, 0, 0); setTool (Tool::place); grabKeyboardFocus(); }
 
 void SchematicView::selectPart (int i, bool centre)
@@ -287,9 +296,9 @@ void SchematicView::selectPart (int i, bool centre)
 }
 
 // Moves the selection; wires attached to moved pins stretch and stay orthogonal.
-Schematic SchematicView::moved (int dx, int dy) const
+Schematic SchematicView::moved (int dx, int dy, std::set<int>& kept) const
 {
-    Schematic s = sch; if (dx == 0 && dy == 0) return s;
+    Schematic s = sch; kept = selWires; if (dx == 0 && dy == 0) return s; kept.clear();
     std::set<Point> pins;
     for (int i : selParts) for (int k = 0; k < (int) partDef (s.parts[(size_t) i].type).pins.size(); ++k) pins.insert (s.parts[(size_t) i].pin (k));
     for (int i : selWires) { auto& w = s.wires[(size_t) i]; pins.insert ({ w.x1, w.y1 }); pins.insert ({ w.x2, w.y2 }); }
@@ -301,7 +310,8 @@ Schematic SchematicView::moved (int dx, int dy) const
         const bool a = selWires.count ((int) i) || pins.count ({ w.x1, w.y1 }), b = selWires.count ((int) i) || pins.count ({ w.x2, w.y2 });
         const bool horiz = w.y1 == w.y2 && w.x1 != w.x2;
         if (a) { w.x1 += dx; w.y1 += dy; } if (b) { w.x2 += dx; w.y2 += dy; }
-        if (w.x1 != w.x2 && w.y1 != w.y2)
+        if (selWires.count ((int) i)) kept.insert ((int) out.size());       // a stretched wire becomes two, so the numbers shift
+        if (w.x1 != w.x2 && w.y1 != w.y2 && ! (a && b))
         {
             // keep the original direction at the end that didn't move
             const Point fixed = a ? Point { w.x2, w.y2 } : Point { w.x1, w.y1 }, mv = a ? Point { w.x1, w.y1 } : Point { w.x2, w.y2 };
@@ -314,13 +324,20 @@ Schematic SchematicView::moved (int dx, int dy) const
     return s;
 }
 
-void SchematicView::tidy (Schematic& s)
+void SchematicView::tidy (Schematic& s, std::set<int>& selected)
 {
-    s.wires.erase (std::remove_if (s.wires.begin(), s.wires.end(), [] (const Wire& w) { return w.x1 == w.x2 && w.y1 == w.y2; }), s.wires.end());
-    for (size_t i = 0; i < s.wires.size(); ++i) for (size_t j = s.wires.size(); j-- > i + 1;) { auto &a = s.wires[i], &b = s.wires[j]; if ((a.x1 == b.x1 && a.y1 == b.y1 && a.x2 == b.x2 && a.y2 == b.y2) || (a.x1 == b.x2 && a.y1 == b.y2 && a.x2 == b.x1 && a.y2 == b.y1)) s.wires.erase (s.wires.begin() + (long) j); }
+    auto drop = [&] (size_t k) { s.wires.erase (s.wires.begin() + (long) k); std::set<int> r; for (int i : selected) if (i != (int) k) r.insert (i > (int) k ? i - 1 : i); selected = std::move (r); };
+    for (size_t i = s.wires.size(); i-- > 0;) if (const auto& w = s.wires[i]; w.x1 == w.x2 && w.y1 == w.y2) drop (i);
+    for (size_t i = 0; i < s.wires.size(); ++i) for (size_t j = s.wires.size(); j-- > i + 1;) { auto &a = s.wires[i], &b = s.wires[j]; if ((a.x1 == b.x1 && a.y1 == b.y1 && a.x2 == b.x2 && a.y2 == b.y2) || (a.x1 == b.x2 && a.y1 == b.y2 && a.x2 == b.x1 && a.y2 == b.y1)) { if (selected.count ((int) j)) selected.insert ((int) i); drop (j); } }
 }
 
-void SchematicView::commit (const Schematic& n) { Schematic s = n; tidy (s); proc.edit().setSchematic (s, CircuitSlot::sameAmp); schematicChanged (false); if (onSelection) onSelection(); }
+void SchematicView::commit (const Schematic& n) { Schematic s = n; tidy (s, selWires); proc.edit().setSchematic (s, CircuitSlot::sameAmp); schematicChanged (false); if (onSelection) onSelection(); }
+
+void SchematicView::sync()
+{
+    const bool other = drawing != proc.edit().drawing; if (! other && sch.toText() == proc.edit().schematic().toText()) return;
+    previewing = false; if (drag == Drag::move) drag = Drag::none; schematicChanged (other); if (onSelection) onSelection();
+}
 
 void SchematicView::mouseDown (const juce::MouseEvent& e)
 {
@@ -371,12 +388,12 @@ void SchematicView::mouseDrag (const juce::MouseEvent& e)
     mouse = e.position;
     if (drag == Drag::pan) { needFit = false; off = offStart + e.position - panStart; repaint(); }
     else if (drag == Drag::box) { boxEnd = e.position; repaint(); }
-    else if (drag == Drag::move) { const auto g = toGrid (e.position); const Point d { g.x - grabbed.x, g.y - grabbed.y }; if (! (d == lastDelta)) { lastDelta = d; preview = moved (d.x, d.y); previewing = true; repaint(); } }
+    else if (drag == Drag::move) { const auto g = toGrid (e.position); const Point d { g.x - grabbed.x, g.y - grabbed.y }; if (! (d == lastDelta)) { lastDelta = d; preview = moved (d.x, d.y, previewWires); previewing = true; repaint(); } }
 }
 void SchematicView::mouseUp (const juce::MouseEvent&)
 {
     const auto d = drag; drag = Drag::none;
-    if (d == Drag::move && previewing) { previewing = false; if (! (lastDelta == Point {})) commit (preview); }
+    if (d == Drag::move && previewing) { previewing = false; if (! (lastDelta == Point {})) { selWires = previewWires; commit (preview); } }
     if (d == Drag::box)
     {
         const juce::Rectangle<float> r (boxStart, boxEnd);
@@ -435,12 +452,12 @@ bool SchematicView::keyPressed (const juce::KeyPress& k)
     const auto m = k.getModifiers(); const int c = juce::CharacterFunctions::toLowerCase ((juce::juce_wchar) k.getKeyCode());
     if (m.isCommandDown())
     {
-        if (c == 'z') { if (m.isShiftDown() ? proc.edit().redo() : proc.edit().undo()) { schematicChanged (false); if (onSelection) onSelection(); } return true; }
-        if (c == 'y') { if (proc.edit().redo()) { schematicChanged (false); if (onSelection) onSelection(); } return true; }
+        if (c == 'z') { if (m.isShiftDown() ? proc.edit().redo() : proc.edit().undo()) sync(); return true; }
+        if (c == 'y') { if (proc.edit().redo()) sync(); return true; }
         if (c == 'c') { copySelection(); return true; }
         if (c == 'x') { copySelection(); deleteSelection(); return true; }
         if (c == 'v') { paste(); return true; }
-        if (c == 'd') { copySelection(); paste(); return true; }
+        if (c == 'd') { if (! selParts.empty() || ! selWires.empty()) { copySelection(); paste(); } return true; }
         if (c == 'a') { selectAll(); return true; }
         return false;
     }
@@ -454,6 +471,6 @@ bool SchematicView::keyPressed (const juce::KeyPress& k)
     if (c == '-') { zoomBy (1 / 1.2f, getLocalBounds().toFloat().getCentre()); return true; }
     int dx = 0, dy = 0;
     if (k.getKeyCode() == juce::KeyPress::leftKey) dx = -1; else if (k.getKeyCode() == juce::KeyPress::rightKey) dx = 1; else if (k.getKeyCode() == juce::KeyPress::upKey) dy = -1; else if (k.getKeyCode() == juce::KeyPress::downKey) dy = 1;
-    if ((dx || dy) && (! selParts.empty() || ! selWires.empty())) { commit (moved (dx, dy)); return true; }
+    if ((dx || dy) && (! selParts.empty() || ! selWires.empty())) { std::set<int> w; const auto s = moved (dx, dy, w); selWires = w; commit (s); return true; }
     return false;
 }

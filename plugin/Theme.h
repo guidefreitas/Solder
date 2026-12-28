@@ -4,6 +4,9 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <BinaryData.h>
 
+/** The file a save dialog meant, ending included. "AC30 v1.2" becomes "AC30 v1.2.solder"; a name the dialog hasn't asked about never replaces another file. */
+inline juce::File withEnding (const juce::File& f, const juce::String& ending) { return f.hasFileExtension (ending) ? f : f.getSiblingFile (f.getFileName() + "." + ending).getNonexistentSibling(); }
+
 namespace theme
 {
     const juce::Colour enamel   { 0xff202427 }, enamelHi { 0xff2b3034 }, enamelLo { 0xff17191b }, line { 0xff3b4146 };
