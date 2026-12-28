@@ -68,6 +68,7 @@ private:
 
     enum class Dev { Triode, Pentode, VacDiode, Diode, BJT, JFET, OpAmp, Core, Opto };
     struct Device { Device (Dev kd, int p) : kind (kd), port (p) {} Dev kind; int port = 0; double k[16] = {}; double st[2] = {}; std::string part; std::vector<std::string> twins; double avgV = 0, avgI = 0, avgS = 0, avgP = 0, pmax = 0; };
+    struct TriodeBatch { int port[4]; double k[36]; };          // four tubes, solved side by side: k[n * 4 + tube]
     struct Port   { int a, b; };
     struct State  { int a, b; bool inductor; double value; std::string key; double phys = 0; };
     struct VarR   { int a, b; int control; int role; double r, mid; int taper; double offR = 1e9; bool invert = false; double threshold = 0.5; };
@@ -88,6 +89,7 @@ private:
 
     Netlist nets;
     std::vector<Device> devices;
+    std::vector<TriodeBatch> triodeBatches;
     std::vector<Port> ports;
     std::vector<State> states;
     std::vector<VarR> vars;
@@ -110,7 +112,9 @@ private:
     Vec Znn, ZnnCol, zMax;           // nn x nn, row- and column-major; diagonal magnitudes
     Vec alpha, beta, J, Jused, Jv, phase;   // state update coefficients, injections, var-port injections
     Vec v, vPrev, vPrev2, cur, D, A, rhs, y, varG, Kv, snapJ, tmpV, vBase, vStep, vGood, portWeight;
-    std::vector<int> perm;
+    Vec zAct;                        // Znn with only the active ports' columns
+    std::vector<int> perm, active;
+    int numActive = -1;
     long samples = 0, iterations = 0, failures = 0;
     int badStreak = 0;
 };
