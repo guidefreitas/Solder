@@ -1,0 +1,119 @@
+// Runs a Circuit inside an audio callback: oversampling, knob smoothing, glitch-free hot swapping while the
+// schematic is being edited, and the taps the editor reads (node voltages, tube readings, scope).
+#pragma once
+#include <juce_dsp/juce_dsp.h>
+#include <juce_events/juce_events.h>
+#include "../core/Circuit.h"
+
+struct ScopeBuffer
+{
+    static constexpr int size = 16384;
+    std::array<std::atomic<float>, size> data {};
+    std::atomic<int> write { 0 };
+    void push (float x) noexcept { const int w = write.load (std::memory_order_relaxed); data[(size_t) w].store (x, std::memory_order_relaxed); write.store ((w + 1) % size, std::memory_order_release); }
+};
+
+/** What the two-channel scope shows: amp input in volts, amp output and final output in units of full scale, sample-aligned. */
+struct WaveTap
+{
+    static constexpr int size = 16384;
+    std::array<std::array<std::atomic<float>, size>, 3> data {};
+    std::atomic<int> write { 0 };
+    void put (int ch, int offset, float x) noexcept { data[(size_t) ch][(size_t) ((write.load (std::memory_order_relaxed) + offset) % size)].store (x, std::memory_order_relaxed); }
+    void advance (int n) noexcept { write.store ((write.load (std::memory_order_relaxed) + n) % size, std::memory_order_release); }
+};
+
+/** Keeps one panel control per name: same-kind parts that share a name are ganged. Expects entries with label and sw, in panel order. */
+template <class Entries> void dropGanged (Entries& e)
+{
+    for (size_t i = 0; i < e.size(); ++i)
+        for (size_t j = 0; j < i; ++j) if (e[i].label == e[j].label && e[i].sw == e[j].sw) { e.erase (e.begin() + (std::ptrdiff_t) i--); break; }
+}
+
+/** One playable build of a schematic: circuit + matching oversampler. */
+class Runner
+{
+public:
+    static std::shared_ptr<Runner> create (const solder::Schematic&, double hostRate, int oversampling, int maxBlock, std::vector<solder::Diagnostic>&);
+
+    /** in/out are mono, output in units of full scale. */
+    void process (const float* in, float* out, int n, const std::array<std::atomic<float>, 16>& knobs, double inputVolts, ScopeBuffer* scope, int probeNode) noexcept;
+    void snapControls (const std::array<std::atomic<float>, 16>& knobs) noexcept;
+
+    struct Slot { juce::String part, label; float def = 0.5f; bool isSwitch = false; int control = -1; std::vector<int> ganged; };   // ganged: other parts with the same panel name
+    std::vector<Slot> slots;                          // panel controls in order, at most 16
+
+    int latencySamples() const { return latency; }
+    double internalRate() const { return rate; }
+    float outputVolts() const { return (float) fullScale; }     // volts at the probe for an output of 1.0
+    enum { queued = 0, live = 1, retired = 2 };
+    std::atomic<int> stage { queued };
+
+    // Display taps
+    std::vector<std::atomic<float>> nodeVolts;
+    struct Tube { std::atomic<float> volts { 0 }, amps { 0 }, screen { 0 }, watts { 0 }; float maxWatts = 1; juce::String part; };
+    std::vector<std::unique_ptr<Tube>> tubes;
+    std::atomic<int> failures { 0 };
+
+private:
+    void setSlot (size_t) noexcept;
+    std::unique_ptr<solder::Circuit> circuit;
+    std::unique_ptr<juce::dsp::Oversampling<double>> os;
+    juce::AudioBuffer<double> buf;
+    std::array<float, 16> smooth {};
+    std::vector<double> nodeTmp, nodeAcc;
+    std::vector<solder::TubeReading> readTmp;
+    int factor = 2, latency = 0, tapCount = 0, tapAcc = 0;
+    double rate = 96000, fullScale = 25;
+};
+
+class AmpEngine : private juce::Thread, private juce::AsyncUpdater
+{
+public:
+    AmpEngine();
+    ~AmpEngine() override;
+
+    /** Queue a rebuild on the background thread. */
+    void setSchematic (const solder::Schematic&);
+    /** Build right now, on the calling thread (used when the host prepares playback). */
+    void prepare (double hostRate, int maxBlock, int oversamplingChoice);
+    void setOversampling (int choice);
+    static int factorFor (int choice, double hostRate);
+
+    void process (const float* in, float* out, int n, double inputVolts) noexcept;
+
+    std::array<std::atomic<float>, 16> knobs {};      // written from host parameters, 0..1
+    std::atomic<int> probeNode { 0 };
+    ScopeBuffer scope;
+    std::atomic<float> cpuLoad { 0 };
+
+    // Message thread
+    std::shared_ptr<Runner> current() const { return shown; }
+    const std::vector<solder::Diagnostic>& diagnostics() const { return diags; }
+    bool isBuilding() const { return building.load(); }
+    std::function<void (Runner&)> onNewRunner;        // called just before a new build goes live, to line knobs up
+    std::function<void()> onBuildFinished;
+
+private:
+    void run() override;
+    void handleAsyncUpdate() override;
+    void publish (std::shared_ptr<Runner>);
+    void collect();
+
+    struct Request { solder::Schematic s; double rate = 0; int factor = 2, block = 512; int id = 0; };
+    struct Result { std::shared_ptr<Runner> r; std::vector<solder::Diagnostic> d; int id = 0; };
+    juce::CriticalSection lock;                       // never taken by the audio thread's process()
+    Request pending; bool hasPending = false;
+    Result finished; bool hasFinished = false;
+    solder::Schematic schematic;
+    double hostRate = 0; int maxBlock = 512, osChoice = 0; std::atomic<int> requestId { 0 };
+    std::atomic<bool> building { false };
+
+    std::atomic<Runner*> next { nullptr };
+    Runner *cur = nullptr, *prev = nullptr;           // audio thread only
+    int fadePos = 0, fadeLen = 1024;
+    std::vector<float> fadeBuf;
+    std::vector<std::shared_ptr<Runner>> alive;
+    std::shared_ptr<Runner> shown;
+    std::vector<solder::Diagnostic> diags;
+};

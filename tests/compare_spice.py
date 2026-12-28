@@ -1,0 +1,35 @@
+#!/usr/bin/env python3
+"""Compares the real-time engine with ngspice.  usage: compare_spice.py <solder-spice binary> [plot.png]"""
+import subprocess,sys,os,re,tempfile,time
+import numpy as np
+B=sys.argv[1]; here=os.path.dirname(os.path.abspath(__file__)); P=os.path.join(here,'..','presets')
+cases=[('AA964 clean','01 Fender Princeton AA964.solder',.05,440,['Volume=4']),
+       ('AA964 driven','01 Fender Princeton AA964.solder',.3,220,['Volume=8']),
+       ('AA964 full','01 Fender Princeton AA964.solder',.5,110,['Volume=10']),
+       ('AA964 3 kHz','01 Fender Princeton AA964.solder',.3,3000,['Volume=8']),
+       ('AA1164 driven','02 Fender Princeton Reverb AA1164.solder',.1,330,['Volume=6','Reverb=0']),
+       ('JCM800','04 Marshall JCM800 2203.solder',.02,220,['Preamp=5']),
+       ('AC30','05 Vox AC30 Top Boost.solder',.05,330,[]),
+       ('5F8-A','06 Fender Twin 5F8-A.solder',.2,220,[]),
+       ('SIR #36','07 Marshall 1959 Slash SIR 34-36.solder',.01,220,['Gain=5','Gain 2=3'])]
+if os.environ.get('ONLY'): cases=[c for c in cases if c[0] in os.environ['ONLY'].split(',')]
+res=[]
+for name,f,a,fr,k in cases:
+    d=tempfile.mkdtemp(); T=.06
+    row=[name]
+    for fs in (96000,192000):
+        pre=os.path.join(d,str(fs)); subprocess.run([B,os.path.join(P,f),str(a),str(fr),str(T),str(fs),pre,*k],check=True)
+        t0=time.time(); deck=open(pre+'.cir').read(); net=re.search(r'\* output: (v\(\w+\))',deck).group(1)
+        deck=deck.replace('.end\n',f'.control\nset filetype=ascii\nset wr_singlescale\nset numdgt=10\nrun\nwrdata {pre}.out {net}\nquit\n.endc\n.end\n'); open(pre+'.cir','w').write(deck)
+        r=subprocess.run(['ngspice','-b',pre+'.cir'],capture_output=True,text=True)
+        if not os.path.exists(pre+'.out'): print(r.stdout[-2000:],r.stderr[-2000:]); sys.exit(1)
+        s=np.loadtxt(pre+'.out'); e=np.loadtxt(pre+'.txt'); ref=np.interp(e[:,0],s[:,0],s[:,1])
+        m=e[:,0]>.005; err=e[m,1]-ref[m]
+        row.append(100*np.sqrt(np.mean(err**2)/np.mean(ref[m]**2)))
+        if fs==96000: keep=(e[:,0],e[:,1],ref); tt=time.time()-t0
+    res.append((name,keep)); print(f'{name:15s} peak {np.abs(keep[2]).max():6.2f} V   RMS error vs ngspice: {row[1]:.3f}% at 96 kHz, {row[2]:.3f}% at 192 kHz   (ngspice took {tt:.1f} s for {T*1000:.0f} ms)',flush=True)
+# Can this comparison see a mistake? Change one tube's mu by 5 % in the ngspice deck only.
+d=tempfile.mkdtemp(); pre=os.path.join(d,'x'); subprocess.run([B,os.path.join(P,cases[0][1]),'.05','440','.03','96000',pre,'Volume=4'],check=True)
+deck=open(pre+'.cir').read(); net=re.search(r'\* output: (v\(\w+\))',deck).group(1); deck=deck.replace('mu=101.264','mu=96.2',1).replace('.end\n',f'.control\nset wr_singlescale\nset numdgt=10\nrun\nwrdata {pre}.out {net}\nquit\n.endc\n.end\n'); open(pre+'.cir','w').write(deck); subprocess.run(['ngspice','-b',pre+'.cir'],capture_output=True)
+s=np.loadtxt(pre+'.out'); e=np.loadtxt(pre+'.txt'); ref=np.interp(e[:,0],s[:,0],s[:,1]); print(f'sensitivity check: one tube 5% off gives {100*np.sqrt(np.mean((e[:,1]-ref)**2)/np.mean(ref**2)):.2f}% error')
+if len(sys.argv)>2: np.save(sys.argv[2],np.array([np.array(k) for _,k in res]))

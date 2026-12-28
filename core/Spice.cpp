@@ -1,0 +1,152 @@
+#include "Spice.h"
+#include "Units.h"
+#include <sstream>
+#include <cmath>
+#include <set>
+#include <algorithm>
+
+namespace solder {
+
+std::string exportSpice (const Schematic& s, const SpiceOptions& opt)
+{
+    const auto nets = s.extractNets();
+    std::ostringstream o, sub;
+    o.precision (12); sub.precision (12);
+    std::set<std::string> done;
+    int aux = 0;
+    const double pi = 3.14159265358979323846;
+
+    o << "* " << s.title << "\n* Exported by Solder. Device equations match the real-time engine.\n";
+    auto nn = [&] (int i) { std::string r; for (char c : nets.netNames[(size_t) i]) r += (std::isalnum ((unsigned char) c) || c == '_') ? std::string (1, c) : (c == '+' ? "p" : (c == '-' ? "m" : "_")); return r; };
+    auto fresh = [&] { return "x" + std::to_string (++aux); };
+    auto ident = [] (const std::string& t) { std::string r; for (char c : t) r += (std::isalnum ((unsigned char) c)) ? c : '_'; return r; };
+    auto ic = [&] (const std::string& key) -> std::string
+    {
+        if (opt.initialState == nullptr) return "";
+        auto it = opt.initialState->find (key);
+        if (it == opt.initialState->end()) return "";
+        std::ostringstream q; q.precision (12); q << " IC=" << it->second; return q.str();
+    };
+    auto R = [&] (const std::string& nm, const std::string& a, const std::string& b, double v) { o << "R" << ident (nm) << " " << a << " " << b << " " << std::max (v, 1e-3) << "\n"; };
+    auto C = [&] (const std::string& key, const std::string& a, const std::string& b, double v) { if (v > 0) o << "C" << ident (key) << " " << a << " " << b << " " << v << ic (key) << "\n"; };
+    auto L = [&] (const std::string& key, const std::string& a, const std::string& b, double v) { o << "L" << ident (key) << " " << a << " " << b << " " << v << ic (key) << "\n"; };
+
+    for (size_t i = 0; i < s.parts.size(); ++i)
+    {
+        const Part& p = s.parts[i];
+        if (p.type == PartType::Ground || p.type == PartType::Label) continue;
+        std::vector<std::string> n; for (int k : nets.pinNet[i]) n.push_back (nn (k));
+        auto val = [&] (const char* k) { double v = 0; parseValue (p.get (k), v); return v; };
+        const std::string id = ident (p.name);
+        auto model = [&] (ModelKind k) { DeviceModel m; if (auto* f = findModel (p.get ("model"), k)) m = *f; std::string e; applyTweaks (m, p.get ("tweak"), e); return m; };
+        auto control = [&] (double def) { if (opt.controls) { auto it = opt.controls->find (p.name); if (it != opt.controls->end()) return it->second; } return def; };
+        const std::string grid = "gg*pow(max(ln(1+exp(min(cg*V(G,K),600))),1e-30)/cg,xi)";
+
+        switch (p.type)
+        {
+            case PartType::Resistor:  R (p.name, n[0], n[1], val ("value")); break;
+            case PartType::Capacitor: { auto a = n[0]; if (val ("esr") > 0) { a = fresh(); R (p.name + "_esr", n[0], a, val ("esr")); } C (p.name, a, n[1], val ("value")); break; }
+            case PartType::Inductor:  { auto a = fresh(); R (p.name + "_r", n[0], a, std::max (0.01, val ("r"))); L (p.name, a, n[1], val ("value")); break; }
+            case PartType::Pot:
+            {
+                const double x = control (val ("set") / 10), r = val ("value"), mid = val ("mid") / 100, m = std::min (mid, 1 - mid), b = (1 - m) * (1 - m) / (m * m);
+                const auto t = p.get ("taper");
+                double w = x;
+                if (t != "linear" && std::abs (mid - 0.5) > 1e-3) w = t == "audio" ? (std::pow (b, x) - 1) / (b - 1) : 1 - (std::pow (b, 1 - x) - 1) / (b - 1);
+                const double rm = std::max (1.0, r * 3e-5);
+                R (p.name + "_a", n[0], n[1], r * (1 - w) + rm); R (p.name + "_b", n[1], n[2], r * w + rm);
+                break;
+            }
+            case PartType::Switch: { const bool inv = p.get ("on") == "open"; const double x = control ((p.get ("set") == "closed") != inv ? 1 : 0); R (p.name, n[0], n[1], ((x > 0.5) != inv) ? 0.05 : 1e9); break; }
+            case PartType::VDC: { auto a = fresh(); o << "V" << id << " " << a << " " << n[1] << " DC " << val ("value") << "\n"; R (p.name + "_rs", n[0], a, val ("rs")); break; }
+            case PartType::VAC: { auto a = fresh(); o << "V" << id << " " << a << " " << n[1] << " SIN(0 " << val ("value") * std::sqrt (2.0) << " " << val ("freq") << " 0 0 " << opt.mainsPhase * 360 << ")\n"; R (p.name + "_rs", n[0], a, val ("rs")); break; }
+            case PartType::PowerTransformer:
+                for (int k = 0; k < 2; ++k)
+                {
+                    auto a = fresh(); const auto tag = id + (k ? "b" : "a");
+                    o << "V" << tag << " " << a << " " << n[1] << " SIN(0 " << (k ? -1 : 1) * val ("value") * std::sqrt (2.0) << " " << val ("freq") << " 0 0 " << opt.mainsPhase * 360 << ")\n";
+                    R (tag + "_rs", n[k ? 2 : 0], a, val ("rs"));
+                }
+                break;
+            case PartType::Input: { auto a = fresh(); o << "V" << id << " " << a << " 0 " << opt.inputSource << "\n"; R (p.name + "_rs", n[0], a, std::max (0.1, val ("rs"))); break; }
+            case PartType::Output: break;
+            case PartType::Triode:
+            {
+                const auto m = model (ModelKind::Triode); const double par = val ("par");
+                sub << ".subckt T" << id << " P G K\n.param mu=" << m.get ("mu") << " ex=" << m.get ("ex") << " kg1=" << m.get ("kg1") / par << " kp=" << m.get ("kp") << " kvb=" << m.get ("kvb") << " vct=" << m.get ("vct")
+                    << " gg=" << m.get ("gg") * par << " cg=" << m.get ("cg") << " xi=" << m.get ("xi") << "\n"
+                    << "BE E 0 V = V(P,K) > 0 ? V(P,K)/kp*ln(1+exp(min(kp*(1/mu+(V(G,K)+vct)/sqrt(kvb+V(P,K)*V(P,K))),600))) : 0\n"
+                    << "BP P K I = 2*pow(max(V(E),1e-30),ex)/kg1 + 1e-9*V(P,K)\nBG G K I = " << grid << "\n.ends\n";
+                o << "X" << id << " " << n[0] << " " << n[1] << " " << n[2] << " T" << id << "\n";
+                C (p.name + ".cgk", n[1], n[2], m.get ("cgk") * par); C (p.name + ".cgp", n[1], n[0], m.get ("cgp") * par);
+                break;
+            }
+            case PartType::Pentode:
+            {
+                const auto m = model (ModelKind::Pentode); const double par = val ("par");
+                sub << ".subckt T" << id << " P G K S\n.param mu=" << m.get ("mu") << " ex=" << m.get ("ex") << " kg1=" << m.get ("kg1") / par << " kp=" << m.get ("kp") << " kvb=" << m.get ("kvb") << " lam=" << m.get ("lam") << " kg2=" << m.get ("kg2") / par << " ks=" << m.get ("ks")
+                    << " gg=" << m.get ("gg") * par << " cg=" << m.get ("cg") << " xi=" << m.get ("xi") << "\n"
+                    << "BE E 0 V = V(S,K) > 1m ? V(S,K)/kp*ln(1+exp(min(kp*(1/mu+V(G,K)/V(S,K)),600))) : 0\n"
+                    << "BA A 0 V = atan(max(V(P,K),0)/kvb)\n"
+                    << "BP P K I = 2*pow(max(V(E),1e-30),ex)/kg1*V(A)*(1+lam*max(V(P,K),0)) + 1e-9*V(P,K)\n"
+                    << "BS S K I = 2*pow(max(V(E),1e-30),ex)/kg2*(1+ks*(1-V(A)*" << 2 / pi << ")) + 1e-9*V(S,K)\nBG G K I = " << grid << "\n.ends\n";
+                o << "X" << id << " " << n[0] << " " << n[1] << " " << n[2] << " " << n[3] << " T" << id << "\n";
+                C (p.name + ".cgk", n[1], n[2], m.get ("cgk") * par); C (p.name + ".cgp", n[1], n[0], m.get ("cgp") * par);
+                break;
+            }
+            case PartType::Rectifier:
+            {
+                const auto m = model (ModelKind::Rectifier);
+                for (int k = 0; k < 2; ++k) o << "B" << id << (k ? "b " : "a ") << n[(size_t) k] << " " << n[2] << " I = " << m.get ("perv") << "*pow(max(V(" << n[(size_t) k] << "," << n[2] << "),0),1.5) + 1e-9*V(" << n[(size_t) k] << "," << n[2] << ")\n";
+                break;
+            }
+            case PartType::Diode: { const auto m = model (ModelKind::Diode); if (done.insert ("D" + id).second) sub << ".model D" << id << " D(IS=" << m.get ("is") << " N=" << m.get ("n") << ")\n"; o << "D" << id << " " << n[0] << " " << n[1] << " D" << id << "\n"; R (p.name + "_leak", n[0], n[1], 1e8); C (p.name + ".cj", n[0], n[1], m.get ("cj")); break; }
+            case PartType::BJT:   { const auto m = model (ModelKind::BJT); sub << ".model Q" << id << (m.get ("pnp") > 0.5 ? " PNP" : " NPN") << "(IS=" << m.get ("is") << " BF=" << m.get ("bf") << " BR=" << m.get ("br") << ")\n"; o << "Q" << id << " " << n[0] << " " << n[1] << " " << n[2] << " Q" << id << "\n"; break; }
+            case PartType::JFET:  { const auto m = model (ModelKind::JFET); sub << ".model J" << id << " NJF(BETA=" << m.get ("beta") << " VTO=" << m.get ("vto") << " LAMBDA=" << m.get ("lambda") << ")\n"; o << "J" << id << " " << n[0] << " " << n[1] << " " << n[2] << " J" << id << "\n"; break; }
+            case PartType::OpAmp: { const auto m = model (ModelKind::OpAmp); auto a = fresh(); o << "B" << id << " " << a << " 0 V = " << m.get ("vmax") << "*tanh(" << m.get ("gain") / m.get ("vmax") << "*V(" << n[0] << "," << n[1] << "))\n"; R (p.name + "_ro", a, n[2], m.get ("rout")); break; }
+            case PartType::OutputTransformer: case PartType::Transformer:
+            {
+                const bool pp = p.type == PartType::OutputTransformer;
+                const std::string core = "core_" + id, vs = "Vm" + id;
+                const double zp = val ("zp"), lp = val ("lp"), ll = val ("ll"), rp = val ("rp"), lam = std::sqrt (2 * val ("watts") * zp) / (2 * pi * val ("fsat"));
+                int w = 0;
+                auto winding = [&] (const std::string& a, const std::string& b, double turns, double r)
+                {
+                    const auto x = fresh(), z = fresh(), tag = id + "w" + std::to_string (++w);
+                    R (tag, a, x, r); o << "Vs" << tag << " " << x << " " << z << " 0\nE" << tag << " " << z << " " << b << " " << core << " 0 " << turns << "\nF" << tag << " 0 " << core << " Vs" << tag << " " << turns << "\n";
+                };
+                auto leak = [&] (const std::string& a, double l, const char* key) { if (l <= 0) return a; const auto x = fresh(); L (p.name + key, a, x, l); R (p.name + key + "_d", a, x, 2 * pi * 40000 * l); return x; };
+                if (pp) { winding (leak (n[0], ll / 2, ".l1"), n[1], 0.5, rp / 2); winding (n[1], leak (n[2], ll / 2, ".l2"), 0.5, rp / 2); winding (n[4], n[3], std::sqrt (val ("zs") / zp), val ("rs")); C (p.name + ".cw", n[0], n[2], val ("cp")); }
+                else    { winding (leak (n[0], ll, ".l1"), n[1], 1.0, rp); winding (n[2], n[3], std::sqrt (val ("zs") / zp), val ("rs")); C (p.name + ".cw", n[0], n[1], val ("cp")); }
+                const auto m = fresh();
+                o << vs << " " << core << " " << m << " 0\n"; L (p.name + ".lm", m, "0", lp);
+                o << "Bsat" << id << " " << core << " 0 I = " << 5 * lam / lp << "*pow(abs(" << lp / lam << "*i(" << vs << ")),7)*sgn(i(" << vs << "))\n";
+                break;
+            }
+            case PartType::Speaker:
+            {
+                const auto a = fresh(), b = fresh(); const double re = val ("re"), le = val ("le"), w = 2 * pi * val ("fs");
+                R (p.name + "_re", n[0], a, re); L (p.name + ".le", a, b, le); R (p.name + "_ed", a, b, 2 * pi * 6000 * le);
+                R (p.name + "_ms", b, n[1], re * val ("qms") / val ("qes")); L (p.name + ".ls", b, n[1], re / (w * val ("qes"))); C (p.name + ".cs", b, n[1], val ("qes") / (w * re));
+                break;
+            }
+            case PartType::SpringTank:
+            {
+                const auto a = fresh(), b = fresh();
+                o << "* spring delay itself is not a SPICE element: only the transducer coils are exported\n";
+                R (p.name + "_ri", n[0], a, val ("zin") * 0.12); L (p.name + ".li", a, n[1], val ("zin") * 0.99 / (2 * pi * 1000));
+                R (p.name + "_ro", b, n[3], val ("zout") * 0.09); L (p.name + ".lo", b, n[2], val ("zout") * 0.995 / (2 * pi * 1000));
+                break;
+            }
+            default: break;
+        }
+    }
+    int outNet = -1;
+    for (size_t i = 0; i < s.parts.size(); ++i) if (s.parts[i].type == PartType::Output) outNet = nets.pinNet[i][0];
+    o << "\n" << sub.str() << "\n.options method=trap reltol=1e-5 abstol=1e-12 vntol=1e-7\n" << opt.analysis << (opt.initialState ? " uic" : "") << "\n";
+    if (outNet >= 0) o << "* output: v(" << nn (outNet) << ")\n.save v(" << nn (outNet) << ")\n";
+    o << ".end\n";
+    return o.str();
+}
+
+} // namespace solder

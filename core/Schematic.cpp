@@ -1,0 +1,234 @@
+#include "Schematic.h"
+#include "Units.h"
+#include <sstream>
+#include <algorithm>
+#include <functional>
+#include <set>
+
+namespace solder {
+
+using K = ParamDef;
+
+static std::vector<PartDef> buildDefs()
+{
+    std::vector<PartDef> d;
+    auto num = [] (const char* k, const char* l, const char* u, const char* def) { return ParamDef { K::Number, k, l, u, def, {}, ModelKind::Triode }; };
+    auto txt = [] (const char* k, const char* l, const char* def) { return ParamDef { K::Text, k, l, "", def, {}, ModelKind::Triode }; };
+    auto cho = [] (const char* k, const char* l, const char* def, std::vector<std::string> c) { return ParamDef { K::Choice, k, l, "", def, std::move (c), ModelKind::Triode }; };
+    auto mod = [] (const char* def, ModelKind mk) { return ParamDef { K::Model, "model", "Model", "", def, {}, mk }; };
+    const auto tweak = txt ("tweak", "Model tweaks", "");
+
+    d.push_back ({ PartType::Resistor, "R", "Resistor", "R", "Passive", "Fixed resistor.", { {"1",-2,0},{"2",2,0} }, { num ("value","Resistance","ohm","100k") }, -2,-1,2,1 });
+    d.push_back ({ PartType::Capacitor, "C", "Capacitor", "C", "Passive", "Capacitor with optional series resistance (ESR).", { {"1",-2,0},{"2",2,0} }, { num ("value","Capacitance","F","0.022u"), num ("esr","ESR","ohm","0") }, -2,-1,2,1 });
+    d.push_back ({ PartType::Inductor, "L", "Inductor", "L", "Passive", "Inductor or choke with winding resistance.", { {"1",-2,0},{"2",2,0} }, { num ("value","Inductance","H","4"), num ("r","Winding resistance","ohm","100") }, -2,-1,2,1 });
+    d.push_back ({ PartType::Pot, "POT", "Potentiometer", "P", "Controls", "Appears as a knob on the amp panel when it has a knob name. Pin 3 is the clockwise (10) end.",
+                   { {"3",-2,0},{"w",0,2},{"1",2,0} }, { num ("value","Resistance","ohm","1M"), cho ("taper","Taper","audio",{"linear","audio","reverse audio"}),
+                     num ("mid","Resistance at half turn","%","15"), txt ("knob","Knob name",""), num ("order","Panel position","","0"), num ("set","Setting (0-10)","","5") }, -2,-1,2,2 });
+    d.push_back ({ PartType::Switch, "SW", "Switch", "S", "Controls", "On/off switch. Appears on the amp panel when it has a name.",
+                   { {"1",-2,0},{"2",2,0} }, { txt ("knob","Panel name",""), num ("order","Panel position","","0"), cho ("set","Default","open",{"open","closed"}), cho ("on","Panel 'on' means","closed",{"closed","open"}) }, -2,-1,2,1 });
+    d.push_back ({ PartType::VDC, "VDC", "DC supply", "V", "Sources", "Ideal DC voltage with internal resistance.", { {"+",0,-2},{"-",0,2} }, { num ("value","Voltage","V","300"), num ("rs","Internal resistance","ohm","0.1") }, -1,-2,1,2 });
+    d.push_back ({ PartType::VAC, "VAC", "AC supply", "V", "Sources", "Sine source (RMS volts).", { {"+",0,-2},{"-",0,2} }, { num ("value","Voltage (RMS)","V","6.3"), num ("freq","Frequency","Hz","60"), num ("rs","Internal resistance","ohm","1") }, -1,-2,1,2 });
+    d.push_back ({ PartType::Input, "IN", "Guitar input", "J", "Input / output", "Where the instrument signal enters.", { {"tip",2,0} }, { num ("rs","Source resistance","ohm","1k") }, -2,-1,2,1 });
+    d.push_back ({ PartType::Output, "OUT", "Output probe", "OUT", "Input / output", "The voltage here (to ground) feeds the cabinet. 'Full scale' sets which peak voltage equals 0 dBFS.", { {"in",-2,0} }, { num ("fs","Full scale (peak)","V","25") }, -2,-1,2,1 });
+    d.push_back ({ PartType::Triode, "TRIODE", "Triode", "V", "Tubes", "One triode section.", { {"plate",0,-3},{"grid",-3,0},{"cathode",0,3} }, { mod ("12AX7", ModelKind::Triode), num ("par","Sections in parallel","","1"), tweak }, -2,-2,2,2 });
+    d.push_back ({ PartType::Pentode, "PENTODE", "Pentode / beam tube", "V", "Tubes", "Power tube with screen grid.", { {"plate",0,-3},{"grid",-3,0},{"cathode",0,3},{"screen",3,0} }, { mod ("6V6GT", ModelKind::Pentode), num ("par","Tubes in parallel","","1"), tweak }, -2,-2,2,2 });
+    d.push_back ({ PartType::Rectifier, "RECT", "Rectifier tube", "V", "Tubes", "Full-wave vacuum rectifier.", { {"plate A",-1,-3},{"plate B",1,-3},{"cathode",0,3} }, { mod ("GZ34", ModelKind::Rectifier), tweak }, -2,-2,2,2 });
+    d.push_back ({ PartType::Diode, "D", "Diode", "D", "Semiconductors", "Current flows from anode to cathode.", { {"anode",-2,0},{"cathode",2,0} }, { mod ("1N4007", ModelKind::Diode), tweak }, -2,-1,2,1 });
+    d.push_back ({ PartType::BJT, "BJT", "Transistor (BJT)", "Q", "Semiconductors", "Bipolar transistor (Ebers-Moll).", { {"collector",0,-2},{"base",-2,0},{"emitter",0,2} }, { mod ("2N3904", ModelKind::BJT), tweak }, -1,-1,1,1 });
+    d.push_back ({ PartType::JFET, "JFET", "JFET", "Q", "Semiconductors", "N-channel JFET.", { {"drain",0,-2},{"gate",-2,0},{"source",0,2} }, { mod ("J201", ModelKind::JFET), tweak }, -1,-1,1,1 });
+    d.push_back ({ PartType::OpAmp, "OPAMP", "Op-amp", "U", "Semiconductors", "Op-amp with output clipping at the rails.", { {"+",-3,-1},{"-",-3,1},{"out",3,0} }, { mod ("TL072", ModelKind::OpAmp), tweak }, -2,-2,2,2 });
+    d.push_back ({ PartType::OutputTransformer, "OT", "Push-pull output transformer", "T", "Transformers", "Centre-tapped primary, with core saturation, leakage, winding resistance and capacitance.",
+                   { {"P1",-2,-3},{"B+",-2,0},{"P2",-2,3},{"S1",2,-2},{"S2",2,2} },
+                   { num ("zp","Primary impedance (plate-plate)","ohm","7k"), num ("zs","Secondary impedance","ohm","8"), num ("lp","Primary inductance","H","8"), num ("ll","Leakage inductance","H","20m"),
+                     num ("rp","Primary resistance (total)","ohm","300"), num ("rs","Secondary resistance","ohm","0.6"), num ("cp","Winding capacitance","F","400p"), num ("watts","Rated power","W","15"), num ("fsat","Rated power down to","Hz","70") }, -2,-3,2,3 });
+    d.push_back ({ PartType::Transformer, "XFMR", "Transformer (single-ended)", "T", "Transformers", "Two-winding transformer: single-ended output, reverb driver or interstage.",
+                   { {"P1",-2,-2},{"P2",-2,2},{"S1",2,-2},{"S2",2,2} },
+                   { num ("zp","Primary impedance","ohm","5k"), num ("zs","Secondary impedance","ohm","4"), num ("lp","Primary inductance","H","8"), num ("ll","Leakage inductance","H","20m"),
+                     num ("rp","Primary resistance","ohm","250"), num ("rs","Secondary resistance","ohm","0.4"), num ("cp","Winding capacitance","F","400p"), num ("watts","Rated power","W","8"), num ("fsat","Rated power down to","Hz","70") }, -2,-2,2,2 });
+    d.push_back ({ PartType::PowerTransformer, "PT", "Power transformer (HT)", "T", "Transformers", "High-voltage secondary with centre tap. Its winding resistance is a large part of the amp's sag.",
+                   { {"A",2,-3},{"CT",2,0},{"B",2,3} }, { num ("value","HT voltage per side (RMS)","V","340"), num ("rs","Winding resistance per side","ohm","120"), num ("freq","Mains frequency","Hz","60") }, -2,-3,2,3 });
+    d.push_back ({ PartType::Speaker, "SPK", "Speaker load", "LS", "Input / output", "Speaker impedance from Thiele-Small data: voice coil, cone resonance and eddy losses. It loads the amp; the sound of the cab comes from the IR.",
+                   { {"+",-2,-1},{"-",-2,1} }, { num ("re","Voice coil resistance","ohm","6.7"), num ("le","Voice coil inductance","H","0.53m"), num ("fs","Resonance","Hz","96.6"), num ("qms","Mechanical Q","","9"), num ("qes","Electrical Q","","1.76") }, -2,-2,2,2 });
+    d.push_back ({ PartType::SpringTank, "SPRING", "Spring reverb tank", "RV", "Input / output", "Two-spring tank with input and output transducer coils.",
+                   { {"in+",-3,-1},{"in-",-3,1},{"out+",3,-1},{"out-",3,1} }, { num ("zin","Input impedance at 1 kHz","ohm","8"), num ("zout","Output impedance at 1 kHz","ohm","2250"), num ("decay","Decay time","s","2.2"), num ("gain","Recovery level","mV/mA","0.15") }, -3,-2,3,2 });
+    d.push_back ({ PartType::Ground, "GND", "Ground", "GND", "Connections", "Circuit ground (0 V).", { {"gnd",0,0} }, {}, -1,0,1,1 });
+    d.push_back ({ PartType::Label, "NET", "Net label", "NET", "Connections", "Labels with the same name are connected.", { {"net",0,0} }, { txt ("value","Net name","B+") }, -1,-1,1,0 });
+    return d;
+}
+
+static const std::vector<PartDef>& defs() { static const auto d = buildDefs(); return d; }
+const PartDef& partDef (PartType t) { return defs()[(size_t) t]; }
+const PartDef* partDefById (const std::string& id) { for (auto& p : defs()) if (id == p.id) return &p; return nullptr; }
+
+std::string Part::get (const std::string& key) const
+{
+    auto it = params.find (key);
+    if (it != params.end() && ! it->second.empty()) return it->second;
+    for (auto& pd : partDef (type).params) if (key == pd.key) return pd.def;
+    return {};
+}
+Point Part::transform (int px, int py) const
+{
+    if (mirror) px = -px;
+    for (int i = 0; i < (rot & 3); ++i) { const int t = px; px = -py; py = t; }
+    return { x + px, y + py };
+}
+Point Part::pin (int i) const { auto& p = partDef (type).pins[(size_t) i]; return transform (p.x, p.y); }
+
+static bool onSegment (const Wire& w, Point p)
+{
+    const long dx = w.x2 - w.x1, dy = w.y2 - w.y1;
+    if (dx * (p.y - w.y1) - dy * (p.x - w.x1) != 0) return false;
+    return p.x >= std::min (w.x1, w.x2) && p.x <= std::max (w.x1, w.x2) && p.y >= std::min (w.y1, w.y2) && p.y <= std::max (w.y1, w.y2);
+}
+
+Netlist Schematic::extractNets() const
+{
+    Netlist n;
+    std::map<Point, int> id;
+    std::vector<int> uf;
+    std::vector<int> degree;
+    std::function<int(int)> root = [&] (int a) { while (uf[(size_t) a] != a) { uf[(size_t) a] = uf[(size_t) uf[(size_t) a]]; a = uf[(size_t) a]; } return a; };
+    auto join = [&] (int a, int b) { uf[(size_t) root (a)] = root (b); };
+    auto pt = [&] (Point p) { auto it = id.find (p); if (it != id.end()) return it->second; const int k = (int) uf.size(); uf.push_back (k); degree.push_back (0); id[p] = k; return k; };
+
+    for (auto& p : parts) for (int i = 0; i < (int) partDef (p.type).pins.size(); ++i) degree[(size_t) pt (p.pin (i))] += p.type == PartType::Label ? 0 : 1;
+    for (auto& w : wires) { ++degree[(size_t) pt ({ w.x1, w.y1 })]; ++degree[(size_t) pt ({ w.x2, w.y2 })]; }
+    for (auto& w : wires)
+    {
+        const int a = pt ({ w.x1, w.y1 });
+        for (auto& kv : id)
+            if (onSegment (w, kv.first))
+            {
+                join (kv.second, a);
+                if (! (kv.first == Point { w.x1, w.y1 }) && ! (kv.first == Point { w.x2, w.y2 })) degree[(size_t) kv.second] += 2;
+            }
+    }
+    std::map<std::string, int> named;
+    const int gnd = (int) uf.size(); uf.push_back (gnd);
+    for (auto& p : parts)
+    {
+        if (p.type == PartType::Ground) join (pt (p.pin (0)), gnd);
+        if (p.type == PartType::Label)
+        {
+            const auto nm = p.get ("value");
+            const int k = pt (p.pin (0));
+            if (nm == "0" || nm == "GND" || nm == "gnd") { join (k, gnd); continue; }
+            auto it = named.find (nm);
+            if (it == named.end()) named[nm] = k; else join (k, it->second);
+        }
+    }
+    std::map<int, int> netOf;
+    n.netNames.push_back ("0");
+    netOf[root (gnd)] = 0;
+    for (auto& kv : named) { const int r = root (kv.second); if (! netOf.count (r)) { netOf[r] = (int) n.netNames.size(); n.netNames.push_back (kv.first); } }
+    auto net = [&] (int k) { const int r = root (k); auto it = netOf.find (r); if (it != netOf.end()) return it->second; const int i = (int) n.netNames.size(); netOf[r] = i; n.netNames.push_back ("n" + std::to_string (i)); return i; };
+    for (auto& p : parts)
+    {
+        std::vector<int> v;
+        for (int i = 0; i < (int) partDef (p.type).pins.size(); ++i) v.push_back (net (pt (p.pin (i))));
+        n.pinNet.push_back (v);
+    }
+    for (auto& w : wires) n.wireNet.push_back (net (pt ({ w.x1, w.y1 })));
+    for (auto& kv : id) { n.pointNet[kv.first] = net (kv.second); if (degree[(size_t) kv.second] >= 3) n.junctions.push_back (kv.first); }
+    return n;
+}
+
+std::string Schematic::uniqueName (PartType t) const
+{
+    const std::string pre = partDef (t).prefix;
+    for (int i = 1;; ++i) { const auto s = pre + std::to_string (i); if (findPart (s) < 0) return s; }
+}
+Part Schematic::makePart (PartType t, int x, int y) const { Part p; p.type = t; p.name = uniqueName (t); p.x = x; p.y = y; return p; }
+int Schematic::findPart (const std::string& nm) const { for (size_t i = 0; i < parts.size(); ++i) if (parts[i].name == nm) return (int) i; return -1; }
+
+static std::string quote (const std::string& s)
+{
+    if (! s.empty() && s.find_first_of (" \"\\\n\t=") == std::string::npos) return s;
+    std::string r = "\"";
+    for (char c : s) { if (c == '"' || c == '\\') r += '\\'; if (c == '\n') r += "\\n"; else r += c; }
+    return r + "\"";
+}
+static std::vector<std::string> tokens (const std::string& line)
+{
+    std::vector<std::string> r; std::string cur; bool inQ = false, any = false;
+    for (size_t i = 0; i < line.size(); ++i)
+    {
+        const char c = line[i];
+        if (inQ) { if (c == '\\' && i + 1 < line.size()) { const char d = line[++i]; cur += d == 'n' ? '\n' : d; } else if (c == '"') inQ = false; else cur += c; }
+        else if (c == '"') { inQ = true; any = true; }
+        else if (c == ' ' || c == '\t' || c == '\r') { if (any || ! cur.empty()) r.push_back (cur); cur.clear(); any = false; }
+        else cur += c;
+    }
+    if (any || ! cur.empty()) r.push_back (cur);
+    return r;
+}
+
+std::string Schematic::toText() const
+{
+    std::ostringstream o;
+    o << "solder 1\ntitle " << quote (title) << "\nnotes " << quote (notes) << "\n"; if (cab >= 0) o << "cab " << cab << "\n"; o << "\n";
+    for (auto& p : parts)
+    {
+        o << "part " << partDef (p.type).id << " " << quote (p.name) << " " << p.x << " " << p.y << " r" << (p.rot & 3) << (p.mirror ? "m" : "");
+        for (auto& pd : partDef (p.type).params)
+        {
+            auto it = p.params.find (pd.key);
+            if (it != p.params.end() && ! it->second.empty()) o << " " << pd.key << "=" << quote (it->second);
+        }
+        o << "\n";
+    }
+    o << "\n";
+    for (auto& w : wires) o << "wire " << w.x1 << " " << w.y1 << " " << w.x2 << " " << w.y2 << "\n";
+    return o.str();
+}
+
+bool Schematic::fromText (const std::string& text, Schematic& out, std::string& err)
+{
+    std::istringstream in (text);
+    std::string line; int ln = 0; Schematic s; bool header = false;
+    auto fail = [&] (const std::string& m) { err = "Line " + std::to_string (ln) + ": " + m; return false; };
+    auto toInt = [] (const std::string& t, int& v) { char* e = nullptr; const long l = std::strtol (t.c_str(), &e, 10); v = (int) l; return e && *e == 0 && ! t.empty() && l > -100000 && l < 100000; };
+    while (std::getline (in, line))
+    {
+        ++ln;
+        if (line.empty() || line[0] == '#') continue;
+        const auto t = tokens (line);
+        if (t.empty()) continue;
+        if (! header) { if (t[0] != "solder") return fail ("this isn't a Solder amp file"); header = true; continue; }
+        if (t[0] == "title") s.title = t.size() > 1 ? t[1] : "";
+        else if (t[0] == "notes") s.notes = t.size() > 1 ? t[1] : "";
+        else if (t[0] == "cab") { if (t.size() != 2 || ! toInt (t[1], s.cab) || s.cab < 0) return fail ("bad cabinet number"); }
+        else if (t[0] == "wire")
+        {
+            Wire w;
+            if (t.size() != 5 || ! toInt (t[1], w.x1) || ! toInt (t[2], w.y1) || ! toInt (t[3], w.x2) || ! toInt (t[4], w.y2)) return fail ("bad wire");
+            if (w.x1 != w.x2 && w.y1 != w.y2) return fail ("wires must be horizontal or vertical");
+            s.wires.push_back (w);
+        }
+        else if (t[0] == "part")
+        {
+            if (t.size() < 6) return fail ("incomplete part");
+            auto* d = partDefById (t[1]);
+            if (d == nullptr) return fail ("unknown part type " + t[1]);
+            Part p; p.type = d->type; p.name = t[2];
+            if (! toInt (t[3], p.x) || ! toInt (t[4], p.y)) return fail ("bad position");
+            if (t[5].size() < 2 || t[5][0] != 'r' || t[5][1] < '0' || t[5][1] > '3') return fail ("bad rotation");
+            p.rot = t[5][1] - '0'; p.mirror = t[5].size() > 2 && t[5][2] == 'm';
+            for (size_t i = 6; i < t.size(); ++i)
+            {
+                const auto e = t[i].find ('=');
+                if (e == std::string::npos) return fail ("bad parameter " + t[i]);
+                p.params[t[i].substr (0, e)] = t[i].substr (e + 1);
+            }
+            s.parts.push_back (std::move (p));
+        }
+        else return fail ("unknown entry \"" + t[0] + "\"");
+    }
+    if (! header) { err = "The file is empty."; return false; }
+    if (s.parts.size() > 1000 || s.wires.size() > 5000) { err = "The circuit is too large."; return false; }
+    out = std::move (s);
+    return true;
+}
+
+} // namespace solder

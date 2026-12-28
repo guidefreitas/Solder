@@ -1,0 +1,117 @@
+// Real-time SPICE-style circuit simulation.
+//
+// The whole amp is one system: modified nodal analysis, trapezoidal-family integration, Newton-Raphson
+// on the exact device equations every (oversampled) sample. What makes it real time is that the linear
+// part is solved ahead of time: tubes, diodes and cores only "see" the rest of the circuit through a
+// small port-impedance matrix, so each Newton step solves an N x N system with N = number of nonlinear
+// ports (18 for a Princeton) instead of the full circuit. Knobs are low-rank updates of that matrix.
+#pragma once
+#include <memory>
+#include <string>
+#include <vector>
+#include <map>
+#include "Schematic.h"
+#include "SpringTank.h"
+
+namespace solder {
+
+struct ControlInfo
+{
+    std::string partName, label;
+    double defaultValue = 0.5;   // 0..1
+    double order = 0;
+    bool isSwitch = false;
+};
+
+struct Diagnostic { bool error = false; std::string part, message; };
+
+struct TubeReading { std::string part; double plateVolts = 0, plateAmps = 0, screenAmps = 0, dissipation = 0, maxDissipation = 0; };
+
+class Circuit
+{
+public:
+    /** Builds from a schematic. Returns nullptr when there are errors (see diagnostics). Not real-time safe. */
+    static std::unique_ptr<Circuit> build (const Schematic&, std::vector<Diagnostic>& diagnostics);
+
+    /** Computes the matrices for this rate. Keeps the electrical state (capacitor voltages, inductor currents). */
+    void prepare (double sampleRate, double theta = 0.505);
+
+    /** Powers the amp up from cold and lets it settle at a coarse time step. */
+    void warmUp (double seconds = 8.0);
+
+
+    std::map<std::string, double> electricalState() const;   // capacitor volts, inductor amps by element name
+    double mainsPhase() const;
+
+    // Real-time safe from here on.
+    double process (double inputVolts) noexcept;
+    void setControl (int index, double value01) noexcept;
+    void applyControls() noexcept;                         // recomputes the reduced matrices if any control moved
+    const std::vector<ControlInfo>& controls() const { return controlInfos; }
+
+    int numNodes() const { return nNodes; }                // including ground (index 0)
+    void nodeVoltages (double* out) const noexcept;        // numNodes() values
+    double probe (int node) const noexcept;
+    const Netlist& netlist() const { return nets; }
+    void tubeReadings (std::vector<TubeReading>& out) const;    // averages; call from any thread for display only
+
+    // Statistics
+    int numPorts() const { return nn; }
+    int numStates() const { return ns; }
+    double averageIterations() const { return samples ? (double) iterations / (double) samples : 0; }
+    long failedSamples() const { return failures; }
+    double outputFullScale() const { return fullScale; }
+
+private:
+    Circuit() = default;
+
+    enum class Dev { Triode, Pentode, VacDiode, Diode, BJT, JFET, OpAmp, Core };
+    struct Device { Device (Dev kd, int p) : kind (kd), port (p) {} Dev kind; int port = 0; double k[16] = {}; double st[2] = {}; std::string part; std::vector<std::string> twins; double avgV = 0, avgI = 0, avgS = 0, avgP = 0, pmax = 0; };
+    struct Port   { int a, b; };
+    struct State  { int a, b; bool inductor; double value; std::string key; double phys = 0; };
+    struct VarR   { int a, b; int control; int role; double r, mid; int taper; double offR = 1e9; bool invert = false; };
+    enum class Src { DC, AC, In, Spring };
+    struct Source { int a, b; Src kind; double amp; double freq; int index; std::string part; };  // Norton current amp*x injected into a, out of b
+    struct Cond   { int a, b; double g; };
+    struct Winding{ int a, b, core; double n, r; };
+    struct Spring { int senseA, senseB; double senseR, decay, gain; SpringTank dsp; double out = 0; };
+
+    int node() { return nTotal++; }
+    void buildMatrices (double h, double theta);
+    void savePhysical();
+    void loadPhysical();
+    void evalDevice (Device&, const double* v, double* i, double* D, int stride) noexcept;
+    bool solve (const double* p) noexcept;
+    double varConductance (const VarR&) const;
+    void reset() noexcept;
+
+    Netlist nets;
+    std::vector<Device> devices;
+    std::vector<Port> ports;
+    std::vector<State> states;
+    std::vector<VarR> vars;
+    std::vector<Source> sources;
+    std::vector<Cond> conds;
+    std::vector<Winding> windings;
+    std::vector<Spring> springs;
+    std::vector<ControlInfo> controlInfos;
+    std::vector<double> controlValues;
+    bool controlsDirty = true;
+    int outNode = 0; double fullScale = 20;
+
+    int nNodes = 0, nTotal = 0, nn = 0, ns = 0, nu = 0, nv = 0, no = 0, nRows = 0, nCols = 0, stride = 0, nStride = 0;
+    double h = 0, theta = 0.505, sampleRate = 0, supplyRamp = 1;
+
+    using Vec = std::vector<double>;
+    Vec Xfull;                       // node voltages per unit injection: nTotal x (n|s|u|v)
+    Vec Z0;                          // rows (n|s|o|w|v) x cols (n|s|u|v), column-major
+    Vec Z;                           // rows (n|s|o|w) x cols (n|s|u), column-major, padded
+    Vec Znn, ZnnCol, zMax;           // nn x nn, row- and column-major; diagonal magnitudes
+    Vec alpha, beta, J, Jused, Jv, phase;   // state update coefficients, injections, var-port injections
+    Vec v, vPrev, vPrev2, cur, D, A, rhs, y, varG, Kv, snapJ, tmpV, vBase, vStep, vGood, portWeight;
+    std::vector<int> perm;
+    long samples = 0, iterations = 0, failures = 0;
+    int badStreak = 0;
+};
+
+} // namespace solder

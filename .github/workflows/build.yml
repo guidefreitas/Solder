@@ -1,0 +1,14 @@
+# Optional: builds the Mac plugins and app on GitHub's machines if you push this folder to a repository.
+name: build
+on: [push, workflow_dispatch]
+jobs:
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash build_mac.sh --universal
+      - run: |
+          mkdir out && cp -R build-mac/out/SolderApp_artefacts/Release/Solder.app build-mac/out/SolderPlugin_artefacts/Release/AU/Solder.component build-mac/out/SolderPlugin_artefacts/Release/VST3/Solder.vst3 out/
+          cd out && zip -ry ../Solder-mac.zip .
+      - uses: actions/upload-artifact@v4
+        with: { name: Solder-mac, path: Solder-mac.zip }

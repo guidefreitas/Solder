@@ -1,0 +1,96 @@
+// Core checks: parsing, circuit rules, operating points against Fender's published voltages, robustness.
+#include "../core/Circuit.h"
+#include "../core/Spice.h"
+#include "../core/Units.h"
+#include "../app/SignalGenerator.h"
+#include <cmath>
+#include <cstdio>
+#include <fstream>
+#include <sstream>
+#include <random>
+using namespace solder;
+static int fails = 0, checks = 0;
+#define CHECK(c, ...) do { ++checks; if (! (c)) { ++fails; std::printf ("FAIL line %d: ", __LINE__); std::printf (__VA_ARGS__); std::puts (""); } } while (0)
+static Schematic load (const char* f) { std::ifstream i (std::string (PRESET_DIR) + "/" + f); std::stringstream ss; ss << i.rdbuf(); Schematic s; std::string e; const bool ok = Schematic::fromText (ss.str(), s, e); CHECK (ok, "%s: %s", f, e.c_str()); return s; }
+static std::map<std::string, double> dc (Circuit& c, double secs = 0.5) { std::vector<double> v ((size_t) c.numNodes()), a (v.size(), 0.0); const int N = (int) (96000 * secs); for (int i = 0; i < N; ++i) { c.process (0); c.nodeVoltages (v.data()); for (size_t k = 0; k < v.size(); ++k) a[k] += v[k] / N; } std::map<std::string, double> m; for (size_t k = 0; k < v.size(); ++k) m[std::to_string (k)] = a[k]; return m; }
+int main()
+{
+    auto P = [] (const char* s) { double v = -1; return parseValue (s, v) ? v : -999; };
+    CHECK (std::abs (P ("4k7") - 4700) < 1e-9, "4k7"); CHECK (std::abs (P ("100k") - 1e5) < 1e-6, "100k"); CHECK (std::abs (P ("0.022u") / 22e-9 - 1) < 1e-9, "0.022u"); CHECK (std::abs (P ("250pF") / 250e-12 - 1) < 1e-9, "250pF"); CHECK (P ("1M") == 1e6 && P ("2.2meg") == 2.2e6, "M"); CHECK (std::abs (P ("10m") - 0.01) < 1e-12, "m"); CHECK (std::abs (P ("4.7 k\xce\xa9") - 4700) < 1e-9, "ohm sign"); CHECK (std::abs (P ("22\xc2\xb5") / 22e-6 - 1) < 1e-9, "micro"); CHECK (P ("abc") == -999 && P ("") == -999, "junk"); CHECK (std::abs (P ("2u2") / 2.2e-6 - 1) < 1e-9, "2u2");
+
+    // Signal generator: level, frequency, DC, aliasing, silence when stopped
+    for (int w = 0; w < SignalGenerator::numWaves; ++w)
+        for (double hz : { 82.4, 440.0, 3001.0 })
+        {
+            SignalGenerator g; g.prepare (48000); g.wave = w; g.frequency = (float) hz; g.peak = 0.5f; g.running = true;
+            std::vector<float> x (48000 * 2); g.process (x.data(), (int) x.size());
+            double pk = 0, mean = 0; int up = 0; for (size_t i = 48000; i < x.size(); ++i) { pk = std::max (pk, (double) std::abs (x[i])); mean += x[i] / 48000; up += x[i-1] < 0 && x[i] >= 0; }
+            const char* n = SignalGenerator::waveName (w);
+            const bool edges = w == SignalGenerator::square || w == SignalGenerator::saw || w == SignalGenerator::pulse;      // band-limiting rings at the edges
+            CHECK (pk > (edges ? 0.42 : 0.48) && pk < (edges ? 0.6 : 0.51), "%s %g Hz peaks at %g, wanted 0.5", n, hz, pk);
+            if (w != SignalGenerator::noise) CHECK (std::abs (up - hz) <= 1.01, "%s: %d cycles in a second, wanted %g", n, up, hz);
+            CHECK (std::abs (mean - (w == SignalGenerator::pulse ? -0.25 : 0)) < 0.01, "%s %g Hz has a mean of %g", n, hz, mean);
+            if ((w == SignalGenerator::square || w == SignalGenerator::saw) && hz > 3000)       // energy that isn't at a harmonic is aliasing
+            {
+                double tot = 0, harm = 0; for (size_t i = 48000; i < x.size(); ++i) tot += x[i] * x[i];
+                for (int k = 1; k * hz < 24000; ++k) { double c = 0, q = 0; for (size_t i = 48000; i < x.size(); ++i) { const double p = 6.283185307179586 * k * hz * (double) i / 48000; c += x[i] * std::cos (p); q += x[i] * std::sin (p); } harm += 2 * (c * c + q * q) / 48000; }
+                const double db = 10 * std::log10 (std::max (1e-12, 1 - harm / tot)); CHECK (db < -40, "%s aliasing %g dB", n, db); std::printf ("generator %s at %g Hz: aliasing %.0f dB\n", n, hz, db);
+            }
+            g.running = false; g.process (x.data(), 48000); CHECK (std::abs (x[47999]) < 1e-9, "%s doesn't stop", n);
+        }
+
+    // Matched output tubes are solved once per group. Breaking the match by one part in 10^10 forces the full solve: same sound?
+    for (auto* f : { "04 Marshall JCM800 2203.solder", "05 Vox AC30 Top Boost.solder", "06 Fender Twin 5F8-A.solder" })
+    {
+        auto s = load (f), q = s; for (auto& p : q.parts) if (p.name == "R33" && p.get ("value") == "5.6k") p.params["value"] = "5600.0000006"; else if (p.name == "R27" && p.get ("value") == "1.5k") p.params["value"] = "1500.0000002"; else if (p.name == "R28" && p.get ("value") == "470") p.params["value"] = "470.00000005";
+        std::vector<Diagnostic> d; auto a = Circuit::build (s, d), b = Circuit::build (q, d); CHECK (a && b && a->numPorts() <= b->numPorts() - 3, "%s: matched tubes weren't grouped", f); if (! a || ! b) continue;
+        for (auto* c : { a.get(), b.get() }) { c->prepare (96000); c->warmUp(); }
+        double err = 0, ref = 0; for (int i = 0; i < 24000; ++i) { const double x = 0.3 * std::sin (i * 0.0144); const double u = a->process (x), v = b->process (x); err += (u - v) * (u - v); ref += v * v; }
+        const double e = std::sqrt (err / ref); std::printf ("%-46s %d ports instead of %d, difference %.1e\n", f, a->numPorts(), b->numPorts(), e); CHECK (e < 1e-4, "%s: grouping changes the sound by %g", f, e);
+    }
+
+    const char* files[] = { "01 Fender Princeton AA964.solder", "02 Fender Princeton Reverb AA1164.solder", "03 Fender Champ 5F1.solder", "08 Starter - one gain stage.solder", "04 Marshall JCM800 2203.solder", "05 Vox AC30 Top Boost.solder", "06 Fender Twin 5F8-A.solder", "07 Marshall 1959 Slash SIR 34-36.solder" };
+    for (auto* f : files)
+    {
+        auto s = load (f); Schematic t; std::string e; CHECK (Schematic::fromText (s.toText(), t, e) && t.toText() == s.toText(), "round trip %s", f);
+        std::vector<Diagnostic> d; auto c = Circuit::build (s, d); CHECK (c != nullptr, "build %s", f); for (auto& x : d) CHECK (false, "%s %s: %s", f, x.part.c_str(), x.message.c_str()); if (! c) continue;
+        c->prepare (96000); c->warmUp(); CHECK (c->failedSamples() == 0, "warm-up failures %s", f);
+        // Hot but physical: 6 V peaks, band-limited to 20 kHz, while every control is thrown around. Must solve every sample.
+        std::mt19937 r (1); std::uniform_real_distribution<double> u (0, 1);
+        auto thrash = [&] (int i) { if (i % 256 == 0) { c->setControl ((int) (u (r) * (double) c->controls().size()), u (r) < 0.2 ? 0 : (u (r) > 0.8 ? 1 : u (r))); c->applyControls(); } };
+        double pk = 0, z1 = 0, z2 = 0; bool finite = true;
+        for (int i = 0; i < 96000 * 4; ++i) { thrash (i); const double a = (i / 24000) % 2 == 0 ? 6 : 0.1; z1 += 0.73 * (a * (std::sin (i * 0.012) + 0.6 * (2 * u (r) - 1)) - z1); z2 += 0.73 * (z1 - z2); const double y = c->process (z2); finite = finite && std::isfinite (y); pk = std::max (pk, std::abs (y)); }
+        CHECK (finite && c->failedSamples() == 0, "%s: %ld unsolved samples with hot input", f, c->failedSamples()); const double hot = pk, hotIt = c->averageIterations();
+        // Torture: 20 V white noise at the full internal rate. No real signal looks like this; it must stay bounded and all but solve.
+        const long before = c->failedSamples(); pk = 0;
+        for (int i = 0; i < 96000 * 4; ++i) { thrash (i); const double y = c->process (20 * (2 * u (r) - 1)); finite = finite && std::isfinite (y); pk = std::max (pk, std::abs (y)); }
+        CHECK (finite && pk < 200, "%s torture peak %f", f, pk); CHECK (c->failedSamples() - before < 400, "%s: %ld unsolved torture samples", f, c->failedSamples() - before);
+        std::printf ("%-46s hot input: peak %5.1f V, %.2f Newton steps/sample | torture: peak %5.1f V, %ld of 384000 samples unsolved\n", f, hot, hotIt, pk, c->failedSamples() - before);
+    }
+    {   // Fender's AA964 chart: values are specified +/-20 %; hold the model to 12 %
+        auto s = load (files[0]); std::vector<Diagnostic> d; auto c = Circuit::build (s, d); c->prepare (96000); c->warmUp(); auto v = dc (*c);
+        struct { const char* part; int pin; double volts; } chart[] = { {"V1A",0,190},{"V1A",2,1.5},{"V1B",0,190},{"V1B",2,1.5},{"V2B",0,220},{"V2B",2,65},{"V3",0,420},{"V3",3,415},{"V4",0,420},{"V3",1,-34},{"V2A",0,260},{"V2A",2,2.4},{"C20",0,420},{"C21",0,415},{"C23",0,290} };
+        for (auto& q : chart) { const int n = c->netlist().pinNet[(size_t) s.findPart (q.part)][(size_t) q.pin]; const double x = v[std::to_string (n)]; std::printf ("  %-4s %-8s factory %7.1f  model %7.2f  (%+.1f%%)\n", q.part, partDef (s.parts[(size_t) s.findPart (q.part)].type).pins[(size_t) q.pin].name, q.volts, x, 100 * (x / q.volts - 1)); CHECK (std::abs (x / q.volts - 1) < 0.12, "%s pin %d", q.part, q.pin); }
+        // Tremolo: the bias oscillator must start by itself and modulate the output at a musical rate
+        for (size_t k = 0; k < c->controls().size(); ++k) if (c->controls()[k].label == "Vibrato") c->setControl ((int) k, 1); else if (c->controls()[k].label == "Intensity") c->setControl ((int) k, 1); c->applyControls();
+        const int g = c->netlist().pinNet[(size_t) s.findPart ("V3")][1]; for (int i = 0; i < 96000 * 4; ++i) c->process (0);
+        double lo = 1e9, hi = -1e9, prev = 0; int cross = 0; for (int i = 0; i < 96000 * 4; ++i) { c->process (0); const double x = c->probe (g); lo = std::min (lo, x); hi = std::max (hi, x); if (i && prev < -36 && x >= -36) ++cross; prev = x; }
+        std::printf ("  tremolo: 6V6 bias swings %.1f to %.1f V, %.1f Hz\n", lo, hi, cross / 4.0); CHECK (hi - lo > 5 && cross / 4.0 > 2 && cross / 4.0 < 15, "tremolo");
+    }
+    {   // Every part type builds with its defaults, and bad input is reported rather than simulated
+        for (int t = 0; t < (int) PartType::NumTypes; ++t)
+        {
+            Schematic s = load (files[3]); auto p = s.makePart ((PartType) t, 100, 100); s.parts.push_back (p); auto& pins = partDef (p.type).pins; if (p.type == PartType::Input || p.type == PartType::Output) continue;
+            for (size_t i = 0; i < pins.size(); ++i) { const auto q = p.pin ((int) i); Part r = s.makePart (PartType::Resistor, q.x, q.y); r.x += 2; r.params["value"] = "10k"; s.parts.push_back (r); Part l; l.type = i == 0 ? PartType::Label : PartType::Ground; l.name = "x"; l.params["value"] = "B+"; l.x = q.x + 4; l.y = q.y; s.parts.push_back (l); }
+            std::vector<Diagnostic> d; auto c = Circuit::build (s, d); CHECK (c != nullptr, "%s", partDef ((PartType) t).id); if (! c) { for (auto& x : d) std::printf ("   %s\n", x.message.c_str()); continue; } c->prepare (96000); c->warmUp (1); bool ok = true; for (int i = 0; i < 9600; ++i) ok = ok && std::isfinite (c->process (std::sin (i * 0.03))); CHECK (ok && c->failedSamples() == 0, "%s: %ld failures", partDef ((PartType) t).id, c->failedSamples());
+        }
+        Schematic s = load (files[0]); s.parts[(size_t) s.findPart ("R4")].params["value"] = "banana"; std::vector<Diagnostic> d; CHECK (Circuit::build (s, d) == nullptr && ! d.empty() && d[0].part == "R4", "bad value reported");
+        s = load (files[0]); s.parts[(size_t) s.findPart ("V1A")].params["tweak"] = "zz=3"; d.clear(); CHECK (Circuit::build (s, d) == nullptr, "bad tweak"); Schematic empty; d.clear(); CHECK (Circuit::build (empty, d) == nullptr && d.size() == 2, "empty");
+        std::string e; Schematic q; CHECK (! Schematic::fromText ("hello", q, e), "not an amp file"); CHECK (! Schematic::fromText ("solder 1\npart Q x 0 0 r0", q, e), "bad part"); CHECK (exportSpice (load (files[1]), {}).size() > 2000, "export");
+    }
+    {   // Random damage: delete parts at random; it may sound awful but must stay finite
+        std::mt19937 r (9); int built = 0; for (int k = 0; k < 40; ++k) { auto s = load (files[k & 1]); for (int j = 0; j < 6; ++j) s.parts.erase (s.parts.begin() + (long) (r() % s.parts.size())); std::vector<Diagnostic> d; auto c = Circuit::build (s, d); if (! c) continue; ++built; c->prepare (96000); c->warmUp (2); bool ok = true; double pk = 0; for (int i = 0; i < 20000; ++i) { const double y = c->process (0.5 * std::sin (i * 0.02)); ok = ok && std::isfinite (y); pk = std::max (pk, std::abs (y)); } CHECK (ok, "damage %d", k); if (c->failedSamples() > 100) std::printf ("  note: damaged circuit %d had %ld unsolved samples\n", k, c->failedSamples()); }
+        std::printf ("  %d randomly damaged circuits simulated\n", built);
+    }
+    std::printf ("%d checks, %d failed\n", checks, fails); return fails != 0;
+}

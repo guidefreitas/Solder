@@ -1,0 +1,129 @@
+solder 1
+title "Fender Champ 5F1"
+notes "1956-64 tweed Champ: one 12AX7, one 6V6GT in single-ended class A, 5Y3GT rectifier, one knob.\n\nComponent values are from Fender's 5F1 schematic. Not on the drawing, so estimated: the HT voltage and transformer internals (T1, T2) and the 8-inch speaker (LS1)."
+cab 0
+
+part IN J1 4 20 r0 rs=1k
+part R R1 8 24 r1 value=1M
+part GND GND 8 28 r0
+part R R2 13 18 r0 value=68k
+part R R3 13 22 r0 value=68k
+part TRIODE V1A 22 20 r0 model=12AX7
+part R R4 22 12 r1 value=100k
+part R R5 22 28 r1 value=1.5k
+part GND GND 22 32 r0
+part C C1 29 16 r0 value=0.02u
+part POT P1 35 20 r3m value=1M taper=audio mid=15 knob=Volume order=1 set=6
+part GND GND 35 25 r0
+part TRIODE V1B 46 20 r0 model=12AX7
+part R R6 46 12 r1 value=100k
+part R R7 46 28 r1 value=1.5k
+part GND GND 46 32 r0
+part C C2 53 16 r0 value=0.02u
+part R R9 59 24 r1 value=220k
+part GND GND 59 28 r0
+part PENTODE V2 66 20 r0 model=6V6GT
+part R R10 66 28 r1 value=470
+part C C3 70 28 r1 value=25u
+part GND GND 66 32 r0
+part NET NET 72 20 r1 value=C
+part XFMR T2 78 16 r0 zp=5k zs=4 lp=8 ll=20m rp=300 rs=0.4 cp=300p watts=5 fsat=90
+part NET NET 74 20 r2 value=B+
+part GND GND 84 20 r0
+part SPK LS1 90 16 r0 re=3.3 le=0.25m fs=115 qms=6 qes=1.5
+part OUT OUT1 90 9 r0 fs=9
+part R R8 66 38 r0 value=22k
+part NET NET 34 8 r0 value=D
+part PT T1 8 52 r0 value=325 rs=180 freq=60
+part GND GND 12 52 r0
+part RECT V3 22 50 r0 model=5Y3GT
+part C C4 28 60 r1 value=16u
+part GND GND 28 64 r0
+part NET NET 28 54 r0 value=B+
+part C C5 38 60 r1 value=8u
+part GND GND 38 64 r0
+part NET NET 38 54 r0 value=C
+part C C6 48 60 r1 value=8u
+part GND GND 48 64 r0
+part NET NET 48 54 r0 value=D
+part R R11 33 56 r0 value=10k
+part R R12 43 56 r0 value=22k
+
+wire 6 20 10 20
+wire 8 20 8 22
+wire 8 26 8 28
+wire 10 18 10 22
+wire 10 18 11 18
+wire 10 22 11 22
+wire 15 18 16 18
+wire 16 18 16 22
+wire 16 22 15 22
+wire 16 20 19 20
+wire 22 8 22 10
+wire 22 14 22 17
+wire 22 23 22 26
+wire 22 30 22 32
+wire 22 16 27 16
+wire 31 16 35 16
+wire 35 16 35 18
+wire 35 22 35 25
+wire 37 20 43 20
+wire 46 8 46 10
+wire 46 14 46 17
+wire 46 23 46 26
+wire 46 30 46 32
+wire 46 16 51 16
+wire 55 16 59 16
+wire 59 16 59 20
+wire 59 20 63 20
+wire 59 20 59 22
+wire 59 26 59 28
+wire 66 23 66 26
+wire 66 25 70 25
+wire 70 25 70 26
+wire 70 30 70 31
+wire 70 31 66 31
+wire 66 30 66 31
+wire 66 31 66 32
+wire 69 20 72 20
+wire 66 17 66 14
+wire 66 14 76 14
+wire 76 18 74 18
+wire 74 18 74 20
+wire 80 14 84 14
+wire 84 14 84 15
+wire 84 15 88 15
+wire 80 18 84 18
+wire 84 18 84 17
+wire 84 17 88 17
+wire 84 18 84 20
+wire 84 14 84 9
+wire 84 9 88 9
+wire 86 15 86 38
+wire 86 38 68 38
+wire 64 38 51 38
+wire 51 38 51 25
+wire 51 25 46 25
+wire 22 8 46 8
+wire 10 49 12 49
+wire 12 49 12 44
+wire 12 44 21 44
+wire 21 44 21 47
+wire 10 55 14 55
+wire 14 55 14 45
+wire 14 45 23 45
+wire 23 45 23 47
+wire 10 52 12 52
+wire 22 53 22 56
+wire 22 56 31 56
+wire 28 56 28 58
+wire 28 62 28 64
+wire 28 54 28 56
+wire 38 56 38 58
+wire 38 62 38 64
+wire 38 54 38 56
+wire 48 56 48 58
+wire 48 62 48 64
+wire 48 54 48 56
+wire 35 56 41 56
+wire 45 56 48 56

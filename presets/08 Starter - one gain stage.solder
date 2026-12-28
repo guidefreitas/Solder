@@ -1,0 +1,43 @@
+solder 1
+title "Starter: one gain stage"
+notes "The smallest complete amp: input, one triode, a volume control and an output. Use it as a starting point for your own design."
+cab 0
+
+part IN J1 6 20 r0 rs=1k
+part R R1 11 24 r1 value=1M
+part GND GND 11 28 r0
+part R R2 17 20 r0 value=68k
+part TRIODE V1 26 20 r0 model=12AX7
+part R R3 26 12 r1 value=100k
+part NET NET 26 8 r0 value=B+
+part R R4 26 28 r1 value=1.5k
+part C C1 30 28 r1 value=25u
+part GND GND 26 32 r0
+part C C2 34 16 r0 value=0.022u
+part POT P1 41 20 r3m value=1M taper=audio mid=15 knob=Volume order=1 set=7
+part GND GND 41 25 r0
+part OUT OUT1 50 20 r0 fs=60
+part VDC V9 10 42 r0 value=300 rs=100
+part NET NET 10 38 r0 value=B+
+part GND GND 10 46 r0
+
+wire 8 20 15 20
+wire 11 20 11 22
+wire 11 26 11 28
+wire 19 20 23 20
+wire 26 14 26 17
+wire 26 8 26 10
+wire 26 23 26 26
+wire 26 25 30 25
+wire 30 25 30 26
+wire 30 30 30 31
+wire 30 31 26 31
+wire 26 30 26 31
+wire 26 31 26 32
+wire 26 16 32 16
+wire 36 16 41 16
+wire 41 16 41 18
+wire 41 22 41 25
+wire 43 20 48 20
+wire 10 38 10 40
+wire 10 44 10 46
