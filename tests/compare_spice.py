@@ -21,6 +21,8 @@ cases=[('AA964 clean','01 Fender Princeton AA964.solder',.05,440,['Volume=4']),
        ('IIC+ lead','11 Mesa Boogie Mark IIC+.solder',.02,220,[]),
        ('5150 lead','18 Peavey 5150.solder',.005,220,['Lead Gain=4']),
        ('5150 rhythm','18 Peavey 5150.solder',.05,330,['Ultra=0','Rhythm Gain=4']),
+       ('Twin Reverb','19 Fender Twin Reverb AB763.solder',.1,330,['Volume=5','Reverb=0']),
+       ('Twin normal','19 Fender Twin Reverb AB763.solder',.2,220,['Normal channel=10','Normal volume=6','Normal bright=10','Reverb=0']),
        ('TS-808','../pedals/01 Tube Screamer TS-808.solder',.1,330,['Drive=5']),
        ('TS-808 full','../pedals/01 Tube Screamer TS-808.solder',.3,1000,['Drive=10']),
        ('SD-1','../pedals/02 Boss SD-1 Super Overdrive.solder',.2,330,['Drive=7']),
@@ -41,9 +43,11 @@ for name,f,a,fr,k in cases:
         r=subprocess.run(['ngspice','-b',pre+'.cir'],capture_output=True,text=True)
         if not os.path.exists(pre+'.out'): print(r.stdout[-2000:],r.stderr[-2000:]); sys.exit(1)
         s=np.loadtxt(pre+'.out')
-        if s[-1,0]<T*.99:                 # ngspice gave up ("timestep too small"): its other integration method gets through
-            open(pre+'.cir','w').write(deck.replace('.tran','.options method=gear\n.tran',1)); subprocess.run(['ngspice','-b',pre+'.cir'],capture_output=True); s=np.loadtxt(pre+'.out')
-            if s[-1,0]<T*.99: print(name,fs,'ngspice did not finish'); row.append(float('nan')); continue
+        # When ngspice gives up ("timestep too small"), its other integration method or slightly looser tolerances get through
+        for old,new in (('.tran','.options method=gear\n.tran'),('reltol=1e-5 abstol=1e-12 vntol=1e-7','reltol=1e-4 abstol=1e-11 vntol=1e-6')):
+            if s[-1,0]>=T*.99: break
+            open(pre+'.cir','w').write(deck.replace(old,new,1)); subprocess.run(['ngspice','-b',pre+'.cir'],capture_output=True); s=np.loadtxt(pre+'.out')
+        if s[-1,0]<T*.99: print(name,fs,'ngspice did not finish'); row.append(float('nan')); continue
         e=np.loadtxt(pre+'.txt'); ref=np.interp(e[:,0],s[:,0],s[:,1])
         m=e[:,0]>.005; err=e[m,1]-ref[m]
         row.append(100*np.sqrt(np.mean(err**2)/np.mean(ref[m]**2)))
