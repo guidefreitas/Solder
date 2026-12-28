@@ -88,6 +88,8 @@ void SolderProcessor::setCabinet (const CabinetSpec& wanted)
     }
 }
 
+juce::Result SolderProcessor::exportIR (Cabinet::Export what, const juce::File& f, double rate) const { return Cabinet::writeWav (f, Cabinet::render (what, cabSettings(), mix(), pLow->load(), pHigh->load(), rate), rate); }
+
 juce::Result SolderProcessor::loadIR (const juce::File& f)
 {
     const auto r = cab.loadFile (f); if (r.wasOk()) { set ("iron", 1); for (auto* q : { "micAon", "micBon", "roomon" }) set (q, 0); } return r;

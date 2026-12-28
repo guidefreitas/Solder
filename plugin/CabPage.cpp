@@ -151,6 +151,7 @@ CabPage::CabPage (SolderProcessor& p) : proc (p), front (p, "Cabinet from the fr
     front.onPick = above.onPick = [this] (int i) { pickMic (i); };
     for (int i = 0; i < Cabinet::numStrips; ++i) { strips.push_back (std::make_unique<Strip> (p, i)); addAndMakeVisible (*strips.back()); } auto& t = strips[Cabinet::ir]->type; t.onChange = [this] { pickIR(); };
     for (auto [s, n, u] : { std::tuple<juce::Slider*, const char*, const char*> { &level, "Level", "dB" }, { &low, "Low cut", "Hz" }, { &high, "High cut", "Hz" } }) { setupBar (*s, n, u); addAndMakeVisible (s); } level.setDoubleClickReturnValue (true, 0); low.setDoubleClickReturnValue (true, 20); high.setDoubleClickReturnValue (true, 19000);
+    exporter.setTooltip ("Save this cabinet, its room or both as an impulse response"); exporter.onClick = [this] { exportMenu(); }; addAndMakeVisible (exporter);
     proc.cab.onNew = [this] { shown = proc.cab.shown(); repaint(); }; showRoom (false); refresh(); startTimerHz (20);
 }
 void CabPage::pickMic (int i) { mic = i; front.selected = above.selected = i; front.repaint(); above.repaint(); for (int m = 0; m < 2; ++m) for (auto& c : micSettings[m]) c->setVisible (! room && m == mic); repaint(); }
@@ -169,6 +170,23 @@ void CabPage::pickIR()
     const int i = strips[Cabinet::ir]->type.getSelectedId(); if (i >= 1 && i <= (int) Cabinet::curveNames().size()) { proc.cab.useCurve (i - 1); message.clear(); refresh(); return; } if (i != 200) return; fillIR();
     chooser = std::make_unique<juce::FileChooser> ("Choose a cabinet impulse response", juce::File(), "*.wav;*.aif;*.aiff;*.flac"); chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [this] (auto& c) { if (c.getResult().existsAsFile()) load (c.getResult()); });
 }
+void CabPage::exportMenu()
+{
+    const auto s = proc.cabSettings(); const bool close = s.mics[0].on || s.mics[1].on; const juce::String none = close ? "" : " (switch mic A or B on first)"; juce::PopupMenu m;
+    m.addSectionHeader ("Save as a WAV file"); m.addItem (1, "Cabinet" + none, close); m.addItem (2, "Room"); m.addItem (3, "Cabinet + room" + none, close); m.addSeparator(); m.addSectionHeader ("Sample rate");
+    for (int r : { 44100, 48000, 88200, 96000 }) m.addItem (r, juce::String (r / 1000.0, r % 1000 ? 1 : 0) + " kHz", true, r == exportRate);
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (exporter), [safe = juce::Component::SafePointer<CabPage> (this)] (int r) { if (safe == nullptr || r == 0) return; if (r > 3) { safe->exportRate = r; safe->exportMenu(); } else safe->exportIR ((Cabinet::Export) (r - 1)); });
+}
+void CabPage::exportIR (Cabinet::Export what)
+{
+    const char* names[] = { "cabinet", "room", "cabinet and room" }; const int p = proc.cabinetPreset(); const juce::String name = (p >= 0 ? juce::String (cabinetPresets()[(size_t) p].name) : juce::String ("Custom cabinet")) + " - " + (what == Cabinet::Export::close ? "mics" : what == Cabinet::Export::room ? "room" : "mics and room") + ".wav";
+    chooser = std::make_unique<juce::FileChooser> ("Export the " + juce::String (names[(int) what]) + " impulse response", SolderProcessor::userFolder (false).getParentDirectory().getChildFile (juce::File::createLegalFileName (name)), "*.wav");
+    chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting, [this, what] (auto& c)
+    {
+        auto f = c.getResult(); if (f == juce::File()) return; f = f.withFileExtension ("wav"); juce::MouseCursor::showWaitCursor();
+        const auto r = proc.exportIR (what, f, exportRate); juce::MouseCursor::hideWaitCursor(); isError = r.failed(); message = isError ? r.getErrorMessage() : "Exported " + f.getFileName(); repaint();
+    });
+}
 void CabPage::load (const juce::File& f) { const auto r = proc.loadIR (f); isError = r.failed(); message = isError ? r.getErrorMessage() : "Playing " + proc.cab.irName() + " on its own. Switch a mic on to blend it in."; refresh(); }
 bool CabPage::isInterestedInFileDrag (const juce::StringArray& f) { return f.size() == 1 && juce::File (f[0]).hasFileExtension ("wav;aif;aiff;flac"); }
 void CabPage::filesDropped (const juce::StringArray& f, int, int) { over = false; load (juce::File (f[0])); }
@@ -182,7 +200,7 @@ void CabPage::follow()
 
 void CabPage::resized()
 {
-    auto r = getLocalBounds().reduced (14, 10); auto top = r.removeFromTop (28); on.setBounds (top.removeFromLeft (130)); top.removeFromLeft (10); for (auto& t : tabs) { t.setBounds (top.removeFromLeft (130)); top.removeFromLeft (3); } note = top.withTrimmedLeft (14); r.removeFromTop (8);
+    auto r = getLocalBounds().reduced (14, 10); auto top = r.removeFromTop (28); on.setBounds (top.removeFromLeft (130)); top.removeFromLeft (10); for (auto& t : tabs) { t.setBounds (top.removeFromLeft (130)); top.removeFromLeft (3); } exporter.setBounds (top.removeFromRight (110)); note = top.withTrimmedLeft (14).withTrimmedRight (10); r.removeFromTop (8);
     auto mix = r.removeFromBottom (140); r.removeFromBottom (8); const int w = (mix.getWidth() - 4 * 6) / 5; for (auto& s : strips) { s->setBounds (mix.removeFromLeft (w)); mix.removeFromLeft (6); } master = mix; auto m = mix.reduced (12, 8).withTrimmedTop (24); const int h = juce::jmin (26, m.getHeight() / 3); for (auto* s : { &level, &low, &high }) s->setBounds (m.removeFromTop (h).reduced (0, 2).withTrimmedLeft (60));
     auto side = r.removeFromRight (290); r.removeFromRight (8); const int rows = room ? 13 : 11, line = juce::jlimit (18, 29, side.getHeight() / rows); auto next = [&] { return side.removeFromTop (line).reduced (0, juce::jmax (1, (line - 24) / 2)); };
     if (! room)

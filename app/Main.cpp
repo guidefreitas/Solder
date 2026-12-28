@@ -243,10 +243,10 @@ private:
     int commandLineRender()
     {
         auto a = getCommandLineParameterArray(); a.remove (a.indexOf ("--render")); auto say = [] (const juce::String& t) { std::cout << t << std::endl; return 1; };
-        if (a.size() < 2) return say ("usage: Solder --render in.wav out.wav [amp.solder or amp title] [Knob=0-10] [pedal=name or file.solder, then its knobs] [capture=amp/amp_cab/pedals/pedals_amp/all] [input=dB] [output=dB] [cab=0/1] [ir=file.wav] [any cabinet, mic or room setting=value, such as roomon=1] [state=app-state] [tail=seconds] [exact=1] [nam=model.nam] [listen=0/1/2] [lite=1]");
+        if (a.size() < 2) return say ("usage: Solder --render in.wav out.wav [amp.solder or amp title] [Knob=0-10] [pedal=name or file.solder, then its knobs] [capture=amp/amp_cab/pedals/pedals_amp/all] [input=dB] [output=dB] [cab=0/1] [ir=file.wav] [cabout=file.wav, roomout=file.wav, irout=file.wav: export the cabinet, the room or both as impulse responses] [any cabinet, mic or room setting=value, such as roomon=1] [state=app-state] [tail=seconds] [exact=1] [nam=model.nam] [listen=0/1/2] [lite=1]");
         auto path = [] (const juce::String& t) { return juce::File::getCurrentWorkingDirectory().getChildFile (t); };
         std::unique_ptr<juce::AudioFormatReader> r (a[0] == "demo" ? host->formats.createReaderFor (std::make_unique<juce::MemoryInputStream> (BinaryData::demo_riff_flac, (size_t) BinaryData::demo_riff_flacSize, false)) : host->formats.createReaderFor (path (a[0]))); if (r == nullptr) return say ("Can't read " + a[0]);
-        auto& p = host->processor; double tail = 1; bool exact = false; int current = 0, used = 0; juce::String capture;      // current: the circuit that knob settings go to, the amp until a pedal is added
+        auto& p = host->processor; std::vector<std::pair<Cabinet::Export, juce::String>> exports; double tail = 1; bool exact = false; int current = 0, used = 0; juce::String capture;      // current: the circuit that knob settings go to, the amp until a pedal is added
         for (int i = 2; i < a.size(); ++i)
         {
             const auto k = a[i].upToFirstOccurrenceOf ("=", false, false), v = a[i].fromFirstOccurrenceOf ("=", false, false);
@@ -264,6 +264,7 @@ private:
             else if (k == "savestate") { juce::MemoryBlock mb; p.getStateInformation (mb); path (v).replaceWithData (mb.getData(), mb.getSize()); }      // for state= later
             else if (k == "exact") exact = v.getIntValue() != 0;                // mono 32-bit float with the processing delay removed, for NAM
             else if (k == "tail") tail = v.getDoubleValue();
+            else if (k == "irout") exports.push_back ({ Cabinet::Export::all, v }); else if (k == "cabout") exports.push_back ({ Cabinet::Export::close, v }); else if (k == "roomout") exports.push_back ({ Cabinet::Export::room, v });      // written once every setting is known
             else if (k == "ir") { const auto res = p.loadIR (path (v)); if (res.failed()) return say (res.getErrorMessage()); }
             else if (auto* q = p.params.getParameter (k)) q->setValueNotifyingHost (q->convertTo0to1 (v.getFloatValue()));
             else { bool ok = false; for (auto* q : p.slot (current).knobs) if (q->getLabelOnly().equalsIgnoreCase (k)) { q->setValueNotifyingHost (v.getFloatValue() / 10.0f); ok = true; } if (! ok) return say (p.slot (current).title() + " has no control called " + k); }
@@ -274,7 +275,8 @@ private:
             if (! capture.startsWith ("p") && capture != "all") for (int i = 0; i < SolderProcessor::numPedals; ++i) p.pedal (i).clear(); else if (! p.anyPedalOn()) return say ("No pedal is switched on.");
             p.pedalsOnly = capture == "pedals"; p.params.getParameter ("cab")->setValueNotifyingHost (capture == "amp_cab" || capture == "all" ? 1.0f : 0.0f); p.set ("roomon", 0);        // a NAM model can't hold a room's long decay
         }
-        constexpr int B = 512; const double sr = r->sampleRate; p.setNonRealtime (true); p.setRateAndBufferSizeDetails (sr, B); p.prepareToPlay (sr, B); for (int i = 0; i <= SolderProcessor::numPedals; ++i) if (p.slot (i).loaded()) for (auto& d : p.slot (i).engine.diagnostics()) say (p.slot (i).title() + ": " + juce::String::fromUTF8 (d.message.c_str()));
+        constexpr int B = 512; const double sr = r->sampleRate; for (auto& [what, to] : exports) { const auto res = p.exportIR (what, path (to), sr); if (res.failed()) return say (res.getErrorMessage()); }
+        p.setNonRealtime (true); p.setRateAndBufferSizeDetails (sr, B); p.prepareToPlay (sr, B); for (int i = 0; i <= SolderProcessor::numPedals; ++i) if (p.slot (i).loaded()) for (auto& d : p.slot (i).engine.diagnostics()) say (p.slot (i).title() + ": " + juce::String::fromUTF8 (d.message.c_str()));
         const auto f = path (a[1]); f.deleteFile(); std::unique_ptr<juce::OutputStream> os = f.createOutputStream(); if (os == nullptr) return say ("Can't write " + a[1]); juce::WavAudioFormat wav; auto w = wav.createWriterFor (os, juce::AudioFormatWriterOptions().withSampleRate (sr).withNumChannels (exact ? 1 : 2).withBitsPerSample (exact ? 32 : 24)); if (w == nullptr) return say ("Can't write " + a[1]);
         juce::AudioBuffer<float> b (2, B); juce::MidiBuffer m; const auto t0 = juce::Time::getMillisecondCounterHiRes(); const int skip = exact ? juce::jmax (0, p.getLatencySamples() - 1) : 0;        // one sample kept as a margin, so the very start of the response is never cut off
         const auto total = r->lengthInSamples + (juce::int64) (sr * tail) + skip;

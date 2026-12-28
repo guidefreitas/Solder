@@ -42,35 +42,84 @@ std::vector<std::complex<float>> Cabinet::responseOf (const Buffer& b, double sr
 void Cabinet::hand (int strip, Buffer b, double sr) { auto* r = new Ready { std::move (b), sr }; delete players[(size_t) strip].next.exchange (r); collect(); }
 void Cabinet::collect() { for (auto& p : players) delete p.done.exchange (nullptr); }
 
-void Cabinet::buildClose (const CabSettings& s, double sr)
+Cabinet::Close Cabinet::closeMics (const CabSettings& s, double sr)
 {
-    int size = 1024; while (size * 12.0 < sr) size *= 2; model = std::make_shared<CabinetModel> (s.cab, sr, size); const Fourier fft (size);
+    Close c; int size = 1024; while (size * 12.0 < sr) size *= 2; const auto model = std::make_shared<CabinetModel> (s.cab, sr, size); c.model = model; const Fourier fft (size);
     double first = 1e9; std::array<double, 2> arrive {}; for (size_t i = 0; i < 2; ++i) { arrive[i] = model->arrival (s.mics[i].place.at); if (s.mics[i].on) first = juce::jmin (first, arrive[i]); }
-    if (s.roomOn) first = juce::jmin (first, roomFacts (s.room, model->spec()).arrival); start = first > 1e8 ? 0 : first;
+    if (s.roomOn) first = juce::jmin (first, roomFacts (s.room, model->spec()).arrival); c.start = first > 1e8 ? 0 : first;
     for (size_t i = 0; i < 2; ++i)
-    {
-        std::vector<std::complex<float>> r;
         if (s.mics[i].on)
         {
             // The time the sound takes to each microphone stays in, relative to the first one: that's what makes two microphones add and cancel
-            const auto t = fft.toTime (model->micSignal (s.mics[i].place, (s.align ? arrive[i] : start) - 4 / sr)); const int n = size * 7 / 8, fade = size / 8; Buffer b (1, n);
+            const auto t = fft.toTime (model->micSignal (s.mics[i].place, (s.align ? arrive[i] : c.start) - 4 / sr)); const int n = size * 7 / 8, fade = size / 8; Buffer b (1, n);
             for (int k = 0; k < n; ++k) b.setSample (0, k, (float) (t[(size_t) k] * (k < n - fade ? 1.0 : 0.5 + 0.5 * std::cos (pi * (k - n + fade) / fade))));
-            normalise (b, sr); r = responseOf (b, sr); hand ((int) i, std::move (b), sr);
+            normalise (b, sr); c.mics[i] = std::move (b);
         }
+    return c;
+}
+
+void Cabinet::buildClose (const CabSettings& s, double sr)
+{
+    auto c = closeMics (s, sr); model = c.model; start = c.start;
+    for (size_t i = 0; i < 2; ++i)
+    {
+        std::vector<std::complex<float>> r; if (c.mics[i].getNumSamples() > 0) { r = responseOf (c.mics[i], sr); hand ((int) i, std::move (c.mics[i]), sr); }
         const juce::ScopedLock l (showLock); show.response[i] = std::move (r);
     }
     const juce::ScopedLock l (showLock); show.litres = model->spec().litres(); show.resonance = model->boxResonance(); show.facts = roomFacts (s.room, model->spec());
 }
 
+Cabinet::Buffer Cabinet::roomMic (const CabSettings& s, const CabinetModel& m, double from, double sr)
+{
+    auto h = roomResponse (s.room, m, sr, juce::jmin (from, roomFacts (s.room, m.spec()).arrival)); Buffer b ((int) h.size(), (int) h[0].size()); for (size_t c = 0; c < h.size(); ++c) b.copyFrom ((int) c, 0, h[c].data(), (int) h[c].size());
+    normalise (b, sr); return b;
+}
+
 void Cabinet::buildRoom (const CabSettings& s, double sr)
 {
-    auto h = roomResponse (s.room, *model, sr, juce::jmin (start, roomFacts (s.room, model->spec()).arrival)); Buffer b ((int) h.size(), (int) h[0].size()); for (size_t c = 0; c < h.size(); ++c) b.copyFrom ((int) c, 0, h[c].data(), (int) h[c].size());
-    roomStart = start; normalise (b, sr);
+    auto b = roomMic (s, *model, start, sr); roomStart = start;
     // For the page: a smoothed response, and how the sound dies away
     int size = 1024; while (size < b.getNumSamples()) size *= 2; const Fourier fft (size); std::vector<Cpx> x ((size_t) size); for (int i = 0; i < b.getNumSamples(); ++i) x[(size_t) i] = b.getSample (0, i); fft.run (x, false);
     std::vector<std::complex<float>> r; for (int p = 0; p < showPoints; ++p) { const double f = showHz (p); const int a = juce::jlimit (1, size / 2, (int) (f / 1.06 * size / sr)), z = juce::jlimit (a, size / 2, (int) (f * 1.06 * size / sr)); double e = 0; for (int k = a; k <= z; ++k) e += std::norm (x[(size_t) k]); r.push_back ((float) std::sqrt (e / (z - a + 1))); }
     const int step = juce::jmax (1, (int) (sr * 0.01)), slots = b.getNumSamples() / step; std::vector<float> decay ((size_t) slots); double left = 0; for (int i = slots - 1; i >= 0; --i) { for (int k = 0; k < step; ++k) left += juce::square ((double) b.getSample (0, i * step + k)); decay[(size_t) i] = (float) left; } for (auto& v : decay) v = (float) (10 * std::log10 (v / left + 1e-12));
     hand (room, std::move (b), sr); const juce::ScopedLock l (showLock); show.response[room] = std::move (r); show.roomDecay = std::move (decay);
+}
+
+// ------------------------------------------------------------------------------------------- Exporting
+static std::array<float, 2> gainOf (const Cabinet::Channel& c)       // left, right. In the middle both sides are at full level
+{
+    const float g = juce::Decibels::decibelsToGain (c.level, -59.9f) * (c.invert ? -1.0f : 1.0f), turn = juce::MathConstants<float>::halfPi; return { g * std::cos (juce::jmax (0.0f, c.pan) * turn), g * std::cos (juce::jmax (0.0f, -c.pan) * turn) };
+}
+
+juce::AudioBuffer<float> Cabinet::render (Export what, CabSettings s, const Mix& mix, float loHz, float hiHz, double sr)
+{
+    s.roomOn = true; auto c = closeMics (s, sr); std::array<Buffer, 3> parts { std::move (c.mics[0]), std::move (c.mics[1]), Buffer() };
+    if (what == Export::room) parts[0] = parts[1] = Buffer();
+    if (what != Export::close) parts[2] = roomMic (s, *c.model, c.start, sr);
+    const bool doLo = loHz > 21.0f, doHi = hiHz < 18900.0f; int n = 0; for (auto& p : parts) n = juce::jmax (n, p.getNumSamples()); if (n == 0) return {}; if (doLo) n += (int) (sr * 0.05);       // room for the low cut to ring out
+    Buffer out (2, n); out.clear();
+    for (size_t i = 0; i < parts.size(); ++i) if (const auto& p = parts[i]; p.getNumSamples() > 0) { const auto g = gainOf (mix[i]); for (int ch = 0; ch < 2; ++ch) out.addFrom (ch, 0, p, juce::jmin (ch, p.getNumChannels() - 1), 0, p.getNumSamples(), g[(size_t) ch]); }
+    using C = juce::dsp::IIR::ArrayCoefficients<float>; const float top = (float) sr * 0.45f;
+    for (int ch = 0; ch < 2; ++ch)
+    {
+        auto cut = [&] (const std::array<float, 6>& k) { juce::dsp::IIR::Filter<float> f; *f.coefficients = k; f.reset(); float* d = out.getWritePointer (ch); for (int i = 0; i < n; ++i) d[i] = f.processSample (d[i]); };
+        if (doLo) cut (C::makeHighPass (sr, juce::jlimit (10.0f, top, loHz)));
+        if (doHi) cut (C::makeLowPass (sr, juce::jlimit (10.0f, top, hiHz)));
+    }
+    if (std::equal (out.getReadPointer (0), out.getReadPointer (0) + n, out.getReadPointer (1))) out.setSize (1, n, true);
+    return out;
+}
+
+juce::Result Cabinet::writeWav (const juce::File& f, const Buffer& b, double sr)
+{
+    if (b.getNumSamples() == 0 || b.getMagnitude (0, b.getNumSamples()) < 1.0e-9f) return juce::Result::fail ("There's nothing to export: the microphones are off or turned all the way down.");
+    Buffer x (b); const float peak = x.getMagnitude (0, x.getNumSamples()); if (peak > 0.99f) x.applyGain (0.99f / peak);       // the level of the mixer, unless that would clip
+    juce::TemporaryFile temp (f); auto file = temp.getFile().createOutputStream(); const juce::String sorry = "Couldn't write " + f.getFileName() + "."; if (file == nullptr) return juce::Result::fail (sorry);
+    {
+        std::unique_ptr<juce::OutputStream> os = std::move (file); juce::WavAudioFormat wav; auto w = wav.createWriterFor (os, juce::AudioFormatWriterOptions().withSampleRate (sr).withNumChannels (x.getNumChannels()).withBitsPerSample (24));
+        if (w == nullptr || ! w->writeFromAudioSampleBuffer (x, 0, x.getNumSamples())) return juce::Result::fail (sorry);
+    }
+    return temp.overwriteTargetFileWithTemporary() ? juce::Result::ok() : juce::Result::fail (sorry);
 }
 
 static bool sameForRoom (const CabSettings& a, const CabSettings& b) { return a.cab == b.cab && a.room == b.room && a.roomOn == b.roomOn; }
@@ -212,10 +261,9 @@ void Cabinet::process (const float* in, Buffer& out, int n, const Mix& mix, floa
         auto& p = players[i]; const auto& c = mix[i];
         // A new response goes in only when the last one has been collected, so nothing is ever freed here
         if (p.done.load() == nullptr) if (auto* r = p.next.exchange (nullptr)) { p.conv->loadImpulseResponse (std::move (r->ir), r->rate, r->ir.getNumChannels() > 1 ? juce::dsp::Convolution::Stereo::yes : juce::dsp::Convolution::Stereo::no, juce::dsp::Convolution::Trim::no, juce::dsp::Convolution::Normalise::no); p.done = r; }
-        const float g = c.on && (! anySolo || c.solo) ? juce::Decibels::decibelsToGain (c.level, -59.9f) * (c.invert ? -1.0f : 1.0f) : 0.0f, turn = juce::MathConstants<float>::halfPi;
-        const std::array<float, 2> want { g * std::cos (juce::jmax (0.0f, c.pan) * turn), g * std::cos (juce::jmax (0.0f, -c.pan) * turn) };       // in the middle both sides are at full level
+        const auto want = c.on && (! anySolo || c.solo) ? gainOf (c) : std::array<float, 2> {};
         if (p.fresh) { p.gain = want; p.fresh = false; }                   // just prepared: start at the right level
-        if (g == 0 && p.gain[0] == 0 && p.gain[1] == 0) { p.playing = false; continue; }
+        if (want[0] == 0 && want[1] == 0 && p.gain[0] == 0 && p.gain[1] == 0) { p.playing = false; continue; }
         if (! p.playing) { p.conv->reset(); p.playing = true; }
         const int channels = i < room ? 1 : 2; for (int ch = 0; ch < channels; ++ch) wet.copyFrom (ch, 0, in, n);
         juce::dsp::AudioBlock<float> block (wet.getArrayOfWritePointers(), (size_t) channels, (size_t) n); p.conv->process (juce::dsp::ProcessContextReplacing<float> (block));

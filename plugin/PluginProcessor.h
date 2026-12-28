@@ -58,6 +58,7 @@ public:
     void setCabinet (const solder::CabinetSpec&);
     int cabinetPreset() const;                                 // which preset the cabinet is, or -1
     juce::Result loadIR (const juce::File&);                   // plays it alone: the modelled microphones go off
+    juce::Result exportIR (Cabinet::Export, const juce::File&, double sampleRate) const;        // from the cabinet, room and mixer settings as they are now
     void set (const juce::String& id, float value);            // a parameter, in its own units
     float get (const juce::String& id) const { return params.getRawParameterValue (id)->load(); }
 

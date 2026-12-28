@@ -89,7 +89,7 @@ The standalone adds, along the top: Guitar in, Audio file or Generator as the so
 
 Input level: at 0 dB trim, a signal peaking at 0 dBFS reaches the amp as 2 V. If the amp breaks up too early or late compared with the real thing, adjust Input.
 
-Command line: `Solder --render in.wav out.wav "AA964" Volume=7 pedal="Tube Screamer" Drive=3 ir=cab.wav`, or cabinet settings such as `micBon=1 roomon=1 roomWalls=2` in place of `ir`. Knobs belong to the amp, or to the last pedal named before them.
+Command line: `Solder --render in.wav out.wav "AA964" Volume=7 pedal="Tube Screamer" Drive=3 ir=cab.wav`, or cabinet settings such as `micBon=1 roomon=1 roomWalls=2` in place of `ir`. `cabout=`, `roomout=` and `irout=` export the impulse responses at the input file's sample rate. Knobs belong to the amp, or to the last pedal named before them.
 
 ## Cabinet, microphones and room
 
@@ -99,6 +99,7 @@ Command line: `Solder --render in.wav out.wav "AA964" Volume=7 pedal="Tube Screa
 - **Mics A and B:** SM57, MD 421, e 906, R-121, U 87 or an omni condenser. Drag them in the front view, and set distance and angle in the view from above. Two mics add and cancel because of the difference in travel time; **Line up in time** removes it.
 - **Room:** width, length and height; floor, wall (drywall, brick, concrete, stone, wood) and ceiling materials; absorbing panels, corner bass traps and diffusers. Drag the cabinet and the room mic on the floor plan. The page shows the reverberation time and how the sound dies away.
 - **Mixer:** level, pan, solo and polarity for mic A, mic B, the room mic and an impulse response strip. Drop a WAV, AIFF or FLAC on the page to load one; it plays alone until you switch a mic back on.
+- **Export IR** saves the cabinet, the room, or cabinet and room as a 24-bit WAV at 44.1 to 96 kHz, for any impulse response loader. Mic levels, pans, polarity, and the low and high cut are included; solo, the impulse response strip and the overall level are not. The room is exported even if its mic is switched off, at that strip's level. Cabinet and room exported separately add up to the combined file, as long as the loader doesn't trim or normalise them.
 
 Nothing here is simulated in real time. Each change calculates new impulse responses in the background, and the amp plays through those by convolution. Projects saved before this page existed keep the sound they had.
 

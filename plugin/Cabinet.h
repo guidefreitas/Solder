@@ -43,6 +43,13 @@ public:
     int curveIndex() const { return curve; }                         // -1 when a file is loaded
     const juce::MemoryBlock& fileData() const { return bytes; }
 
+    /** What the strips play as one impulse response, for use elsewhere: levels, pans, polarity and the cuts included, solo and the impulse response strip not.
+        The room microphone counts as on even when its strip is off. Room keeps its delay after the close microphones, so Close and Room played together equal All.
+        One channel if left and right are the same. Takes up to a second or so; any thread. */
+    enum class Export { close, room, all };
+    static juce::AudioBuffer<float> render (Export, CabSettings, const Mix&, float lowCutHz, float highCutHz, double sampleRate);
+    static juce::Result writeWav (const juce::File&, const juce::AudioBuffer<float>&, double sampleRate);      // 24 bit
+
     /** What the page draws. Responses are at showHz(i); the room's is averaged over a sixth of an octave. */
     static constexpr int showPoints = 240; static double showHz (int i) { return 30.0 * std::pow (600.0, i / (showPoints - 1.0)); }
     struct Shown { std::array<std::vector<std::complex<float>>, numStrips> response; std::vector<float> roomDecay; solder::RoomFacts facts; double litres = 0, resonance = 0; };       // roomDecay: energy left in dB, every 10 ms
@@ -51,6 +58,8 @@ public:
 private:
     using Buffer = juce::AudioBuffer<float>;
     void run() override; void handleAsyncUpdate() override { if (onNew) onNew(); }
+    struct Close { std::shared_ptr<const solder::CabinetModel> model; double start = 0; std::array<Buffer, 2> mics; };      // a microphone that's off has no samples
+    static Close closeMics (const CabSettings&, double rate); static Buffer roomMic (const CabSettings&, const solder::CabinetModel&, double start, double rate);
     void buildClose (const CabSettings&, double rate); void buildRoom (const CabSettings&, double rate);
     void hand (int strip, Buffer, double rate); void applyIR (Buffer, double rate); void collect();
     static void normalise (Buffer&, double rate); static std::vector<std::complex<float>> responseOf (const Buffer&, double rate);
