@@ -621,7 +621,7 @@ void Circuit::buildMatrices (double step, double th)
 
     stride = (nRows + 7) & ~7; nStride = (nn + 7) & ~7;
     Z.assign ((size_t) (stride * nCols), 0.0);
-    Znn.assign ((size_t) (nStride * nn), 0.0); ZnnCol = Znn; zMax.assign ((size_t) nn, 0.0);
+    Znn.assign ((size_t) (nStride * nn), 0.0); ZnnCol = Znn; zAct = Znn; active.assign ((size_t) nn, 0); zMax.assign ((size_t) nn, 0.0);
     J.assign ((size_t) nCols, 0.0); Jv.assign ((size_t) nv, 0.0); y.assign ((size_t) stride, 0.0);
     v.resize ((size_t) nStride, 0.0); vPrev.resize ((size_t) nStride, 0.0); vPrev2.resize ((size_t) nStride, 0.0); cur.resize ((size_t) nStride, 0.0); tmpV.assign ((size_t) nStride, 0.0); vBase = tmpV; vStep = tmpV; vGood = tmpV; portWeight.assign ((size_t) nStride, 1.0);
     for (auto& d : devices) if (d.kind == Dev::Opto) portWeight[(size_t) d.port] = portWeight[(size_t) d.port + 1] = 0.02; else if (d.kind == Dev::Triode || d.kind == Dev::Pentode) { portWeight[(size_t) d.port + 1] = 0.02; if (d.kind == Dev::Pentode) portWeight[(size_t) d.port + 2] = 0.1; }
@@ -679,6 +679,7 @@ void Circuit::applyControls() noexcept
         }
     }
     for (int i = 0; i < nn; ++i) for (int j = 0; j < nn; ++j) ZnnCol[(size_t) (j * nStride + i)] = Znn[(size_t) (i * nStride + j)] = Z[(size_t) (j * stride + i)];
+    numActive = -1;                         // zAct is out of date
     for (int i = 0; i < nn; ++i) zMax[(size_t) i] = std::abs (Znn[(size_t) (i * nStride + i)]);
 }
 
@@ -903,7 +904,7 @@ bool Circuit::solve (const double* p) noexcept
     double* SOLDER_RESTRICT F = tmpV.data();
     double* SOLDER_RESTRICT dv = rhs.data();
     double di[128];
-    int act[128];
+    int act[128], rowPort[128], rowPorts[128];
     double prevNorm = 1e300, t = 1.0;
     constexpr int maxIter = 40, lineSearchFrom = 9;
 
@@ -932,33 +933,48 @@ bool Circuit::solve (const double* p) noexcept
             prevNorm = norm; t = 1.0;
         }
 
-        // Rows of I + D Z for the active ports
+        // Rows and columns of I + D Z for the active ports. Which ports are active seldom changes from one step to the next,
+        // so their columns of Z are kept side by side in zAct.
         int na = 0;
+        bool same = true;
+        for (auto& d : devices)
+        {
+            const int q = d.port, m = portsOf ((int) d.kind);
+            for (int k = 0; k < m; ++k)
+            {
+                const double* dm = &D[(size_t) ((q + k) * 3)];
+                double mag = 0;
+                for (int j = 0; j < m; ++j) mag += std::abs (dm[j]);
+                if (mag * zMax[(size_t) (q + k)] < 1e-5) continue;
+                same = same && na < numActive && active[(size_t) na] == q + k;
+                rowPort[na] = q; rowPorts[na] = m;
+                act[na++] = q + k;
+            }
+        }
+        const int w = (na + 3) & ~3;
+        double* SOLDER_RESTRICT za = zAct.data();
+        if (! same || na != numActive)
+        {
+            for (int r = 0; r < n; ++r) { const double* z = &Znn[(size_t) (r * st)]; for (int c = 0; c < na; ++c) za[r * st + c] = z[act[c]]; }
+            for (int c = 0; c < na; ++c) active[(size_t) c] = act[c];
+            numActive = na;
+        }
         auto buildRows = [&]
         {
-            na = 0;
-            for (auto& d : devices)
+            for (int r = 0; r < na; ++r)
             {
-                const int q = d.port, m = portsOf ((int) d.kind);
-                for (int k = 0; k < m; ++k)
-                {
-                    const double* dm = &D[(size_t) ((q + k) * 3)];
-                    double mag = 0;
-                    for (int j = 0; j < m; ++j) mag += std::abs (dm[j]);
-                    if (mag * zMax[(size_t) (q + k)] < 1e-5) continue;
-                    double* SOLDER_RESTRICT ar = a + na * st;
-                    const double* SOLDER_RESTRICT z0 = &Znn[(size_t) (q * st)];
-                    double f = 0;
-                    for (int j = 0; j < m; ++j) f -= dm[j] * F[q + j];
-                    if (m == 1)      for (int c = 0; c < st; ++c) ar[c] = dm[0] * z0[c];
-                    else if (m == 2) for (int c = 0; c < st; ++c) ar[c] = dm[0] * z0[c] + dm[1] * z0[c + st];
-                    else             for (int c = 0; c < st; ++c) ar[c] = dm[0] * z0[c] + dm[1] * z0[c + st] + dm[2] * z0[c + 2 * st];
-                    ar[q + k] += 1.0;
-                    di[na] = f;
-                    act[na++] = q + k;
-                }
+                const int q = rowPort[r], m = rowPorts[r];
+                const double* dm = &D[(size_t) (act[r] * 3)];
+                double* SOLDER_RESTRICT ar = a + r * st;
+                const double* SOLDER_RESTRICT z0 = za + q * st;
+                double f = 0;
+                for (int j = 0; j < m; ++j) f -= dm[j] * F[q + j];
+                if (m == 1)      for (int c = 0; c < w; ++c) ar[c] = dm[0] * z0[c];
+                else if (m == 2) for (int c = 0; c < w; ++c) ar[c] = dm[0] * z0[c] + dm[1] * z0[c + st];
+                else             for (int c = 0; c < w; ++c) ar[c] = dm[0] * z0[c] + dm[1] * z0[c + st] + dm[2] * z0[c + 2 * st];
+                ar[r] += 1.0;
+                di[r] = f;
             }
-            for (int r = 0; r < na; ++r) { double* ar = a + r * st; for (int c = 0; c < na; ++c) ar[c] = ar[act[c]]; }   // act[] ascending: safe in place
         };
         buildRows();
 

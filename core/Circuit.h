@@ -111,7 +111,9 @@ private:
     Vec Znn, ZnnCol, zMax;           // nn x nn, row- and column-major; diagonal magnitudes
     Vec alpha, beta, J, Jused, Jv, phase;   // state update coefficients, injections, var-port injections
     Vec v, vPrev, vPrev2, cur, D, A, rhs, y, varG, Kv, snapJ, tmpV, vBase, vStep, vGood, portWeight;
-    std::vector<int> perm;
+    Vec zAct;                        // Znn with only the active ports' columns
+    std::vector<int> perm, active;
+    int numActive = -1;
     long samples = 0, iterations = 0, failures = 0;
     int badStreak = 0;
 };
