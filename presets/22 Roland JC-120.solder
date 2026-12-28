@@ -304,7 +304,7 @@ part GND GND 186 136 r0
 part R R57 200 124 r1 value=6.8
 part C C40 200 130 r1 value=0.068u
 part GND GND 200 133 r0
-part SPK LS1 208 121 r0 re=6.4 le=0.6m fs=80 qms=8 qes=1.1
+part SPK LS1 208 121 r0 re=6.4 le=0.6m fs=80 qms=8 qes=1.1 load="cabinet page" coil=lossy
 part GND GND 206 125 r0
 part OUT OUT1 208 114 r0 fs=50 side=main
 part NET NET 215 118 r3 value=BR
@@ -331,7 +331,7 @@ part GND GND 253 136 r0
 part R R67 267 124 r1 value=6.8
 part C C52 267 130 r1 value=0.068u
 part GND GND 267 133 r0
-part SPK LS2 275 121 r0 re=6.4 le=0.6m fs=80 qms=8 qes=1.1
+part SPK LS2 275 121 r0 re=6.4 le=0.6m fs=80 qms=8 qes=1.1 load="cabinet page" coil=lossy
 part GND GND 273 125 r0
 part OUT OUT2 275 114 r0 fs=50 side=right
 part NET NET 169 174 r0 value=CH1

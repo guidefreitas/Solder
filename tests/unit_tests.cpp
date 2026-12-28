@@ -4,6 +4,7 @@
 #include "../core/Units.h"
 #include "../core/Variation.h"
 #include "../core/RoomSim.h"
+#include "../core/SpeakerLoad.h"
 #include "../app/SignalGenerator.h"
 #include <cmath>
 #include <complex>
@@ -427,6 +428,57 @@ int main()
         auto a = make (false, fs), b = make (false, fs), c = make (true, 2 * fs); auto in = [] (double t) { return 0.2 * std::sin (2 * M_PI * 196 * t) * std::exp (-std::fmod (t, 0.2) * 6); }; int n = 0; for (; n < 14400; ++n) a->process (in (n / fs));
         b->takeOver (*a); double e = 0, s = 0; for (; n < 21600; ++n) { const double x = in (n / fs), y = a->process (x), z = b->process (x); s += y * y; e += (y - z) * (y - z); } CHECK (e < s * 1e-10, "%s: carries on exactly (%.1f dB)", file, 10 * std::log10 (e / s));
         c->takeOver (*a); double top = 0, jump = 0; s = 0; for (int i = 0; i < 9600; ++i) { const double y = c->process (in ((n + 0.5 * i) / fs)); top = std::max (top, std::abs (y)); s += y * y; if (i % 2 == 1) { const double w = a->process (in ((n + (i - 1) / 2) / fs)); jump = std::max (jump, std::abs (w)); } } CHECK (std::isfinite (s) && c->failedSamples() == 0 && top < 1.4 * jump + 1 && top > 0.6 * jump, "%s: at twice the rate, %.1f V against %.1f V", file, top, jump);
+    }
+    {   // The load that a cabinet puts on the amp: the small circuit against the acoustic model, for every speaker in every kind of box
+        Schematic s; Part in = s.makePart (PartType::Input, 0, 0), spk = s.makePart (PartType::Speaker, 40, 0), out = s.makePart (PartType::Output, 80, 0); in.params["rs"] = "10"; spk.params["load"] = "cabinet page"; s.parts = { in, spk, out };
+        auto tie = [&] (Point p, const char* net) { Part l = s.makePart (PartType::Label, p.x, p.y); l.params["value"] = net; s.parts.push_back (l); }; tie (in.pin (0), "HOT"); tie (spk.pin (0), "HOT"); tie (out.pin (0), "HOT"); tie (spk.pin (1), "0");
+        auto num = [] (const Part& p, const char* key) { double v = 0; parseValue (p.get (key), v); return v; }; const Cpx j (0, 1); auto both = [] (Cpx a, Cpx b) { return a * b / (a + b); }; double worst = 0, lowest = 1e9, highest = 0;
+        for (int m = 0; m < (int) speakerModels().size(); ++m) for (int n : { 1, 2, 4 }) for (double open : { 0.0, 0.2, 0.45, 0.9 })
+        {
+            const CabinetSpec cab { m, n, 0.5, 0.45, 0.28, open }; s.parts[1].params["re"] = formatValue (speakerModels()[(size_t) m].re, 6); const auto p = applyCabinet (s, cab).parts[1]; const double re = num (p, "re"), w0 = 2 * pi * num (p, "fs"), ls = re / (w0 * num (p, "qes")), cs = 1 / (w0 * w0 * ls), lb = ls / (num (p, "air") * 0.01), cb = cs * num (p, "vent") * 0.01; const LossyCoil q (num (p, "le"));
+            for (double f = 30; f < 16000; f *= 1.03) { const Cpx jw = j * 2.0 * pi * f; Cpx y = num (p, "qes") / (re * num (p, "qms")) + 1.0 / (jw * ls) + jw * cs + 1.0 / (jw * lb + (cb > 0 ? 1.0 / (jw * cb + 1 / (num (p, "ventq") * std::sqrt (lb / cb))) : Cpx())); const double z = std::abs (re + jw * q.l0 + both (jw * q.l1, q.r1) + both (jw * q.l2, q.r2) + 1.0 / y), d = std::abs (20 * std::log10 (z / std::abs (impedance (cab, f)))); if (d > worst) worst = d; if (f > 60 && f < 400) highest = std::max (highest, z); lowest = std::min (lowest, z); }
+        }
+        std::printf ("  speaker loads: within %.1f dB of the acoustic model, %.1f to %.0f ohm\n", worst, lowest, highest); CHECK (worst < 4.5 && lowest > 5, "speaker load is %.1f dB off", worst);
+
+        // The simulated circuit has that impedance
+        s.parts[1].params["re"] = "6.4"; std::vector<Diagnostic> dg; const auto loaded = applyCabinet (s, cabinetPresets()[2].spec); const auto& p = loaded.parts[1]; CHECK (applyCabinet (loaded, cabinetPresets()[0].spec).toText() == loaded.toText(), "a load is applied once"); auto quiet = Circuit::build (loaded, dg); CHECK (quiet != nullptr, "speaker load builds"); quiet->prepare (96000);
+        const double re = num (p, "re"), w0 = 2 * pi * num (p, "fs"), qes = num (p, "qes"), ls = re / (w0 * qes), cs = 1 / (w0 * w0 * ls), rm = re * num (p, "qms") / qes, lb = ls / (num (p, "air") * 0.01); const LossyCoil q (num (p, "le"));
+        for (double f : { 60.0, 115.0, 400.0, 3000.0, 10000.0 })
+        {
+            Cpx v; const int N = 96000; for (int i = 0; i < 2 * N; ++i) { const double y = quiet->process (1e-3 * std::sin (2 * pi * f * i / 96000)); if (i >= N) v += y * std::polar (2.0 / N, -2 * pi * f * i / 96000); }
+            const Cpx jw = j * 2.0 * pi * f, z = re + jw * q.l0 + both (jw * q.l1, q.r1) + both (jw * q.l2, q.r2) + 1.0 / (1 / rm + 1.0 / (jw * ls) + jw * cs + 1.0 / (jw * lb)); const double want = 1e-3 * std::abs (z / (z + 10.0)); CHECK (std::abs (std::abs (v) / want - 1) < 0.01, "speaker at %g Hz: %g V, wanted %g", f, std::abs (v), want);
+        }
+
+        // Played loud, against the speaker's own equations in metres and newtons, solved separately in much finer steps
+        const double count = num (p, "count"), mass = num (p, "mms") * 1e-3, bl1 = std::sqrt (w0 * mass * re / qes), many = std::sqrt (count), kSpring = w0 * w0 * mass, kBox = kSpring * num (p, "air") * 0.01, friction = bl1 * bl1 / rm, limit = num (p, "travel") * 1e-3;
+        for (double f : { 82.0, 220.0 })
+        {
+            auto c = Circuit::build (loaded, dg); c->prepare (96000); const double volts = f < 100 ? 110 : 60; std::array<double, 5> st {}; double kelvin = 0;      // coil current, two eddy currents, position, speed of one speaker
+            auto drive = [&] (double t) { return volts * std::sin (2 * pi * f * t) + 0.25 * volts * std::sin (2 * pi * 1870 * t); };
+            auto slope = [&] (const std::array<double, 5>& a, double t, double* terminal, double* i2) { const double amps = a[0], x = a[3], u = a[4], pull = bl1 / (1 + 0.2195 * x * x / (limit * limit)), hot = re * (1 + 0.0039 * kelvin), e1 = q.r1 * (amps - a[1]), e2 = q.r2 * (amps - a[2]), back = pull * u * many; std::array<double, 5> d; d[0] = (drive (t) - (10 + hot) * amps - e1 - e2 - back) / q.l0; d[1] = e1 / q.l1; d[2] = e2 / q.l2; d[3] = u; d[4] = (pull * amps / many - friction * u - kSpring * x * (1 + x * x / (3 * limit * limit)) - kBox * x) / mass; if (terminal) *terminal = drive (t) - 10 * amps; if (i2) *i2 = amps * amps * hot; return d; };
+            // What comes out is the voltage that moves a linear speaker the same way: run one on it
+            std::array<double, 5> lin {}; double e = 0, sum = 0, far = 0, eLin = 0, sLin = 0, before = 0; const int per = 40; const double h = 1 / (96000.0 * per); double t = 0;
+            for (int i = 1; i <= 96000; ++i)
+            {
+                for (int n = 0; n < per; ++n, t += h) { double heat; auto k1 = slope (st, t, nullptr, &heat); auto mid = st; for (size_t g = 0; g < 5; ++g) mid[g] += k1[g] * h / 2; const auto k2 = slope (mid, t + h / 2, nullptr, nullptr); for (size_t g = 0; g < 5; ++g) st[g] += k2[g] * h; kelvin += h / 6 * (heat * 120 / (num (p, "watts") * count) - kelvin); }
+                const double y = c->process (drive (i / 96000.0)), x = c->speakers()[0].now.x;
+                for (int n = 0; n < 8; ++n) { const double u = before + (y - before) * (n + 0.5) / 8, dt = 1 / (96000.0 * 8), e1 = q.r1 * (lin[0] - lin[1]), e2 = q.r2 * (lin[0] - lin[2]); lin[0] += dt * (u - re * lin[0] - e1 - e2 - bl1 * many * lin[4]) / q.l0; lin[1] += dt * e1 / q.l1; lin[2] += dt * e2 / q.l2; lin[4] += dt * (bl1 * lin[0] / many - friction * lin[4] - (kSpring + kBox) * lin[3]) / mass; lin[3] += dt * lin[4]; } before = y;
+                if (i > 48000) { e += (x - st[3]) * (x - st[3]); sum += st[3] * st[3]; far = std::max (far, std::abs (st[3])); eLin += (lin[3] - st[3]) * (lin[3] - st[3]); sLin += st[3] * st[3]; }
+            }
+            const double off = 100 * std::sqrt (e / sum), offLin = 100 * std::sqrt (eLin / sLin), k = c->speakers()[0].now.kelvin; std::printf ("  loud speaker at %.0f Hz: cone travels %.1f mm, %.2f%% from the separate solution, the voltage passed on %.2f%%; coil +%.1f K (%.1f)\n", f, far * 1e3, off, offLin, k, kelvin); CHECK (off < 2 && offLin < 3 && std::abs (k / kelvin - 1) < 0.03, "loud speaker");
+        }
+
+        // Quietly it's the plain linear load, and shorted, open or absurd ones stay finite
+        auto plain = loaded; plain.parts[1].params["travel"] = "0"; plain.parts[1].params["watts"] = "0"; auto a = Circuit::build (loaded, dg), b = Circuit::build (plain, dg); CHECK (a->speakers().size() == 1 && b->speakers().empty(), "strain and heat can be left out"); a->prepare (96000); b->prepare (96000); double e = 0, sum = 0; for (int i = 0; i < 48000; ++i) { const double x = 0.01 * std::sin (2 * pi * 110 * i / 96000.0), y = a->process (x), z = b->process (x); e += (y - z) * (y - z); sum += z * z; } CHECK (e < sum * 1e-8, "a quiet speaker isn't linear: %g", std::sqrt (e / sum));
+        for (const char* rs : { "0.01", "1meg" }) for (double fs : { 44100.0, 192000.0 }) for (const char* travel : { "0.01", "2" }) { auto x = loaded; x.parts[0].params["rs"] = rs; x.parts[1].params["travel"] = travel; auto c = Circuit::build (x, dg); c->prepare (fs); double top = 0; bool ok = true; for (int i = 0; i < (int) fs; ++i) { const double y = c->process (std::fmod (i * 97 / fs, 1.0) < 0.5 ? 100 : -100); ok = ok && std::isfinite (y); top = std::max (top, std::abs (y)); } CHECK (ok && top < 2000 && c->failedSamples() == 0, "speaker behind %s ohm, travel %s, %g Hz: %g V", rs, travel, fs, top); }
+    }
+    // Every amp on its own cabinet, loud, at both rates the app uses: it settles, and a new version or another cabinet takes over mid-note
+    for (auto* file : { "04 Marshall JCM800 2203.solder", "05 Vox AC30 Top Boost.solder", "11 Mesa Boogie Mark IIC+.solder", "18 Peavey 5150.solder", "22 Roland JC-120.solder" })
+    {
+        const Schematic m = load (file); std::vector<Diagnostic> dg; auto make = [&] (int cab, bool split, double rate) { auto c = SplitCircuit::build (applyCabinet (m, cabinetPresets()[(size_t) cab].spec), split, dg); c->prepare (rate); c->warmUp (4); return c; };
+        const double fs = 48000; auto a = make (2, false, fs), b = make (2, false, fs), c = make (8, false, fs), d = make (2, true, 2 * fs); auto in = [] (double t) { return 0.4 * std::sin (2 * M_PI * 82.4 * t) * std::exp (-std::fmod (t, 0.25) * 6); }; int n = 0; for (; n < 14000; ++n) a->process (in (n / fs)); b->takeOver (*a); c->takeOver (*a); d->takeOver (*a);
+        double e = 0, s = 0, last = 0, top = 0, jumpC = 0, jumpD = 0; for (int i = 0; i < 6000; ++i, ++n) { const double x = in (n / fs), y = a->process (x), z = b->process (x), w = c->process (x); d->process (in ((n - 0.5) / fs)); const double v = d->process (x); s += y * y; e += (y - z) * (y - z); top = std::max (top, std::abs (y)); if (i == 1) { jumpC = std::abs (w - y); jumpD = std::abs (v - y); } last = v; }
+        CHECK (e < s * 1e-10, "%s: the same speaker carries on %g off", file, std::sqrt (e / s)); CHECK (jumpC < 0.15 * top && jumpD < 0.15 * top && std::isfinite (last), "%s: takes over with a jump of %.2f and %.2f", file, jumpC / top, jumpD / top); CHECK (a->failedSamples() + b->failedSamples() + c->failedSamples() + d->failedSamples() == 0, "%s on its cabinet: solver", file);
     }
     std::printf ("%d checks, %d failed\n", checks, fails); return fails != 0;
 }

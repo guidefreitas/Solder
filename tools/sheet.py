@@ -3,7 +3,9 @@ import os
 
 class S:
     def __init__(s,title,notes,cab=0,pedal=False,split=None): s.split=split; s.t=title; s.n=notes; s.cab=cab; s.pedal=pedal; s.p=[]; s.w=[]; s.dy=0; s.dx=0
-    def part(s,id,name,x,y,rot=0,m=False,**k): s.p.append((id,name,x+s.dx,y+s.dy,rot,m,k))
+    def part(s,id,name,x,y,rot=0,m=False,**k):
+        if id=='SPK': k={**k,'load':'cabinet page','coil':'lossy'}      # the values drawn are for other programs and for comparing with SPICE
+        s.p.append((id,name,x+s.dx,y+s.dy,rot,m,k))
     def R(s,name,x,y,v,rot=0,**k): s.part('R',name,x,y,rot,value=v,**k)
     def C(s,name,x,y,v,rot=0,**k): s.part('C',name,x,y,rot,value=v,**k)
     def gnd(s,x,y): s.part('GND','GND',x,y)

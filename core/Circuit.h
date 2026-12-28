@@ -13,6 +13,7 @@
 #include "Schematic.h"
 #include "SpringTank.h"
 #include "BucketBrigade.h"
+#include "Cone.h"
 
 namespace solder {
 
@@ -51,7 +52,7 @@ public:
         struct Element { double volts = 0, amps = 0; };                 // of a capacitor or inductor
         struct Port    { double v[3] = {}, i[3] = {}, st[2] = {}, avg[4] = {}; };
         std::vector<Element> elements; std::vector<Port> devices; std::vector<double> phases;
-        std::vector<const SpringTank*> springs; std::vector<const BucketBrigade*> buckets; std::vector<double> springOut, bucketOut;
+        std::vector<const SpringTank*> springs; std::vector<const BucketBrigade*> buckets; std::vector<double> springOut, bucketOut; std::vector<Cone::Memory> cones;
     };
     Snapshot snapshot() const;                             // an empty one of the right size
     void alignWith (const Circuit& whole);                 // where this circuit's parts are in a snapshot of the whole drawing
@@ -83,6 +84,7 @@ public:
     int numStates() const { return ns; }
     double averageIterations() const { return samples ? (double) iterations / (double) samples : 0; }
     long failedSamples() const { return failures; }
+    const std::vector<Cone>& speakers() const { return cones; }      // the ones that strain or warm up
     double outputFullScale() const { return fullScale; }
 
 private:
@@ -94,7 +96,7 @@ private:
     struct Port   { int a, b; };
     struct State  { int a, b; bool inductor; double value; std::string key; double phys = 0; };
     struct VarR   { int a, b; int control; int role; double r, mid; int taper; double offR = 1e9; bool invert = false; double threshold = 0.5; int contact = 0, last = 0; };   // contact, last: rotary switch, from 0
-    enum class Src { DC, AC, In, Spring, Bucket };
+    enum class Src { DC, AC, In, Spring, Bucket, Cone };
     struct Source { int a, b; Src kind; double amp; double freq; int index; std::string part; };  // Norton current amp*x injected into a, out of b
     struct Cond   { int a, b; double g; };
     struct Winding{ int a, b, core; double n, r; };
@@ -121,6 +123,7 @@ private:
     std::vector<Winding> windings;
     std::vector<Spring> springs;
     std::vector<Bucket> buckets;
+    std::vector<Cone> cones;
     std::vector<ControlInfo> controlInfos;
     std::vector<double> controlValues;
     bool controlsDirty = true, hasOpAmp = false;
@@ -139,7 +142,7 @@ private:
     Vec zAct;                        // Znn with only the active ports' columns
     std::vector<int> perm, active;
     int numActive = -1;
-    struct { std::vector<int> states, devices, sources, springs, buckets; } place;      // in a Snapshot, -1: not there
+    struct { std::vector<int> states, devices, sources, springs, buckets, cones; } place;      // in a Snapshot, -1: not there
     long samples = 0, iterations = 0, failures = 0;
     int badStreak = 0;
 };

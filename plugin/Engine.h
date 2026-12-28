@@ -5,6 +5,7 @@
 #include <juce_events/juce_events.h>
 #include "../core/SplitCircuit.h"
 #include "../core/Variation.h"
+#include "../core/SpeakerLoad.h"
 #include "HalfRate.h"
 #include "Quality.h"
 
@@ -45,6 +46,7 @@ public:
     /** Carries on mid-note where another build of the same drawing is. */
     void takeOver (Runner&) noexcept;
     int drawing = 0;                                  // which drawing this plays: builds with the same number can take over from each other. 0: none of them
+    int load = 0;                                     // which cabinet it drives
 
     struct Slot { juce::String part, label; float def = 0.5f; bool isSwitch = false; int control = -1; std::vector<int> ganged; };   // ganged: other parts with the same panel name
     std::vector<Slot> slots;                          // panel controls in order, at most 16
@@ -84,6 +86,9 @@ public:
 
     /** Queue a rebuild on the background thread. */
     void setSchematic (const solder::Schematic&);
+    /** The cabinet that loads the amp, for speakers that follow the Cabinet page. A change of load goes on mid-note. */
+    void setCabinet (const solder::CabinetSpec&);
+    solder::Schematic withCabinet (const solder::Schematic& s) const { const juce::ScopedLock sl (lock); return hasCabinet ? solder::applyCabinet (s, cabinet) : s; }
     /** Build right now, on the calling thread (used when the host prepares playback). */
     void prepare (double hostRate, int maxBlock, const SimQuality&);
     /** Changes to another quality without interrupting the sound, as soon as that version is built. */
@@ -117,14 +122,15 @@ private:
     void publish (std::shared_ptr<Runner>);
     void collect();
 
-    struct Request { solder::Schematic s; double rate = 0; SimQuality quality; int id = 0, drawing = 0; };
+    struct Request { solder::Schematic s; double rate = 0; SimQuality quality; int id = 0, drawing = 0, load = 0; };
     void request();
     struct Result { std::shared_ptr<Runner> r; std::vector<solder::Diagnostic> d; int id = 0; };
     juce::CriticalSection lock;                       // never taken by the audio thread's process()
     Request pending; bool hasPending = false;
     Result finished; bool hasFinished = false;
+    solder::Schematic drawn; solder::CabinetSpec cabinet; bool hasCabinet = false;       // schematic: the drawing with its load and its unit applied
     solder::Schematic schematic, good;                 // good: the last one that could be built
-    double hostRate = 0; int maxBlock = 512, drawing = 0; SimQuality wanted; std::atomic<int> requestId { 0 };
+    double hostRate = 0; int maxBlock = 512, drawing = 0, load = 0; SimQuality wanted; std::atomic<int> requestId { 0 };
     std::atomic<bool> building { false };
 
     std::atomic<Runner*> next { nullptr };

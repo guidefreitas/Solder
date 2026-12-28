@@ -166,7 +166,7 @@ SolderProcessor::SolderProcessor()
     slots[0] = std::make_unique<CircuitSlot> (0, std::vector<KnobParameter*> (knobParams.begin(), knobParams.end()), nullptr);
     for (int d = 0; d < numPedals; ++d) { auto b = pedalParams.begin() + d * pedalKnobs; slots[(size_t) d + 1] = std::make_unique<CircuitSlot> (d + 1, std::vector<KnobParameter*> (b, b + pedalKnobs), pedalOn[(size_t) d]); }
     for (auto& q : slots) { q->onChange = [this] { sendChangeMessage(); }; q->onLatency = [this] { setLatencySamples (chainLatency()); }; q->onRename = [this] { updateHostDisplay (ChangeDetails().withParameterInfoChanged (true)); }; }
-    amp().onNew = [this] (const Schematic& s) { if (! s.stereo()) joinMics(); if (s.cab >= 0 && s.cab < (int) cabinetPresets().size() && cabinetPreset() >= 0) setCabinet (cabinetPresets()[(size_t) s.cab].spec); if (s.stereo()) splitMics(); };        // never replaces a cabinet of your own
+    amp().onNew = [this] (const Schematic& s) { if (! s.stereo()) joinMics(); if (s.cab >= 0 && s.cab < (int) cabinetPresets().size() && cabinetPreset() >= 0) setCabinet (cabinetPresets()[(size_t) s.cab].spec); if (s.stereo()) splitMics(); amp().engine.setCabinet (cabSettings().cab); };        // never replaces a cabinet of your own
     amp().cabinetNow = [this] { return cabinetPreset(); };
     cab.useCurve (0);
     startTimerHz (30);
@@ -222,7 +222,7 @@ bool SolderProcessor::isBusesLayoutSupported (const BusesLayout& l) const
 
 void SolderProcessor::prepareToPlay (double rate, int block)
 {
-    hostRate = rate; hostBlock = block; offline = isNonRealtime(); for (auto& q : slots) q->prepare (rate, block, qualityFor (*q)); meter.reset(); preparedAt = juce::Time::getMillisecondCounter();
+    amp().engine.setCabinet (cabSettings().cab); hostRate = rate; hostBlock = block; offline = isNonRealtime(); for (auto& q : slots) q->prepare (rate, block, qualityFor (*q)); meter.reset(); preparedAt = juce::Time::getMillisecondCounter();
     work.setSize (2, block); side.setSize (3, block); dry.setSize (2, block); for (auto& q : past) q.fill (0); bypassed = pBypass->load() > 0.5f ? 1.0f : 0.0f; nam.prepare (rate, block);
     cab.prepare ({ rate, (juce::uint32) block, 2 }, cabSettings()); eq.prepare (rate);
     level.prepare (rate); inGain.reset (rate, 0.02); outGain.reset (rate, 0.02);
@@ -261,6 +261,7 @@ float SolderProcessor::slowestBlock() const noexcept { return *std::max_element 
 
 void SolderProcessor::followLoad()
 {
+    if (const auto box = cabSettings().cab; box == lastBox) amp().engine.setCabinet (box); else lastBox = box;        // once it holds still: dragging a size doesn't rebuild the amp at every step
     modes->refresh(); const auto now = juce::Time::getMillisecondCounter(); const double dt = juce::jlimit (0.0, 1.0, (now - std::exchange (lastTick, now)) * 0.001);
     auto r = meter.taken(); recent[recentPos] = r.slowest; recentPos = (recentPos + 1) % recent.size();
     const bool sound = playing.exchange (0) > 0.003f, starting = now - preparedAt.load() < 1500; bool busy = now - preparedAt.load() < 500; for (auto& s : slots) busy = busy || (s->loaded() && s->engine.isBuilding());
@@ -384,7 +385,7 @@ void SolderProcessor::setStateInformation (const void* d, int size)
         amp().setSchematic (s, CircuitSlot::newAmp); amp().clearHistory(); } amp().file = ampPath;
     focus = 0; for (int i = 0; i < numPedals; ++i) { pedal (i).clear(); Schematic q; if (text[i].isNotEmpty() && Schematic::fromText (text[i].toStdString(), q, err)) { pedal (i).setSchematic (q, CircuitSlot::newAmp); pedal (i).clearHistory(); pedal (i).file = path[i]; } }
     const bool beforeMics = ! t.getChildWithProperty ("id", "micAon").isValid();
-    params.replaceState (t); beforeSplit.clear();
+    params.replaceState (t); beforeSplit.clear(); amp().engine.setCabinet (cabSettings().cab);
     if (beforeMics) { set ("micAon", 0); set ("iron", 1); }       // saved when an impulse response was all there was: keep its sound
     for (auto& q : slots) { q->pullKnobs(); q->keepKnobs(); }
     juce::MemoryOutputStream mo;

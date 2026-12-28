@@ -153,7 +153,7 @@ Rendering to a file, bouncing in a DAW and NAM training always use the project's
 
 ![The Cabinet page: a 4x12 with two microphones, their responses and the mixer](docs/cabinet.png)
 
-- **Cabinet:** eight presets, or set the width, height, depth, open back, speaker type (four) and one to four speakers yourself. The box grows if the speakers don't fit.
+- **Cabinet:** fourteen presets, or set the width, height, depth, open back, speaker type (fifteen, among them ten Celestions and the EVM12L Black Label) and one to four speakers yourself. The box grows if the speakers don't fit.
 - **Mics A and B:** SM57, MD 421, e 906, R-121, U 87 or an omni condenser. Drag them in the front view, and set distance and angle in the view from above. Two mics add and cancel because of the difference in travel time; **Line up in time** removes it.
 - **Room:** width, length and height; floor, wall (drywall, brick, concrete, stone, wood) and ceiling materials; absorbing panels, corner bass traps and diffusers. Drag the cabinet and the room mic on the floor plan. The page shows the reverberation time and how the sound dies away.
 - **Mixer:** level, pan, solo and polarity for mic A, mic B, the room mic and an impulse response strip. Drop a WAV, AIFF or FLAC on the page to load one; it plays alone until you switch a mic back on.
@@ -235,7 +235,7 @@ The 5150 has no such place, so it is cut at a resistor (`split R7 R61`) and the 
 - Op-amps: gain-bandwidth, slew rate and output swing from datasheets. The RAT's LM308 is as slow as the real one (1 MHz, 0.3 V/us). Transistors: Ebers-Moll; JFETs: square law.
 - Transformers: turns ratio, magnetising and leakage inductance, winding resistance and capacitance, core saturation.
 - Power supply: mains sine, winding resistance, vacuum rectifier, filter capacitors, ripple.
-- Speaker: impedance from Thiele-Small data. Spring reverb: transducer coils in the circuit, springs as a dispersive delay model.
+- Speaker: the amp drives the speaker and box chosen on the Cabinet page, with their resonances, the coil's eddy currents (impedance rising as f^0.7), a cone that strains at the end of its travel, and a coil that warms up and pushes back harder. Played loud, the model stays within 0.3 % of a separate solution of the speaker's equations. The speaker's resistance stays as drawn, as if the cabinet were wired to match. For a fixed load, set "Everything but resistance from" to "as drawn" on the speaker part; amps and projects saved before this keep theirs. Spring reverb: transducer coils in the circuit, springs as a dispersive delay model.
 - Optocoupler (Deluxe Reverb tremolo): a neon lamp that strikes at one voltage and goes out at a lower one, and a light-dependent resistor that reacts in milliseconds and recovers ever more slowly in the dark.
 - Volume chip (NS-2): the output current is the input current times the control voltage, with the gain, the end of its range and the output swing from the data sheet.
 - Delay chip (JC-120 chorus): a bucket brigade that passes the signal on with every tick of a clock, and the slow oscillator that moves the clock is part of the circuit.
@@ -271,10 +271,11 @@ Known limits:
 - The NS-2 is drawn without its Send and Return loop, Mute mode and lights. How sharply its zener diode limits the listening circuit is an estimate.
 - The JC-120's power amps are simplified and their supply doesn't sag. How its delay chip's clock follows the control voltage is calculated from the clock chip's timing parts, not measured.
 - Pedals don't load each other or see the amp's input impedance, except where a drawing includes the load.
+- The Celestion models follow the makers' published response charts, read off by eye. Their moving mass, inductance, damping and cone travel are estimates. The EVM12L uses published Thiele-Small values and the chart of the EVM12L Classic, which has the same values; the Black Label's own chart wasn't available.
 - The cabinets are models, not measurements, and haven't been compared with recordings. The speaker models are corrected by up to about 10 dB towards typical published curves, and the microphone curves are drawn by hand from memory of the makers' charts. They are not data for one speaker or microphone. A good measured IR may still sound more real.
 - The room is an empty box with flat walls, and a microphone doesn't disturb the sound around it.
 - Two close mics and a stereo room mic in a large, bright room take about 2.5 % of a core at 48 kHz on the test machine, and 15 % at 192 kHz. With 64-sample buffers at 192 kHz single buffers can still take 70 % of the time there is, before the amp is added; use 256 there.
-- Not modelled: heater warm-up, transformer hysteresis, tube noise, speaker distortion.
+- Not modelled: heater warm-up, transformer hysteresis, tube noise, uneven speaker distortion (even harmonics), a speaker coil whose inductance changes as it moves, a magnet that warms up over a long set.
 
 ## Files
 

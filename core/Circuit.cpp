@@ -518,9 +518,28 @@ std::unique_ptr<Circuit> Circuit::build (const Schematic& sch, std::vector<Diagn
                 if (bad) break;
                 const int a = c.node(), b = c.node();
                 R (nt[0], a, re);
-                L (a, b, le, p.name + ".le"); R (a, b, 2 * pi * 6000 * le);          // eddy losses flatten the inductive rise
-                const double w = 2 * pi * fs;
-                R (b, nt[1], re * qms / qes); L (b, nt[1], re / (w * qes), p.name + ".ls"); C (b, nt[1], qes / (w * re), p.name + ".cs");
+                const double count = val ("count", 1, 64), mms = val ("mms", 0.1, 1000) * 1e-3, travel = val ("travel", 0, 100) * 1e-3, air = val ("air", 0, 10000) * 0.01, vent = val ("vent", 0, 10000) * 0.01, ventq = val ("ventq", 0.1, 100), watts = val ("watts", 0, 1e4); if (bad) break;
+                const double w = 2 * pi * fs; const bool lossy = p.get ("coil") == "lossy" || travel > 0 || watts > 0; const LossyCoil q (le);
+                if (! lossy) { L (a, b, le, p.name + ".le"); R (a, b, 2 * pi * 6000 * le); }        // eddy losses flatten the inductive rise
+                else
+                {
+                    const int m = c.node(), n = c.node();
+                    L (a, m, q.l0, p.name + ".le"); L (m, n, q.l1, p.name + ".le1"); R (m, n, q.r1); L (n, b, q.l2, p.name + ".le2"); R (n, b, q.r2);
+                }
+                if (travel > 0 || watts > 0)
+                {
+                    Cone k; k.part = p.name; k.coil = q; k.re = re; k.ls = re / (w * qes); k.bl = std::sqrt (w * mms * re / qes) * std::sqrt (count); k.travel = travel;
+                    k.kelvinPerWatt = watts > 0 ? 120 / (watts * count) : 0; k.coilState = (int) c.states.size() - 3; k.plus = nt[0]; k.minus = nt[1];
+                    const int i = (int) c.cones.size(); c.sources.push_back ({ nt[0], a, Src::Cone, 1 / re, 0, 2 * i, p.name }); c.sources.push_back ({ b, nt[1], Src::Cone, -1.0, 0, 2 * i + 1, p.name });
+                    k.springState = k.coilState + 3; c.cones.push_back (k);
+                }
+                const double ls = re / (w * qes), cs = qes / (w * re);
+                R (b, nt[1], re * qms / qes); L (b, nt[1], ls, p.name + ".ls"); C (b, nt[1], cs, p.name + ".cs");
+                if (air > 1e-4)               // the box: a spring, resting on the mass of air that moves through an open back
+                {
+                    if (vent < 1e-4) L (b, nt[1], ls / air, p.name + ".lb");
+                    else { const int m = c.node(); const double lb = ls / air, cb = cs * vent; L (b, m, lb, p.name + ".lb"); C (m, nt[1], cb, p.name + ".cb"); R (m, nt[1], ventq * std::sqrt (lb / cb)); }
+                }
                 break;
             }
             case PartType::SpringTank:
@@ -565,6 +584,7 @@ std::unique_ptr<Circuit> Circuit::build (const Schematic& sch, std::vector<Diagn
     if (c.ports.size() > 96 || c.nTotal > 400 || c.vars.size() > 256) { diag.push_back ({ true, "", "This circuit is too large to run in real time." }); ok = false; }
     if (! ok) return nullptr;
 
+    for (auto& k : c.cones) k.side = k.minus != 0 ? 0 : k.plus == c.outNode ? 1 : k.plus == c.outRight ? 2 : 0;
     for (auto& ci : c.controlInfos) c.controlValues.push_back (ci.defaultValue);
     c.nn = (int) c.ports.size(); c.ns = (int) c.states.size(); c.nu = (int) c.sources.size(); c.nv = (int) c.vars.size(); c.no = c.stereo() ? 2 : 1;
     c.phase.assign ((size_t) c.nu, 0.0);
@@ -816,7 +836,7 @@ std::map<std::string, double> Circuit::electricalState() const
 Circuit::Snapshot Circuit::snapshot() const
 {
     Snapshot s; s.elements.resize ((size_t) ns); s.devices.resize (devices.size()); s.phases.assign ((size_t) nu, 0.0);
-    s.springs.assign (springs.size(), nullptr); s.springOut.assign (springs.size(), 0.0); s.buckets.assign (buckets.size(), nullptr); s.bucketOut.assign (buckets.size(), 0.0);
+    s.springs.assign (springs.size(), nullptr); s.springOut.assign (springs.size(), 0.0); s.buckets.assign (buckets.size(), nullptr); s.bucketOut.assign (buckets.size(), 0.0); s.cones.assign (cones.size(), {});
     return s;
 }
 
@@ -832,6 +852,7 @@ void Circuit::alignWith (const Circuit& w)
     place.states = match (states, w.states, [] (const State& s) { return s.key; });
     place.devices = match (devices, w.devices, [] (const Device& d) { return d.part + "/" + std::to_string ((int) d.kind); });
     place.sources = match (sources, w.sources, [] (const Source& s) { return s.part + "/" + std::to_string ((int) s.kind); });
+    place.cones = match (cones, w.cones, [] (const Cone& k) { return k.part; });
     place.springs.assign (springs.size(), -1); place.buckets.assign (buckets.size(), -1);
     for (size_t i = 0; i < sources.size(); ++i) if (const int k = place.sources[i]; k >= 0) { auto& s = sources[i]; if (s.kind == Src::Spring) place.springs[(size_t) s.index] = w.sources[(size_t) k].index; if (s.kind == Src::Bucket) place.buckets[(size_t) s.index] = w.sources[(size_t) k].index; }
 }
@@ -854,6 +875,7 @@ void Circuit::save (Snapshot& s) const noexcept
     for (int i = 0; i < nu; ++i) if (const int k = place.sources[(size_t) i]; k >= 0) s.phases[(size_t) k] = phase[(size_t) i];
     for (size_t i = 0; i < springs.size(); ++i) if (const int k = place.springs[i]; k >= 0) { s.springs[(size_t) k] = &springs[i].dsp; s.springOut[(size_t) k] = springs[i].out; }
     for (size_t i = 0; i < buckets.size(); ++i) if (const int k = place.buckets[i]; k >= 0) { s.buckets[(size_t) k] = &buckets[i].dsp; s.bucketOut[(size_t) k] = buckets[i].out; }
+    for (size_t i = 0; i < cones.size(); ++i) if (const int k = place.cones[i]; k >= 0) s.cones[(size_t) k] = cones[i].now;
 }
 
 void Circuit::load (const Snapshot& s) noexcept
@@ -874,6 +896,7 @@ void Circuit::load (const Snapshot& s) noexcept
     for (int i = 0; i < nu; ++i) if (const int k = place.sources[(size_t) i]; k >= 0) phase[(size_t) i] = s.phases[(size_t) k];
     for (size_t i = 0; i < springs.size(); ++i) if (const int k = place.springs[i]; k >= 0 && s.springs[(size_t) k] != nullptr) { springs[i].dsp.takeOver (*s.springs[(size_t) k]); springs[i].out = s.springOut[(size_t) k]; }
     for (size_t i = 0; i < buckets.size(); ++i) if (const int k = place.buckets[i]; k >= 0 && s.buckets[(size_t) k] != nullptr) { buckets[i].dsp.takeOver (*s.buckets[(size_t) k]); buckets[i].out = s.bucketOut[(size_t) k]; }
+    for (size_t i = 0; i < cones.size(); ++i) if (const int k = place.cones[i]; k >= 0) cones[i].resume (s.cones[(size_t) k], h);
     std::copy (J.begin(), J.end(), Jused.begin()); badStreak = 0;
 }
 
@@ -887,6 +910,7 @@ void Circuit::reset() noexcept
 {
     std::copy (snapJ.begin(), snapJ.end(), J.begin());
     std::fill (v.begin(), v.end(), 0.0); vPrev = v; vPrev2 = v;
+    for (auto& k : cones) k.now = {};
     for (auto& d : devices) { d.avgV = d.avgI = d.avgS = d.avgP = 0; if (d.kind == Dev::Core || d.kind == Dev::OpAmp) d.st[0] = d.st[1] = 0; else if (d.kind == Dev::Opto) { d.st[0] = d.k[4]; d.st[1] = 0; } }
 }
 
@@ -1219,6 +1243,7 @@ double Circuit::process (double in) noexcept
             case Src::In: x = s.amp * in; break;
             case Src::Spring: x = s.amp * springs[(size_t) s.index].out; break;
             case Src::Bucket: x = s.amp * buckets[(size_t) s.index].out; break;
+            case Src::Cone: x = s.amp * cones[(size_t) s.index / 2].next (s.index & 1); break;
             case Src::AC:
             {
                 double& ph = phase[(size_t) i];
@@ -1265,7 +1290,7 @@ double Circuit::process (double in) noexcept
     if (good) badStreak = 0;
     for (int c = 0; c < nn; ++c) J[(size_t) c] = -cur[(size_t) c];
     gemv (yy, Z.data(), stride, nn, J.data());
-    const double out = yy[nn + ns];
+    double out = yy[nn + ns];
     if (! std::isfinite (out)) { reset(); ++failures; return 0; }       // before the springs and delay chips hear of it: they would never forget
     // Advance storage elements
     std::copy (J.begin(), J.end(), Jused.begin());
@@ -1273,6 +1298,13 @@ double Circuit::process (double in) noexcept
         double* SOLDER_RESTRICT js = &J[(size_t) nn];
         const double* SOLDER_RESTRICT ys = yy + nn;
         for (int i = 0; i < ns; ++i) js[i] = alpha[(size_t) i] * js[i] + beta[(size_t) i] * ys[i];
+    }
+    double extraRight = 0;
+    if (! cones.empty())
+    {
+        const double r = (1 - theta) / theta; auto amps = [&] (int i) { return -J[(size_t) (nn + i)] - r * std::abs (beta[(size_t) i]) / (1 + r) * yy[nn + i]; };       // through an inductor, now
+        for (auto& k : cones) { const double extra = k.advance (amps (k.coilState), amps (k.springState), yy[nn + k.springState], h); if (k.side == 1) out += extra; else if (k.side == 2) extraRight = extra; }
+        if (! std::isfinite (out)) { reset(); ++failures; return 0; }
     }
     const double avg = 2.0 * h;                    // ~0.5 s meters
     for (auto& d : devices)
@@ -1295,7 +1327,7 @@ double Circuit::process (double in) noexcept
     int rr = nn + ns + no;
     for (auto& s : springs) s.out = 1e-3 * s.gain * 1e3 * s.dsp.process (yy[rr++] / s.senseR);   // mV per mA
     for (auto& b : buckets) { b.out = b.bias + b.dsp.process (yy[rr] - b.bias, yy[rr + 1]); rr += 2; }
-    if (stereo()) { lastRight = yy[nn + ns + 1]; if (! std::isfinite (lastRight)) lastRight = 0; }
+    if (stereo()) { lastRight = yy[nn + ns + 1] + extraRight; if (! std::isfinite (lastRight)) lastRight = 0; }
     return out;
 }
 

@@ -37,11 +37,11 @@ void WearPage::refresh()
     const auto t = proc.edit().schematicWithKnobs().toText(); const auto& u = proc.edit().schematic().unit; refreshing = true; tol.setValue (u.tolerance, juce::sendNotificationSync); wear.setValue (u.wear, juce::sendNotificationSync); refreshing = false; on.setToggleState (u.on, juce::dontSendNotification); on.setEnabled (u.set()); find.setEnabled (u.set()); numL.setText ("Unit " + juce::String (u.number), juce::dontSendNotification);
     if (t == shown) return; shown = t; if (work) { work->cancel = true; work = nullptr; stopTimer(); find.setButtonText ("Find what matters"); } overall.esr = -1; rebuildRows(); repaint();
 }
-void WearPage::rebuildRows() { auto s = proc.edit().schematic(); s.unit.on = true; std::vector<Change> c; applyUnit (s, &c); rows.clear(); for (auto& x : c) rows.push_back ({ x, -1, 0 }); sortRows(); }
+void WearPage::rebuildRows() { auto s = proc.edit().engine.withCabinet (proc.edit().schematic()); s.unit.on = true; std::vector<Change> c; applyUnit (s, &c); rows.clear(); for (auto& x : c) rows.push_back ({ x, -1, 0 }); sortRows(); }
 void WearPage::sortRows() { std::stable_sort (rows.begin(), rows.end(), [] (auto& a, auto& b) { if (a.esr != b.esr) return a.esr > b.esr; return std::abs (a.c.percent) > std::abs (b.c.percent); }); list.setSize (juce::jmax (100, vp.getMaximumVisibleWidth()), juce::jmax (vp.getHeight(), 24 * (int) rows.size())); list.repaint(); }
 void WearPage::measure()
 {
-    auto s = proc.edit().schematicWithKnobs(); s.unit.on = true; auto plain = s; plain.unit = {}; work = std::make_shared<Work>(); work->total = (int) rows.size() + 1; find.setButtonText ("Stop"); if (! pool) pool = std::make_unique<juce::ThreadPool> (juce::ThreadPoolOptions().withNumberOfThreads (juce::jlimit (1, 6, juce::SystemStats::getNumPhysicalCpus() - 2)).withDesiredThreadPriority (juce::Thread::Priority::low));
+    auto s = proc.edit().engine.withCabinet (proc.edit().schematicWithKnobs()); s.unit.on = true; auto plain = s; plain.unit = {}; work = std::make_shared<Work>(); work->total = (int) rows.size() + 1; find.setButtonText ("Stop"); if (! pool) pool = std::make_unique<juce::ThreadPool> (juce::ThreadPoolOptions().withNumberOfThreads (juce::jlimit (1, 6, juce::SystemStats::getNumPhysicalCpus() - 2)).withDesiredThreadPriority (juce::Thread::Priority::low));
     pool->addJob ([w = work, pool = pool.get(), plain, s, list = rows] { w->reference = testPhrase (plain); if (w->reference.empty()) w->cancel = true; pool->addJob (new Job (w, s, {}), true); for (auto& r : list) pool->addJob (new Job (w, s, r.c.part), true); });
     startTimerHz (8);
 }

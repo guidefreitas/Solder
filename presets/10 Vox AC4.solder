@@ -31,7 +31,7 @@ part GND GND 72 32 r0
 part XFMR T2 84 16 r0 zp=5k zs=3 lp=8 ll=20m rp=300 rs=0.3 cp=300p watts=5 fsat=90
 part NET NET 80 20 r2 value=B+
 part GND GND 90 20 r0
-part SPK LS1 96 16 r0 re=2.6 le=0.2m fs=110 qms=6 qes=1.5
+part SPK LS1 96 16 r0 re=2.6 le=0.2m fs=110 qms=6 qes=1.5 load="cabinet page" coil=lossy
 part OUT OUT1 96 9 r0 fs=8
 part TRIODE V3B 36 54 r0 model=12AX7
 part R R10 36 46 r1 value=220k

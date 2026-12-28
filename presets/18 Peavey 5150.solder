@@ -206,7 +206,7 @@ part R R205 97 180 r0 value=100
 part NET NET 102 137 r0 value=HT2
 part OT T2 112 158 r2m zp=1.9k zs=8 lp=8 ll=6m rp=38 rs=0.12 cp=900p watts=120 fsat=50
 part NET NET 108 158 r3 value=HT1
-part SPK LS1 126 158 r2m re=6.46 le=0.6m fs=110 qms=6 qes=1.1
+part SPK LS1 126 158 r2m re=6.46 le=0.6m fs=110 qms=6 qes=1.1 load="cabinet page" coil=lossy
 part GND GND 121 153 r0
 part OUT OUT1 126 168 r0 fs=45
 part PT T1 8 218 r0 value=357 rs=12 freq=60

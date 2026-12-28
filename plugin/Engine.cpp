@@ -165,15 +165,22 @@ int AmpEngine::latencyFor (int choice, double hostRate)
 void AmpEngine::setSchematic (const Schematic& s)
 {
     const juce::ScopedLock sl (lock);
-    schematic = solder::applyUnit (s);      // the engine plays this particular unit; the editor keeps showing the drawing
+    drawn = s; schematic = solder::applyUnit (withCabinet (s));      // the engine plays this particular unit; the editor keeps showing the drawing
     ++drawing; request();
+}
+
+void AmpEngine::setCabinet (const CabinetSpec& c)
+{
+    const juce::ScopedLock sl (lock); if (hasCabinet && c == cabinet) return; cabinet = c; hasCabinet = true;
+    if (std::none_of (drawn.parts.begin(), drawn.parts.end(), [] (const Part& p) { return p.type == PartType::Speaker && p.get ("load") == "cabinet page"; })) return;
+    schematic = solder::applyUnit (withCabinet (drawn)); ++load; request();        // the same drawing number: the new version carries on from the old one's voltages
 }
 
 void AmpEngine::request()
 {
     const juce::ScopedLock sl (lock);
     if (hostRate <= 0) return;
-    pending = { schematic, hostRate, wanted, ++requestId, drawing };
+    pending = { schematic, hostRate, wanted, ++requestId, drawing, load };
     hasPending = true; building = true;
     notify();
 }
@@ -188,7 +195,7 @@ void AmpEngine::setQuality (const SimQuality& q)
 
 void AmpEngine::prepare (double rate, int block, const SimQuality& q)
 {
-    Schematic s, spare; int number = 0;
+    Schematic s, spare; int number = 0, box = 0;
     {
         const juce::ScopedLock sl (lock);
         fadeBuf.assign ((size_t) juce::jmax (block, 64), 0.0f); fadeRight = fadeBuf;
@@ -196,13 +203,13 @@ void AmpEngine::prepare (double rate, int block, const SimQuality& q)
         const bool same = rate == hostRate && q == wanted && cur != nullptr && block <= maxBlock && ! building.load();
         wanted = q; hostRate = rate; maxBlock = block;
         if (same) return;
-        s = schematic; spare = good; number = drawing;
+        s = schematic; spare = good; number = drawing; box = load;
         hasPending = false; ++requestId;
     }
     std::vector<Diagnostic> d;
     auto r = Runner::create (s, rate, q, d);
     if (r == nullptr && ! spare.parts.empty()) { std::vector<Diagnostic> ignored; s = spare; number = 0; r = Runner::create (s, rate, q, ignored); }       // the last working version, at the new rate
-    if (r != nullptr) { r->drawing = number; r->snapControls (knobs); }
+    if (r != nullptr) { r->drawing = number; r->load = box; r->snapControls (knobs); }
     const juce::ScopedLock sl (lock); if (r != nullptr) good = s;
     finished = { r, d, requestId.load() }; hasFinished = true;
     if (r != nullptr)
@@ -225,7 +232,7 @@ void AmpEngine::run()
         { const juce::ScopedLock sl (lock); if (hasPending) { rq = pending; hasPending = false; have = true; } }
         if (! have) { wait (-1); continue; }
         std::vector<Diagnostic> d;
-        auto r = Runner::create (rq.s, rq.rate, rq.quality, d); if (r != nullptr) r->drawing = rq.drawing;
+        auto r = Runner::create (rq.s, rq.rate, rq.quality, d); if (r != nullptr) { r->drawing = rq.drawing; r->load = rq.load; }
         const juce::ScopedLock sl (lock);
         if (rq.id != requestId.load()) continue;           // something newer is on its way
         if (r != nullptr) good = rq.s;
@@ -274,9 +281,10 @@ bool AmpEngine::process (const float* in, float* out, int n, double volts, float
                 prev = cur; fadePos = settle = 0; fadeLen = longFade;
                 if (nx->drawing != 0 && nx->drawing == cur->drawing)
                 {
-                    // Only the quality changes: carry on from the same voltages. The two then differ so little that a very short fade will do. It has to
+                    // Another cabinet takes the long fade: a different box pushes back differently, and the cone needs a moment to settle in it. Otherwise only
+                    // the quality changes: carry on from the same voltages. The two then differ so little that a very short fade will do. It has to
                     // be short, because both run during it: within a quarter of the block, that costs less than going on with a heavier version would.
-                    nx->takeOver (*cur); fadeLen = juce::jlimit (juce::jmax (32, longFade / 30), juce::jmax (32, longFade / 7), n / 4); settle = fadeLen / 2;        // settle: its filters start empty
+                    nx->takeOver (*cur); if (nx->load == cur->load) fadeLen = juce::jlimit (juce::jmax (32, longFade / 30), juce::jmax (32, longFade / 7), n / 4); settle = fadeLen / 2;        // settle: its filters start empty
                 }
             }
             cur = nx;

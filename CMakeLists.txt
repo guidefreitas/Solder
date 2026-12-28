@@ -32,7 +32,7 @@ else()
 endif()
 
 # The simulation core has no dependency on JUCE.
-add_library (solder_core STATIC core/Models.cpp core/Schematic.cpp core/Circuit.cpp core/SplitCircuit.cpp core/Spice.cpp core/Variation.cpp core/CabSim.cpp core/RoomSim.cpp)
+add_library (solder_core STATIC core/Models.cpp core/Schematic.cpp core/Circuit.cpp core/SplitCircuit.cpp core/Spice.cpp core/Variation.cpp core/CabSim.cpp core/RoomSim.cpp core/SpeakerLoad.cpp)
 target_include_directories (solder_core PUBLIC core)
 set_target_properties (solder_core PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_VISIBILITY_PRESET hidden)
 if (NOT MSVC)

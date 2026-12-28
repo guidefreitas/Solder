@@ -30,7 +30,7 @@ part NET NET 72 20 r1 value=C
 part XFMR T2 78 16 r0 zp=5k zs=4 lp=8 ll=20m rp=300 rs=0.4 cp=300p watts=5 fsat=90
 part NET NET 74 20 r2 value=B+
 part GND GND 84 20 r0
-part SPK LS1 90 16 r0 re=3.3 le=0.25m fs=115 qms=6 qes=1.5
+part SPK LS1 90 16 r0 re=3.3 le=0.25m fs=115 qms=6 qes=1.5 load="cabinet page" coil=lossy
 part OUT OUT1 90 9 r0 fs=9
 part R R8 66 38 r0 value=22k
 part NET NET 34 8 r0 value=D

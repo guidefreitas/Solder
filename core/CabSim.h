@@ -29,6 +29,7 @@ struct SpeakerModel
     double breakup, waveSpeed, loss, surround;             // where the cone stops moving as one; wave speed and loss (nepers to the edge) at 2 kHz; reflection at the edge
     double joint, jointQ;                                  // mass of the coil against the give of the cone neck: the top-end roll-off
     double core;                                           // share of the moving mass that always follows the coil
+    double travel, watts;                                  // cone travel before it strains, mm one way (estimated); rated power
     std::vector<CurvePoint> voicing;                       // what the above leaves out, against the usual shape of the maker's far-field curve
 };
 const std::vector<SpeakerModel>& speakerModels();
@@ -60,8 +61,11 @@ struct MicPlacement { int model = 0; Vec3 at { 0, 0, 0.03 }; double angle = 0; }
 class CabinetModel
 {
 public:
+    /** The air behind one cone: its share of the box, as a duct closed by the back panel or its opening. */
+    struct Box { explicit Box (const CabinetSpec&); Cpx load (double hz, Cpx& through) const; double count, len, z0, hole, holeRadius, neck; };        // load: acoustic impedance. through: what reaches the opening
+
     /** Bins are k * rate / size, k = 0 .. size / 2. */
-    CabinetModel (const CabinetSpec&, double rate, int size);
+    CabinetModel (const CabinetSpec&, double rate, int size, const SpeakerModel* instead = nullptr);        // instead: a speaker that isn't in the list
 
     /** Sound at a point per terminal volt (arbitrary but fixed scale), with `delay` seconds taken off. mic == nullptr: a perfect omni. fine: a dense grid on the cone, for close positions. side: -1 only the speakers left of the middle, 1 only those right of it, 0 all; one in the middle counts half for each. */
     std::vector<Cpx> at (Vec3 point, const MicModel* mic, Vec3 aim, double delay, bool fine, int side = 0) const;
