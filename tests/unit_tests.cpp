@@ -63,7 +63,7 @@ int main()
         s.unit = { 37, 0, 10, true }; applyUnit (s, &ch); for (auto& c : ch) if (c.what == "Emission") CHECK (c.percent < -5, "old tube %s gained emission", c.part.c_str());
         s.unit = { 5, 5, 5, true }; const auto only = applyUnit (s, &ch, "V4"); CHECK (ch.size() == 1 && ch[0].part == "V4", "varying one part changed %d", (int) ch.size());
     }
-    for (auto* f : { "01 Fender Princeton AA964.solder", "02 Fender Princeton Reverb AA1164.solder", "03 Fender Champ 5F1.solder", "04 Marshall JCM800 2203.solder", "05 Vox AC30 Top Boost.solder", "06 Fender Twin 5F8-A.solder", "07 Marshall 1959 Slash SIR 34-36.solder", "09 Fender 65 Deluxe Reverb AB763.solder", "10 Vox AC4.solder", "11 Mesa Boogie Mark IIC+.solder" })
+    for (auto* f : { "01 Fender Princeton AA964.solder", "02 Fender Princeton Reverb AA1164.solder", "03 Fender Champ 5F1.solder", "04 Marshall JCM800 2203.solder", "05 Vox AC30 Top Boost.solder", "06 Fender Twin 5F8-A.solder", "07 Marshall 1959 Slash SIR 34-36.solder", "09 Fender 65 Deluxe Reverb AB763.solder", "10 Vox AC4.solder", "11 Mesa Boogie Mark IIC+.solder", "12 Soldano SLO-100.solder" })
     {
         const auto s = load (f); const auto ref = testPhrase (s); std::string line;
         for (auto un : { Unit { 1, 5, 0, true }, Unit { 2, 5, 0, true }, Unit { 3, 10, 10, true }, Unit { 4, 0, 10, true } })
@@ -76,7 +76,7 @@ int main()
         std::printf ("%-46s vs drawing:%s\n", f, line.c_str());
     }
 
-    const char* files[] = { "01 Fender Princeton AA964.solder", "02 Fender Princeton Reverb AA1164.solder", "03 Fender Champ 5F1.solder", "08 Starter - one gain stage.solder", "04 Marshall JCM800 2203.solder", "05 Vox AC30 Top Boost.solder", "06 Fender Twin 5F8-A.solder", "07 Marshall 1959 Slash SIR 34-36.solder", "09 Fender 65 Deluxe Reverb AB763.solder", "10 Vox AC4.solder", "11 Mesa Boogie Mark IIC+.solder" };
+    const char* files[] = { "01 Fender Princeton AA964.solder", "02 Fender Princeton Reverb AA1164.solder", "03 Fender Champ 5F1.solder", "08 Starter - one gain stage.solder", "04 Marshall JCM800 2203.solder", "05 Vox AC30 Top Boost.solder", "06 Fender Twin 5F8-A.solder", "07 Marshall 1959 Slash SIR 34-36.solder", "09 Fender 65 Deluxe Reverb AB763.solder", "10 Vox AC4.solder", "11 Mesa Boogie Mark IIC+.solder", "12 Soldano SLO-100.solder" };
     for (auto* f : files)
     {
         auto s = load (f); Schematic t; std::string e; CHECK (Schematic::fromText (s.toText(), t, e) && t.toText() == s.toText(), "round trip %s", f);
@@ -172,6 +172,22 @@ int main()
         const int in = pin ("C41", 0), out = pin ("C48", 1); double worst = 0; for (double hz : { 90.0, 375.0, 725.0, 1575.0, 4825.0 }) worst = std::max (worst, std::abs (level (hz, out) - level (hz, in))); CHECK (worst < 0.3, "IIC+ EQ is %g dB from flat", worst);
         set ("750 Hz", 1); c->applyControls(); const double up = level (725, out) - level (725, in); set ("750 Hz", 0); c->applyControls(); const double down = level (725, out) - level (725, in); CHECK (up > 11 && up < 16 && std::abs (up + down) < 0.5, "IIC+ 750 Hz slider: %g and %g dB", up, down);
         std::printf ("  Mark IIC+: bias %.1f V, lead %+.0f dB over rhythm, 750 Hz slider %+.1f / %+.1f dB\n", bias, lead - rhythm, up, down);
+    }
+    {   // Soldano SLO-100: the voltages on the drawing, and at ampbooks.com for the preamp plates (plate to cathode plus bias)
+        auto s = load ("12 Soldano SLO-100.solder"); std::vector<Diagnostic> d; auto c = Circuit::build (s, d); auto pin = [&] (const char* p, int i) { return c->netlist().pinNet[(size_t) s.findPart (p)][(size_t) i]; };
+        c->prepare (96000); c->warmUp(); auto v = dc (*c); std::printf ("  SLO-100");
+        struct { const char* part; int pin; double volts; } chart[] = { {"C26",0,497},{"C30",0,495},{"C32",0,378},{"C33",0,350},{"C34",0,359},{"V1B",0,177.5},{"V2A",0,242},{"V2B",0,340},{"V3B",0,177.5},{"V4B",0,201.8} };
+        for (auto& q : chart) { const double x = v[std::to_string (pin (q.part, q.pin))]; std::printf (" %s %.0f/%.0f V", q.part, x, q.volts); CHECK (std::abs (x / q.volts - 1) < 0.07, "SLO-100 %s: %g V, published %g", q.part, x, q.volts); }
+        auto set = [&] (const char* n, double x) { bool found = false; for (size_t k = 0; k < c->controls().size(); ++k) if (c->controls()[k].label == n) { c->setControl ((int) k, x); found = true; } CHECK (found, "SLO-100 has no %s", n); c->applyControls(); };
+        auto level = [&] (double hz, int net) { double re = 0, im = 0; for (int i = 0; i < 38400; ++i) { c->process (0.0002 * std::sin (6.283185307179586 * hz * i / 96000)); if (i >= 19200) { const double w = 6.283185307179586 * hz * i / 96000, y = c->probe (net); re += y * std::sin (w); im += y * std::cos (w); } } return 20 * std::log10 (std::sqrt (re * re + im * im)); };
+        // Channels: each gain knob works on its own channel only (0.5 dB, because both pots load the first stage), and Overdrive has far more gain
+        const int last = pin ("V3B", 1), out = pin ("OUT1", 0); set ("OD Gain", 0.5); set ("Normal Gain", 0.5);
+        const double od = level (750, last); set ("Normal Gain", 0); const double odN = level (750, last); set ("Normal Gain", 0.5); set ("OD Gain", 0); const double odOff = level (750, last); CHECK (std::abs (od - odN) < 1 && od - odOff > 15, "SLO-100 overdrive gains: %g %g %g dB", od, odN, odOff);
+        set ("Overdrive", 0); const double clean = level (750, last); set ("OD Gain", 1); CHECK (std::abs (level (750, last) - clean) < 0.5, "SLO-100 overdrive leaks into Normal"); set ("Crunch", 1); const double crunch = level (750, last); CHECK (od - clean > 40 && crunch - clean > 15 && crunch - clean < 30, "SLO-100 gain: overdrive %g, clean %g, crunch %g dB", od, clean, crunch);
+        const double dark = level (5000, last); set ("Bright", 1); CHECK (level (5000, last) - dark > 3, "SLO-100 bright switch");
+        // Power amp: depth lifts the lows and presence the highs, by taking away feedback there
+        set ("Depth", 0); const double lo = level (80, out); set ("Depth", 1); const double depth = level (80, out) - lo; set ("Presence", 0); const double hi = level (5000, out); set ("Presence", 1); const double pres = level (5000, out) - hi; CHECK (depth > 2 && depth < 15 && pres > 2 && pres < 15, "SLO-100 depth %g dB, presence %g dB", depth, pres);
+        std::printf ("\n  SLO-100: overdrive %+.0f dB and crunch %+.0f dB over clean, depth %+.1f dB at 80 Hz, presence %+.1f dB at 5 kHz\n", od - clean, crunch - clean, depth, pres);
     }
     {   // Every part type builds with its defaults, and bad input is reported rather than simulated
         for (int t = 0; t < (int) PartType::NumTypes; ++t)
