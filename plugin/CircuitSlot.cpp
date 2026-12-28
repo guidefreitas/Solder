@@ -56,14 +56,16 @@ void CircuitSlot::setSchematic (const Schematic& s, Edit e)
 {
     if (! restoring && ! sch.parts.empty())
     {
-        undoStack.push_back ((e == newAmp ? schematicWithKnobs() : sch).toText());
+        undoStack.push_back (now (e == newAmp));
         if (undoStack.size() > 200) undoStack.erase (undoStack.begin());
         redoStack.clear();
     }
+    if (e == sameAmp)                       // a renamed pot or switch keeps its knob where it is
+        for (auto& n : slotParts) if (const auto name = n.toStdString(); s.findPart (name) < 0) if (const int k = sch.findPart (name); k >= 0 && k < (int) s.parts.size() && s.parts[(size_t) k].type == sch.parts[(size_t) k].type && sch.findPart (s.parts[(size_t) k].name) < 0) n = juce::String::fromUTF8 (s.parts[(size_t) k].name.c_str());
     sch = s; sch.pedal = isPedal(); if (isPedal()) sch.cab = -1;
     if (e == newAmp)
     {
-        if (onNew) onNew (s);
+        ++drawing; if (onNew) onNew (s);
         useDefaults = true;
         std::vector<juce::String> labels; const auto d = panelDefaults (s, labels, knobs.size());
         slotParts.clear();
@@ -78,26 +80,23 @@ void CircuitSlot::setSchematic (const Schematic& s, Edit e)
 
 void CircuitSlot::clear()
 {
-    filled = false; sch = {}; sch.title.clear(); file = juce::File(); modified = false; clearHistory(); slotParts.clear(); for (auto* k : knobs) k->setLabel ({});
+    filled = false; ++drawing; removed = engine.current().get(); sch = {}; sch.title.clear(); file = juce::File(); modified = false; clearHistory(); slotParts.clear(); for (auto* k : knobs) k->setLabel ({});
     if (onLatency) onLatency(); if (onRename) onRename(); if (onChange) onChange();
 }
 
-bool CircuitSlot::undo()
+CircuitSlot::Step CircuitSlot::now (bool other) const { return { (other ? schematicWithKnobs() : sch).toText(), file, modified, other, other && cabinetNow ? cabinetNow() : -1 }; }
+
+bool CircuitSlot::restore (std::vector<Step>& from, std::vector<Step>& to)
 {
-    if (undoStack.empty()) return false;
-    Schematic s; std::string err; if (! Schematic::fromText (undoStack.back(), s, err)) return false;
-    redoStack.push_back (sch.toText()); undoStack.pop_back();
-    restoring = true; setSchematic (s, sameAmp); restoring = false;
+    if (from.empty()) return false;
+    const auto step = from.back(); Schematic s; std::string err; if (! Schematic::fromText (step.text, s, err)) return false;
+    to.push_back (now (step.other)); from.pop_back(); if (step.other) s.cab = step.cab;
+    restoring = true; setSchematic (s, step.other ? newAmp : sameAmp); restoring = false;
+    if (step.other) { file = step.file; modified = step.modified; }
     return true;
 }
-bool CircuitSlot::redo()
-{
-    if (redoStack.empty()) return false;
-    Schematic s; std::string err; if (! Schematic::fromText (redoStack.back(), s, err)) return false;
-    undoStack.push_back (sch.toText()); redoStack.pop_back();
-    restoring = true; setSchematic (s, sameAmp); restoring = false;
-    return true;
-}
+bool CircuitSlot::undo() { return restore (undoStack, redoStack); }
+bool CircuitSlot::redo() { return restore (redoStack, undoStack); }
 
 Schematic CircuitSlot::schematicWithKnobs() const
 {
@@ -150,7 +149,8 @@ void CircuitSlot::prepare (double rate, int block, int quality)
 void CircuitSlot::processPedal (float* x, int n, float volts) noexcept
 {
     if (! filled.load (std::memory_order_relaxed) || n > (int) wet.size()) { engine.cpuLoad.store (0, std::memory_order_relaxed); return; }
-    const float want = isOn() ? 1.0f : 0.0f; const bool run = want > 0 || mix > 0;
+    if (const auto* gone = removed.load(); gone != nullptr && gone != engine.live()) removed = nullptr;        // a pedal just taken off isn't heard again while its successor is being built
+    const float want = isOn() && removed.load() == nullptr ? 1.0f : 0.0f; const bool run = want > 0 || mix > 0 || removed.load() != nullptr;
     if (run) engine.process (x, wet.data(), n, volts); else engine.cpuLoad.store (0, std::memory_order_relaxed);
     const auto* r = engine.live(); const int d = r != nullptr ? juce::jmin (63, r->latencySamples()) : 0; const float g = r != nullptr ? r->outputVolts() / volts : 0.0f;
     if (r == nullptr) return;

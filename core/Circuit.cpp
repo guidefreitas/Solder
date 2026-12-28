@@ -516,7 +516,7 @@ std::unique_ptr<Circuit> Circuit::build (const Schematic& sch, std::vector<Diagn
 
     if (! haveIn)  { diag.push_back ({ true, "", "Add a guitar input so the amp has something to amplify." }); ok = false; }
     if (! haveOut) { diag.push_back ({ true, "", "Add an output probe (usually across the speaker) so there is something to hear." }); ok = false; }
-    if (c.ports.size() > 96 || c.nTotal > 400) { diag.push_back ({ true, "", "This circuit is too large to run in real time." }); ok = false; }
+    if (c.ports.size() > 96 || c.nTotal > 400 || c.vars.size() > 256) { diag.push_back ({ true, "", "This circuit is too large to run in real time." }); ok = false; }
     if (! ok) return nullptr;
 
     for (auto& ci : c.controlInfos) c.controlValues.push_back (ci.defaultValue);
