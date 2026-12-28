@@ -202,19 +202,27 @@ int main()
         Part plain; plain.type = PartType::Switch; CHECK (SwitchSetting (plain).steps == 2 && SwitchSetting (plain).threshold == 0.5 && SwitchSetting (plain).value == 0, "plain switch"); plain.params["set"] = "closed"; CHECK (SwitchSetting (plain).value == 1, "closed switch");
     }
     {   // 5150, Twin Reverb, DC-30 and Dual Rectifier: voltages from the drawings (5150: plate and bias as owners measure them), and what their channel and mode switches do
-        struct Q { const char* part; int pin; double volts; }; struct Amp { const char *file, *what; double tolerance; std::vector<Q> chart; };
-        const std::vector<Amp> amps { { "18 Peavey 5150.solder", "5150", 0.05, { {"V5",0,487},{"V5",1,-55} } },
-            { "19 Fender Twin Reverb AB763.solder", "Twin", 0.2, { {"C60",0,460},{"C62",0,450},{"C63",0,410},{"V7",1,-52},{"V6A",0,245},{"V6B",0,235},{"V1A",0,270} } },
-            { "20 Matchless DC-30.solder", "DC-30", 0.05, { {"C23",0,350},{"C24",0,338},{"C25",0,308},{"C26",0,317},{"C27",0,319},{"C28",0,320} } },
-            { "21 Mesa Boogie Dual Rectifier.solder", "Rectifier", 0.05, { {"C30",0,460},{"C31",0,454},{"C32",0,422},{"C33",0,406},{"C34",0,402},{"V7",1,-51},{"V1A",0,200},{"V2A",0,280},{"V2B",0,384},{"V3A",0,213},{"V3B",2,216},{"V5B",0,280},{"V5A",0,280} } } };
+        struct Q { const char* part; int pin; double volts; }; struct Amp { const char *file, *what, *feedback; double tolerance; std::vector<Q> chart; };
+        const std::vector<Amp> amps { { "18 Peavey 5150.solder", "5150", "R56", 0.05, { {"V5",0,487},{"V5",1,-55} } },
+            { "19 Fender Twin Reverb AB763.solder", "Twin", "R67", 0.2, { {"C60",0,460},{"C62",0,450},{"C63",0,410},{"V7",1,-52},{"V6A",0,245},{"V6B",0,235},{"V1A",0,270} } },
+            { "20 Matchless DC-30.solder", "DC-30", nullptr, 0.05, { {"C23",0,350},{"C24",0,338},{"C25",0,308},{"C26",0,317},{"C27",0,319},{"C28",0,320} } },
+            { "21 Mesa Boogie Dual Rectifier.solder", "Rectifier", "R275", 0.05, { {"C30",0,460},{"C31",0,454},{"C32",0,422},{"C33",0,406},{"C34",0,402},{"V7",1,-51},{"V1A",0,200},{"V2A",0,280},{"V2B",0,384},{"V3A",0,213},{"V3B",2,216},{"V5B",0,280},{"V5A",0,280} } } };
         for (auto& a : amps)
         {
-            auto s = load (a.file); std::vector<Diagnostic> d; auto c = Circuit::build (s, d); auto pin = [&] (const char* p, int i) { return c->netlist().pinNet[(size_t) s.findPart (p)][(size_t) i]; };
+            const std::string amp = a.what; auto s = load (a.file); std::vector<Diagnostic> d; auto c = Circuit::build (s, d); auto pin = [&] (const char* p, int i) { return c->netlist().pinNet[(size_t) s.findPart (p)][(size_t) i]; };
             auto set = [&] (const char* n, double x) { for (size_t k = 0; k < c->controls().size(); ++k) if (c->controls()[k].label == n) c->setControl ((int) k, x); c->applyControls(); };
             auto level = [&] (double hz, int net) { double re = 0, im = 0; for (int i = 0; i < 67200; ++i) { const double w = 6.283185307179586 * hz * i / 96000, x = c->process (0.0002 * std::sin (w)), y = net < 0 ? x : c->probe (net); if (i >= 48000) { re += y * std::sin (w); im += y * std::cos (w); } } return 20 * std::log10 (std::max (1e-12, std::sqrt (re * re + im * im))); };
+            const auto& mains = c->netlist().pinNet[(size_t) s.findPart ("T1")]; CHECK (mains[0] != mains[1] && mains[1] != mains[2] && mains[0] != mains[2], "%s: the high-voltage winding is shorted", a.what);
+            c->prepare (96000); if (amp == "Rectifier") set ("Red channel", 0);     // Orange has the power amp feedback, Red doesn't
+            c->warmUp(); double late = 0; for (int i = 0; i < 96000 * 3; ++i) { const double y = c->process (i < 24000 ? 0.8 * std::sin (6.283185307179586 * 82 * i / 96000) : 0); if (i >= 96000 * 2) late = std::max (late, std::abs (y)); } CHECK (late < 1, "%s still puts out %g V two seconds after a loud note", a.what, late);
+            if (a.feedback)
+            {
+                const double closed = level (440, -1); auto q = s; q.parts[(size_t) q.findPart (a.feedback)].params["value"] = "100M"; auto keep = std::move (c); c = Circuit::build (q, d); c->prepare (96000); if (amp == "Rectifier") set ("Red channel", 0); c->warmUp();
+                const double open = level (440, -1); c = std::move (keep); std::printf ("  %s: feedback takes off %.1f dB\n", a.what, open - closed); CHECK (open - closed > 2 && open - closed < 20, "%s: feedback changes the gain by %g dB", a.what, closed - open);
+            }
+            if (amp == "Rectifier") set ("Red channel", 1);
             c->prepare (96000); c->warmUp(); auto v = dc (*c);
             for (auto& q : a.chart) { const double x = v[std::to_string (pin (q.part, q.pin))]; std::printf ("  %-9s %-4s %-8s drawing %6.1f  model %7.2f  (%+.1f%%)\n", a.what, q.part, partDef (s.parts[(size_t) s.findPart (q.part)].type).pins[(size_t) q.pin].name, q.volts, x, 100 * (x / q.volts - 1)); CHECK (std::abs (x / q.volts - 1) < a.tolerance, "%s %s pin %d is %g V, wanted %g", a.what, q.part, q.pin, x, q.volts); }
-            const std::string amp = a.what;
             if (amp == "5150") { set ("Lead Gain", 0.5); set ("Rhythm Gain", 0.5); set ("Lead Volume", 0.3); set ("Rhythm Volume", 0.3); set ("Ultra", 1); const double lead = level (750, -1); set ("Ultra", 0); const double rhythm = level (750, -1); std::printf ("  5150: lead %+.0f dB over rhythm\n", lead - rhythm); CHECK (lead - rhythm > 10, "5150 lead only adds %g dB", lead - rhythm); }
             if (amp == "Twin") { set ("Reverb", 0); set ("Volume", 0); set ("Normal volume", 0.5); const double off = level (400, pin ("V1B", 0)); set ("Normal channel", 1); const double on = level (400, pin ("V1B", 0)); CHECK (on > off + 25, "Twin normal channel: %.1f dB on, %.1f dB off", on, off); }
             if (amp == "DC-30")

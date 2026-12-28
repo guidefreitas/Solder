@@ -51,13 +51,14 @@ for name,f,a,fr,k in cases:
         pre=os.path.join(d,str(fs)); subprocess.run([B,os.path.join(P,f),str(a),str(fr),str(T),str(fs),pre,*k],check=True)
         t0=time.time(); deck=open(pre+'.cir').read(); net=re.search(r'\* output: (v\(\w+\))',deck).group(1)
         deck=deck.replace('.end\n',f'.control\nset filetype=ascii\nset wr_singlescale\nset numdgt=10\nrun\nwrdata {pre}.out {net}\nquit\n.endc\n.end\n'); open(pre+'.cir','w').write(deck)
-        r=subprocess.run(['ngspice','-b',pre+'.cir'],capture_output=True,text=True)
-        if not os.path.exists(pre+'.out'): print(r.stdout[-2000:],r.stderr[-2000:]); sys.exit(1)
-        s=np.loadtxt(pre+'.out')
-        # When ngspice gives up ("timestep too small"), its other integration method or slightly looser tolerances get through
-        for old,new in (('.tran','.options method=gear\n.tran'),('reltol=1e-5 abstol=1e-12 vntol=1e-7','reltol=1e-4 abstol=1e-11 vntol=1e-6')):
+        # When ngspice gives up ("timestep too small") or crawls, its other integration method or slightly looser tolerances get through
+        for old,new in (('',''),('.tran','.options method=gear\n.tran'),('reltol=1e-5 abstol=1e-12 vntol=1e-7','reltol=1e-4 abstol=1e-11 vntol=1e-6')):
+            open(pre+'.cir','w').write(deck.replace(old,new,1)); s=np.zeros((1,2))
+            try: r=subprocess.run(['ngspice','-b',pre+'.cir'],capture_output=True,text=True,timeout=60)
+            except subprocess.TimeoutExpired: continue
+            if not os.path.exists(pre+'.out'): print(r.stdout[-2000:],r.stderr[-2000:]); sys.exit(1)
+            s=np.loadtxt(pre+'.out')
             if s[-1,0]>=T*.99: break
-            open(pre+'.cir','w').write(deck.replace(old,new,1)); subprocess.run(['ngspice','-b',pre+'.cir'],capture_output=True); s=np.loadtxt(pre+'.out')
         if s[-1,0]<T*.99: print(name,fs,'ngspice did not finish'); row.append(float('nan')); continue
         e=np.loadtxt(pre+'.txt'); ref=np.interp(e[:,0],s[:,0],s[:,1])
         m=e[:,0]>.005; err=e[m,1]-ref[m]
