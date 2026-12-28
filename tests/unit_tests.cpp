@@ -93,7 +93,7 @@ int main()
         // Torture: 20 V white noise at the full internal rate. No real signal looks like this; it must stay bounded and all but solve.
         const long before = c->failedSamples(); pk = 0;
         for (int i = 0; i < 96000 * 4; ++i) { thrash (i); const double y = c->process (20 * (2 * u (r) - 1)); finite = finite && std::isfinite (y); pk = std::max (pk, std::abs (y)); }
-        const double most = std::max (200.0, 4 * std::atof (s.parts[(size_t) s.findPart ("OUT1")].get ("fs").c_str())); CHECK (finite && pk < most, "%s torture peak %f", f, pk);   // a 16 ohm tap swings further CHECK (c->failedSamples() - before < 400, "%s: %ld unsolved torture samples", f, c->failedSamples() - before);
+        const double most = std::max (230.0, 4 * std::atof (s.parts[(size_t) s.findPart ("OUT1")].get ("fs").c_str())); CHECK (finite && pk < most, "%s torture peak %f", f, pk);   // a 16 ohm tap swings further, and a real coil pushes back harder at high notes than the plain one did (203 V on the Mark IIC+) CHECK (c->failedSamples() - before < 400, "%s: %ld unsolved torture samples", f, c->failedSamples() - before);
         std::printf ("%-46s hot input: peak %5.1f V, %.2f Newton steps/sample | torture: peak %5.1f V, %ld of 384000 samples unsolved\n", f, hot, hotIt, pk, c->failedSamples() - before);
     }
     {   // The op-amp: closed-loop bandwidth, slew rate and rails follow the datasheet numbers it's given
