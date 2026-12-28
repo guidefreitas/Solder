@@ -1,0 +1,247 @@
+solder 1
+title "Nobels ODR-Mini 2"
+notes "The small Nobels Natural Overdrive with a bass control. Diodes round the signal off inside the first op-amp's feedback, two more clip it to ground, and the unusual Spectrum knob moves the low mids and the highs together.\n\nBass cut works the way the Nobels manual describes: fully left the whole bass passes, to the right it's cut before the distortion.\n\nThere is no published schematic of the Mini 2 itself. This is the ODR-1 it's based on, from Aion FX's tracing, with the low cut from Aion's tracing of the Nordland ODR-C, the later version by the ODR-1's own designer. Which bass parts Nobels fitted is an assumption. The electronic bypass switch is left out: use the footswitch on the Pedals page."
+kind pedal
+
+part IN J1 4 28 r0 rs=1k
+part R R1 9 28 r0 value=33k
+part R R2 13 32 r1 value=1M
+part GND GND 13 35 r0
+part JFET Q1 18 28 r0 model=2N5457
+part NET NET 18 24 r0 value=9V
+part R R3 18 35 r1 value=3.3k
+part GND GND 18 38 r0
+part C C1 24 31 r0 value=68n
+part R R4 29 31 r0 value=2.7k
+part R R5 33 35 r1 value=10k
+part NET NET 33 38 r2 value=4.5V
+part C C2 38 35 r1 value=22n
+part GND GND 38 38 r0
+part OPAMP U1A 45 32 r0 model=4558 vcc=9 vee=0
+part C C3 45 39 r0 value=120p
+part D D2 45 42 r0 model=1N4148
+part D D3 45 45 r2 model=1N4148
+part R R6 44 50 r0 value=1.8k
+part POT P1 48 50 r0m value=250k taper=audio mid=15 knob=Drive order=1 set=3
+part R R7 37 52 r1 value=820
+part C C4 37 57 r1 value=82n
+part GND GND 37 61 r0
+part C C5 32 48 r0 value=220n
+part R R8 28 52 r1 value=1.5k
+part C C6 28 57 r1 value=2.2u
+part GND GND 28 61 r0
+part POT P4 24 48 r2m value=25k taper=linear knob="Bass cut" order=3 set=3
+part R R9 19 52 r1 value=2.2k
+part C C7 19 57 r1 value=220n
+part GND GND 19 61 r0
+part C C8 56 32 r0 value=2.2u
+part R R10 61 32 r0 value=12k
+part C C9 66 36 r1 value=2.7n
+part GND GND 66 39 r0
+part D D4 70 36 r1 model=1N4148
+part D D5 76 36 r3 model=1N4148
+part NET NET 72 41 r2 value=4.5V
+part R R12 79 32 r0 value=39k
+part C C10 84 36 r1 value=82n
+part C C11 84 44 r1 value=1n
+part GND GND 84 47 r0
+part R R13 88 44 r1 value=12k
+part GND GND 88 47 r0
+part R R14 93 32 r0 value=10k
+part R R22 98 36 r1 value=43k
+part NET NET 98 39 r2 value=4.5V
+part R R15 104 24 r0 value=5.1k
+part C C13 104 20 r0 value=22n
+part POT P2 111 24 r2 value=30k taper=linear knob=Spectrum order=2 set=5
+part R R21 117 24 r0 value=1.2k
+part C C14 98 16 r1 value=27n
+part GND GND 98 19 r0
+part C C15 94 12 r0 value=100n
+part C C16 86 12 r0 value=8.2n
+part BJT Q2 78 12 r0m model=2N5088
+part NET NET 78 8 r0 value=9V
+part R R19 82 8 r1 value=150k
+part NET NET 82 5 r0 value=4.5V
+part R R18 86 17 r0 value=2.2k
+part R R20 78 21 r1 value=3.3k
+part GND GND 78 24 r0
+part OPAMP U1B 126 31 r2m model=4558 vcc=9 vee=0
+part R R29 122 14 r1 value=10k
+part NET NET 122 11 r0 value=4.5V
+part R R30 126 24 r0 value=20k
+part C C19 126 19 r0 value=560p
+part R R31 136 31 r0 value=4.7k
+part C C21 141 35 r1 value=8.2n
+part GND GND 141 38 r0
+part OPAMP U2A 149 32 r0 model=4558 vcc=9 vee=0
+part NET NET 160 32 r1 value="To Level"
+part C C22 149 39 r0 value=4.7n
+part R R32 149 42 r0 value=22k
+part R R33 149 45 r0 value=5.1k
+part C C23 154 45 r0 value=82n
+part R R34 145 49 r1 value=1.2k
+part C C24 145 54 r1 value=1u
+part GND GND 145 58 r0
+part NET NET 90 64 r3 value="To Level"
+part C C25 94 64 r0 value=2.2u
+part POT P3 99 66 r3m value=50k taper=audio mid=15 knob=Level order=4 set=5.6
+part NET NET 99 70 r2 value=4.5V
+part C C26 105 66 r0 value=0.47u
+part R R37 110 70 r1 value=150k
+part NET NET 110 73 r2 value=4.5V
+part OPAMP U2B 116 65 r2m model=4558 vcc=9 vee=0
+part C C27 126 65 r0 value=3.3u
+part R R40 131 69 r1 value=150k
+part GND GND 131 72 r0
+part OUT OUT1 137 65 r0 fs=2
+part NET NET 6 66 r0 value=9V
+part VDC B1 6 70 r0 value=9 rs=1
+part GND GND 6 74 r0
+part NET NET 15 66 r0 value=9V
+part R R38 15 69 r1 value=15k
+part R R39 15 75 r1 value=15k
+part GND GND 15 79 r0
+part C C28 21 75 r1 value=47u
+part GND GND 21 79 r0
+part NET NET 25 72 r1 value=4.5V
+part NET NET 34 66 r0 value=9V
+part C C29 34 70 r1 value=100u
+part GND GND 34 74 r0
+
+wire 6 28 7 28
+wire 11 28 16 28
+wire 13 28 13 30
+wire 13 34 13 35
+wire 18 26 18 24
+wire 18 30 18 31
+wire 18 31 18 33
+wire 18 37 18 38
+wire 18 31 22 31
+wire 26 31 27 31
+wire 31 31 42 31
+wire 33 31 33 33
+wire 33 37 33 38
+wire 38 31 38 33
+wire 38 37 38 38
+wire 42 33 41 33
+wire 41 33 41 50
+wire 41 50 42 50
+wire 48 32 54 32
+wire 51 32 51 52
+wire 41 39 43 39
+wire 47 39 51 39
+wire 41 42 43 42
+wire 47 42 51 42
+wire 41 45 43 45
+wire 47 45 51 45
+wire 50 50 51 50
+wire 48 52 51 52
+wire 41 48 34 48
+wire 37 48 37 50
+wire 37 54 37 55
+wire 37 59 37 61
+wire 30 48 26 48
+wire 28 48 28 50
+wire 28 54 28 55
+wire 28 59 28 61
+wire 24 46 24 44
+wire 24 44 41 44
+wire 22 48 19 48
+wire 19 48 19 50
+wire 19 54 19 55
+wire 19 59 19 61
+wire 58 32 59 32
+wire 63 32 77 32
+wire 66 32 66 34
+wire 66 38 66 39
+wire 70 32 70 34
+wire 70 38 70 40
+wire 70 40 76 40
+wire 76 40 76 38
+wire 76 32 76 34
+wire 72 40 72 41
+wire 81 32 91 32
+wire 84 32 84 34
+wire 84 38 84 40
+wire 84 40 84 42
+wire 84 46 84 47
+wire 84 40 88 40
+wire 88 40 88 42
+wire 88 46 88 47
+wire 95 32 123 32
+wire 98 32 98 34
+wire 98 38 98 39
+wire 101 32 101 20
+wire 101 20 102 20
+wire 101 24 102 24
+wire 106 20 107 20
+wire 107 20 107 24
+wire 106 24 109 24
+wire 113 24 115 24
+wire 119 24 122 24
+wire 122 24 124 24
+wire 111 22 111 12
+wire 111 12 96 12
+wire 98 12 98 14
+wire 98 18 98 19
+wire 92 12 88 12
+wire 84 12 80 12
+wire 78 10 78 8
+wire 82 12 82 10
+wire 82 6 82 5
+wire 90 12 90 17
+wire 90 17 88 17
+wire 84 17 78 17
+wire 78 14 78 17
+wire 78 17 78 19
+wire 78 23 78 24
+wire 123 30 122 30
+wire 122 30 122 16
+wire 122 12 122 11
+wire 128 24 132 24
+wire 122 19 124 19
+wire 128 19 132 19
+wire 132 19 132 31
+wire 129 31 134 31
+wire 138 31 146 31
+wire 141 31 141 33
+wire 141 37 141 38
+wire 146 33 145 33
+wire 145 33 145 45
+wire 145 45 147 45
+wire 152 32 160 32
+wire 158 32 158 45
+wire 158 45 156 45
+wire 145 39 147 39
+wire 151 39 158 39
+wire 145 42 147 42
+wire 151 42 158 42
+wire 151 45 152 45
+wire 145 45 145 47
+wire 145 51 145 52
+wire 145 56 145 58
+wire 90 64 92 64
+wire 96 64 99 64
+wire 99 68 99 70
+wire 101 66 103 66
+wire 107 66 113 66
+wire 110 66 110 68
+wire 110 72 110 73
+wire 113 64 113 61
+wire 113 61 121 61
+wire 121 61 121 65
+wire 119 65 124 65
+wire 128 65 135 65
+wire 131 65 131 67
+wire 131 71 131 72
+wire 6 66 6 68
+wire 6 72 6 74
+wire 15 66 15 67
+wire 15 71 15 73
+wire 15 77 15 79
+wire 15 72 21 72
+wire 21 72 21 73
+wire 21 77 21 79
+wire 21 72 25 72
+wire 34 66 34 68
+wire 34 72 34 74

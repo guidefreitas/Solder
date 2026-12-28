@@ -5,7 +5,7 @@ A guitar amp and pedal simulator that simulates the actual circuits. Every resis
 ![The amp page with panel controls, live tube readings and the input/output scope](docs/amp.png)
 
 - **Fifteen amps, drawn part by part** from factory schematics (one from owners' tracings), and an editor for changing them or drawing your own.
-- **Four pedals, simulated the same way**: Tube Screamer, SD-1, RAT and Fuzz Face, plus a starter circuit for building your own.
+- **Eight pedals, simulated the same way**: Tube Screamer, SD-1, RAT, Fuzz Face, Klon Centaur, Nobels ODR-Mini 2, Rangemaster and Schaffer Replica, plus a starter circuit for building your own.
 - **Real circuit simulation in real time.** The whole amp, power supply included, is solved as one system with the methods SPICE uses, and matches ngspice closely (figures below).
 - **Live measurements.** Click any wire for its voltage and waveform, watch tube currents and dissipation, and compare input and output on a two-channel scope.
 - **Cabinet, microphones and room, calculated from acoustics.** Choose the box size, open or closed back and one to four speakers, drag two mics around in front of it, add a room mic in a room you describe, and mix them. Your own impulse responses still work, alone or in the mix.
@@ -47,15 +47,19 @@ Each amp's notes list what isn't on the drawings and had to be estimated.
 | Boss SD-1 Super Overdrive | Boss schematic |
 | ProCo RAT (LM308) | Parts lists published by [ElectroSmash](https://electrosmash.com/proco-rat) and Tonepad |
 | Fuzz Face (AC128 germanium) | Parts list published by [ElectroSmash](https://electrosmash.com/fuzz-face) |
+| Klon Centaur | Traced schematic and matching board netlist in [grant-cox/KLON](https://github.com/grant-cox/KLON) |
+| Nobels ODR-Mini 2 | No schematic of the Mini 2 is published. This is the ODR-1 from [Aion FX's Andromeda](https://aionfx.com/app/files/docs/andromeda_documentation.pdf) with the low cut from their [Nordland ODR-C tracing](https://aionfx.com/news/tracing-journal-nordland-odr-c-custom-overdrive/) |
+| Dallas Rangemaster (OC44) | Parts list published by ElectroSmash |
+| SoloDallas Schaffer Replica | The Storm version, from [Aion FX's tracing](https://aionfx.com/news/tracing-journal-solodallas-storm/) |
 | Starter pedal | A small op-amp distortion to build on |
 
 The Pedals page holds up to three, played left to right into the amp. Click a pedal's name to change it, the footswitch to turn it on or off, and **Circuit** to open its schematic.
 
-The pedals start at about the same loudness as with them switched off. If they distort more than you expect, look at the guitar level at the bottom of the page: an interface set too hot makes every pedal and amp clip early. Turn Input down until it reads what a guitar gives, roughly 0.1 to 1 V peak.
+The pedals start at about the same loudness as with them switched off, except the Rangemaster, which is a booster and starts about 6 dB louder. If they distort more than you expect, look at the guitar level at the bottom of the page: an interface set too hot makes every pedal and amp clip early. Turn Input down until it reads what a guitar gives, roughly 0.1 to 1 V peak.
 
 **Making your own:** click a pedal's name (or Add a pedal) and choose *New pedal from the starter circuit*. It opens on the Circuit page as a complete working pedal: input, op-amp gain stage with a Drive knob, clipping diodes, Level, output, and a 9 V supply with its 4.5 V midpoint. Its notes suggest first changes. Give a pot or switch a name and it becomes a knob on the pedal, up to eight, and a host-automatable parameter. Pedals save as text files in `Documents/Solder Pedals`.
 
-The electronic bypass switches of the TS-808 and SD-1 aren't drawn; the footswitch switches the whole pedal out, like true bypass. The Fuzz Face drawing includes a pickup and the guitar's volume knob, because the way it loads the guitar is part of its sound.
+The electronic bypass switches of the TS-808 and SD-1 aren't drawn; the footswitch switches the whole pedal out, like true bypass. The Fuzz Face and Rangemaster drawings include a pickup and the guitar's volume knob, because the way they load the guitar is part of their sound.
 
 ## Install on a Mac
 
@@ -180,7 +184,8 @@ The whole amp is one system of equations, solved with the methods SPICE uses: mo
 - Bassman 5F6-A, JTM45, 1987, DR103 and OR120 against ngspice at 96 kHz: 0.01 to 0.08 % RMS error.
 - Bassman 5F6-A and JTM45: supplies, plates and bias within 10 % of the voltages on their drawings, leaving out two readings: the Bassman's phase inverter cathode, 26 % higher than drawn, and a JTM45 bias figure of 10.5 V, too low for KT66s at these voltages.
 - Hiwatt DR103: second stage plate 19 % and first stage plates 38 % above the drawing's figures. The bias is set to -42 V on purpose, not the drawing's -38 V, at which the modelled output tubes idle above their rating. The 1987 and OR120 drawings give no voltages to check.
-- Pedals against ngspice at 96 kHz: 0.05 to 0.2 % RMS error, and 0.6 to 0.7 % for the RAT and Fuzz Face at full distortion.
+- Pedals against ngspice at 96 kHz: 0.05 to 0.2 % RMS error, and 0.6 to 0.7 % for the RAT and Fuzz Face at full distortion. The Klon, ODR-Mini 2, Rangemaster and Schaffer: 0.004 to 0.3 %, and 1.5 % for the Schaffer with its limiter working hard.
+- Rangemaster bias: collector at -6.8 V, where the published target is about -7 V.
 - Fuzz Face bias: Q1 at -0.6 V and Q2 at -4.9 V, where the published targets are -0.5 to -0.7 V and about -4.5 V.
 - Twin 5F8-A: supplies, bias and stage voltages within 5 % of the figures on Fender's schematic.
 - '65 Deluxe Reverb AB763 against ngspice at 96 kHz: 0.01 % (Normal channel), 0.17 % (Vibrato channel), 0.5 % with the tremolo running. All 25 factory voltages checked are within the +/-20 % Fender allows: supplies, output tubes and bias within 3 %, preamp and phase inverter plates within 10 %, cathodes within 18 %.
@@ -191,7 +196,7 @@ That shows the equations are solved correctly and the DC conditions are right. I
 
 Known limits:
 
-- The factory drawings don't give transformer internals. Those values are estimates (usually parts T1, T2, T3), and so are the reverb tank, the Deluxe Reverb's optocoupler, bias tap and speaker, the Champ's HT voltage and speaker, the AC4's speaker and winding voltage, and the 1987's and OR120's high voltage and bias.
+- The factory drawings don't give transformer internals. Those values are estimates (usually parts T1, T2, T3), and so are the reverb tank, the Deluxe Reverb's optocoupler, bias tap and speaker, the Champ's HT voltage and speaker, the AC4's speaker and winding voltage, and the 1987's and OR120's high voltage and bias. In the pedals, the ODR-Mini 2's bass parts, the Rangemaster's transistor gain and the Schaffer's optocoupler and output chip are estimates too; the optocoupler reacts faster than its data sheet says.
 - Pedals don't load each other or see the amp's input impedance, except where a drawing includes the load.
 - The cabinets are models, not measurements, and haven't been compared with recordings. The speaker models are corrected by up to about 10 dB towards typical published curves, and the microphone curves are drawn by hand from memory of the makers' charts. They are not data for one speaker or microphone. A good measured IR may still sound more real.
 - The room is an empty box with flat walls, and a microphone doesn't disturb the sound around it.
