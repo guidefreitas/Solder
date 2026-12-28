@@ -237,6 +237,22 @@ static void savedFileNames()
     d.getChildFile ("b.wav").create(); check (withEnding (d.getChildFile ("b"), "wav") != d.getChildFile ("b.wav"), "a file the dialog didn't ask about isn't replaced"); d.deleteRecursively();
 }
 
+static void stereoAmp()
+{
+    // The JC-120: dry on the left, chorus on the right, a microphone for each, and everything back as it was for the next amp
+    Rig r; r.prepare(); auto& p = *r.p; auto now = [&p] (const char* id) { return p.params.getRawParameterValue (id)->load(); };
+    auto apart = [] (const juce::AudioBuffer<float>& b) { double d = 0, e = 0; for (int i = b.getNumSamples() / 2; i < b.getNumSamples(); ++i) { d += juce::square ((double) b.getSample (0, i) - b.getSample (1, i)); e += juce::square ((double) b.getSample (0, i)); } return std::sqrt (d / juce::jmax (1e-12, e)); };
+    auto choose = [&] (const char* name) { ui ([&] { p.amp().setSchematic (factoryAmp (name), CircuitSlot::newAmp); }); r.settle(); };
+    choose ("AC30"); const char* ids[] = { "micAtype", "micAy", "micApan", "micBon", "micBtype", "micBdist", "micBpan" }; std::vector<float> before; for (auto* id : ids) before.push_back (now (id)); check (apart (r.play (0.5)) == 0, "a one-output amp plays the same on both sides");
+    choose ("JC-120"); check (now ("micBon") > 0.5f && now ("micApan") < -50 && now ("micBpan") > 50 && now ("micAx") < 0 && now ("micBx") > 0, "a microphone in front of each speaker"); check (p.cabSettings().stereo, "the cabinet knows it's stereo");
+    juce::Thread::sleep (300); auto b = r.play (1.5); check (finite (b) && apart (b) > 0.2, "the two sides differ with the chorus on");
+    ui ([&] { p.set ("cab", 0); setKnob (p, "Chorus", 0); setKnob (p, "Reverb", 0); }); r.play (1); check (apart (r.play (0.5)) < 0.03, "and match with it off"); ui ([&] { p.set ("cab", 1); setKnob (p, "Chorus", 1); p.set ("roomon", 1); }); juce::Thread::sleep (1500); check (finite (r.play (0.5)), "with the room microphone too");
+    ui ([&] { p.set ("roomon", 0); }); const auto saved = r.state(); Rig q; q.restore (saved); q.prepare(); q.settle(); check (q.p->amp().schematic().stereo() && q.p->params.getRawParameterValue ("micBon")->load() > 0.5f, "a saved session comes back in stereo"); check (apart (q.play (1.5)) > 0.2, "and sounds like it");
+    ui ([&] { p.amp().undo(); }); r.settle(); check (p.amp().title().contains ("AC30"), "undo goes back to the other amp"); for (size_t i = 0; i < before.size(); ++i) check (std::abs (now (ids[i]) - before[i]) < 0.06f, juce::String ("undo puts back ") + ids[i]);
+    choose ("JC-120"); choose ("AC30"); for (size_t i = 0; i < before.size(); ++i) check (std::abs (now (ids[i]) - before[i]) < 0.06f, juce::String ("the next amp gets back ") + ids[i]); r.play (0.3); check (apart (r.play (0.5)) == 0, "one output again");
+    choose ("JC-120"); r.play (0.1); p.mixAmp = true; ui ([&] { p.set ("cab", 0); }); r.play (0.2); check (apart (r.play (0.3)) == 0, "a capture for a model is mixed to one signal");
+}
+
 static void autoLevel()
 {
     // Plucked notes: a hard attack that rings out. Returns the peak and the loudest note of the last part, in volts, and checks the limit.
@@ -273,7 +289,7 @@ int main (int argc, char** argv)
    #endif
     juce::ScopedJuceInitialiser_GUI gui; const juce::String only (argc > 1 ? argv[1] : "");
     std::thread t ([&] {
-        struct T { const char* n; void (*f)(); }; const T all[] = { { "units", units }, { "undoAcrossAmps", undoAcrossAmps }, { "undoKeepsKnobsWithinOneAmp", undoKeepsKnobsWithinOneAmp }, { "renamedKnobPart", renamedKnobPart }, { "editorFollowsProcessor", editorFollowsProcessor }, { "movingWires", movingWires }, { "fitShowsTheWholeDrawing", fitShowsTheWholeDrawing }, { "unsavedEditsSurviveReopening", unsavedEditsSurviveReopening }, { "stateRoundTrip", stateRoundTrip }, { "removedPedalStaysSilent", removedPedalStaysSilent }, { "unbuildableAtANewRate", unbuildableAtANewRate }, { "savedFileNames", savedFileNames }, { "autoLevel", autoLevel }, { "bypassing", bypassing }, { "oversamplingChange", oversamplingChange }, { "ratesAndBlocks", ratesAndBlocks }, { "busLayouts", busLayouts }, { "changingAmpsWhilePlaying", changingAmpsWhilePlaying }, { "cabinets", cabinets }, { "longConvolution", longConvolution }, { "roomAfterRateChange", roomAfterRateChange }, { "damagedCircuits", damagedCircuits } };
+        struct T { const char* n; void (*f)(); }; const T all[] = { { "units", units }, { "undoAcrossAmps", undoAcrossAmps }, { "stereoAmp", stereoAmp }, { "undoKeepsKnobsWithinOneAmp", undoKeepsKnobsWithinOneAmp }, { "renamedKnobPart", renamedKnobPart }, { "editorFollowsProcessor", editorFollowsProcessor }, { "movingWires", movingWires }, { "fitShowsTheWholeDrawing", fitShowsTheWholeDrawing }, { "unsavedEditsSurviveReopening", unsavedEditsSurviveReopening }, { "stateRoundTrip", stateRoundTrip }, { "removedPedalStaysSilent", removedPedalStaysSilent }, { "unbuildableAtANewRate", unbuildableAtANewRate }, { "savedFileNames", savedFileNames }, { "autoLevel", autoLevel }, { "bypassing", bypassing }, { "oversamplingChange", oversamplingChange }, { "ratesAndBlocks", ratesAndBlocks }, { "busLayouts", busLayouts }, { "changingAmpsWhilePlaying", changingAmpsWhilePlaying }, { "cabinets", cabinets }, { "longConvolution", longConvolution }, { "roomAfterRateChange", roomAfterRateChange }, { "damagedCircuits", damagedCircuits } };
         for (auto& x : all) if (juce::String (x.n).containsIgnoreCase (only)) { testName = x.n; const auto t0 = juce::Time::getMillisecondCounter(); const int f = failed; x.f(); std::cout << (failed == f ? "ok    " : "      ") << x.n << " (" << (juce::Time::getMillisecondCounter() - t0) / 1000.0 << " s)" << std::endl; }
         juce::MessageManager::getInstance()->stopDispatchLoop();
     });
