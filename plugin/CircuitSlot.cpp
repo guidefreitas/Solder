@@ -68,7 +68,7 @@ void CircuitSlot::setSchematic (const Schematic& s, Edit e)
         std::vector<juce::String> labels; const auto d = panelDefaults (s, labels, knobs.size());
         slotParts.clear();
         for (size_t i = 0; i < knobs.size(); ++i) { knobs[i]->setLabel (i < labels.size() ? labels[i] : juce::String()); if (i < d.size()) { slotParts.push_back (d[i].first); knobs[i]->setValueNotifyingHost (d[i].second); } }
-        pullKnobs();
+        pullKnobs(); useDefaults = false;       // the knobs are set: whatever moves them from here on counts, even before the circuit has finished building
     }
     else modified = true;
     filled = true;
