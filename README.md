@@ -91,7 +91,7 @@ On Linux: `cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build
 
 ## Install on Windows
 
-Every push to `main` builds a zip for 64-bit Windows 10 and 11 with `Solder.exe`, `Solder.vst3` and instructions. It is on the run's page under [Actions](https://github.com/guidefreitas/Solder/actions/workflows/build.yml), and releases after 1.4.0 have it too. It has been through the automatic tests on Windows, but hardly been played there yet.
+Every push to `main` builds a zip for 64-bit Windows 10 and 11 with `Solder.exe`, `Solder.vst3` and instructions. It is on the run's page under [Actions](https://github.com/guidefreitas/Solder/actions/workflows/build.yml), and releases from 1.5.0 on have it too. It has been through the automatic tests on Windows, but hardly been played there yet.
 
 To build it yourself, install [Visual Studio](https://visualstudio.microsoft.com/downloads/) (Community or the Build Tools) with *Desktop development with C++* and its optional component *C++ Clang tools for Windows*, plus [Git](https://git-scm.com/downloads/win). Then, in PowerShell:
 
