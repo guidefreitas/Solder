@@ -237,14 +237,22 @@ static void savedFileNames()
     d.getChildFile ("b.wav").create(); check (withEnding (d.getChildFile ("b"), "wav") != d.getChildFile ("b.wav"), "a file the dialog didn't ask about isn't replaced"); d.deleteRecursively();
 }
 
+#if JUCE_MAC
+namespace juce { extern void initialiseNSApplication(); }        // an app gets this from JUCE; without it the message loop below returns at once
+#endif
+
 int main (int argc, char** argv)
 {
+   #if JUCE_MAC
+    juce::initialiseNSApplication();
+   #endif
     juce::ScopedJuceInitialiser_GUI gui; const juce::String only (argc > 1 ? argv[1] : "");
     std::thread t ([&] {
         struct T { const char* n; void (*f)(); }; const T all[] = { { "units", units }, { "undoAcrossAmps", undoAcrossAmps }, { "undoKeepsKnobsWithinOneAmp", undoKeepsKnobsWithinOneAmp }, { "renamedKnobPart", renamedKnobPart }, { "editorFollowsProcessor", editorFollowsProcessor }, { "movingWires", movingWires }, { "fitShowsTheWholeDrawing", fitShowsTheWholeDrawing }, { "unsavedEditsSurviveReopening", unsavedEditsSurviveReopening }, { "stateRoundTrip", stateRoundTrip }, { "removedPedalStaysSilent", removedPedalStaysSilent }, { "unbuildableAtANewRate", unbuildableAtANewRate }, { "savedFileNames", savedFileNames }, { "bypassing", bypassing }, { "oversamplingChange", oversamplingChange }, { "ratesAndBlocks", ratesAndBlocks }, { "busLayouts", busLayouts }, { "changingAmpsWhilePlaying", changingAmpsWhilePlaying }, { "cabinets", cabinets }, { "longConvolution", longConvolution }, { "roomAfterRateChange", roomAfterRateChange }, { "damagedCircuits", damagedCircuits } };
         for (auto& x : all) if (juce::String (x.n).containsIgnoreCase (only)) { testName = x.n; const auto t0 = juce::Time::getMillisecondCounter(); const int f = failed; x.f(); std::cout << (failed == f ? "ok    " : "      ") << x.n << " (" << (juce::Time::getMillisecondCounter() - t0) / 1000.0 << " s)" << std::endl; }
         juce::MessageManager::getInstance()->stopDispatchLoop();
     });
-    juce::MessageManager::getInstance()->runDispatchLoop(); t.join();
+    std::atomic<bool> over { false }; std::thread watch ([&] { for (int s = 0; s < 6000 && ! over; ++s) std::this_thread::sleep_for (std::chrono::milliseconds (100)); if (! over) { std::cout << "FAIL  stuck in " << testName << std::endl; std::_Exit (2); } });      // ten minutes
+    juce::MessageManager::getInstance()->runDispatchLoop(); t.join(); over = true; watch.join();
     std::cout << checks - failed << " of " << checks << " checks passed" << std::endl; return failed == 0 ? 0 : 1;
 }
