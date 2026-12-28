@@ -70,8 +70,13 @@ Schematic half (const Schematic& s, const Cut& c, bool power, double dropperOhms
     };
     // The supply is a current: into the preamp the Norton equivalent of the voltage behind the dropper, out of the power amp the
     // current through it. The tiny capacitor changes nothing and is the quickest way to read the voltage.
-    if (power) add (PartType::Input, "#in", { { "rs", "0.1" } }, { c.signalNet });
+    if (power) add (PartType::Input, "#in", { { "rs", formatValue (inputOhms) } }, { c.signalNet });
     else       add (PartType::Output, "#out", { { "fs", "1" } }, { c.signalNet });
+    if (s.parts[(size_t) c.signal].type == PartType::Resistor)
+    {
+        if (power) add (PartType::Capacitor, "#drawn", { { "value", "1p" } }, { c.signalNet, 0 });
+        else       add (PartType::VDC, "#load", { { "value", "0" }, { "rs", "1e9" } }, { c.signalNet, 0 });
+    }
     add (PartType::VDC, "#supply", { { "value", "0" }, { "rs", power ? "1e9" : formatValue (dropperOhms, 12) } }, { power ? c.above : c.below, 0 });
     add (PartType::Capacitor, "#sense", { { "value", "1p" } }, { power ? c.above : c.below, 0 });
     return o;
@@ -85,7 +90,7 @@ std::unique_ptr<SplitCircuit> SplitCircuit::build (const Schematic& s, bool spli
     auto whole = Circuit::build (s, diagnostics);           // also for a split amp: the drawing is checked as it was drawn
     if (whole == nullptr) return nullptr;
     std::unique_ptr<SplitCircuit> r (new SplitCircuit());
-    r->infos = whole->controls(); r->nodes = whole->numNodes();
+    r->infos = whole->controls(); r->nodes = whole->numNodes(); r->snap = whole->snapshot(); r->volts.assign ((size_t) r->nodes, 0.0);
 
     const Cut cut = split ? findCut (s) : Cut();
     if (cut.ok)
@@ -96,7 +101,8 @@ std::unique_ptr<SplitCircuit> SplitCircuit::build (const Schematic& s, bool spli
         if (a != nullptr && b != nullptr)
         {
             r->conductance = 1 / ohms;
-            r->preSupply = a->dcSource ("#supply"); r->mainSupply = b->dcSource ("#supply"); r->preSense = a->capacitor ("#sense"); r->mainSense = b->capacitor ("#sense");
+            r->preSupply = a->dcSource ("#supply"); r->mainSupply = b->dcSource ("#supply"); r->preSense = a->capacitor ("#sense"); r->mainSense = b->capacitor ("#sense"); 
+            r->preLoad = a->dcSource ("#load"); r->drawn = b->capacitor ("#drawn"); r->loads = r->preLoad >= 0 && r->drawn >= 0; r->above = cut.above; r->below = cut.below;
             r->nodeAt.assign ((size_t) r->nodes, {}); r->where.assign (r->infos.size(), {});
             for (auto* q : { a.get(), b.get() })
             {
@@ -107,11 +113,12 @@ std::unique_ptr<SplitCircuit> SplitCircuit::build (const Schematic& s, bool spli
             // The driving net is in both halves: read it where it's driven
             const auto& names = a->netlist().netNames; for (size_t n = 1; n < names.size(); ++n) if (names[n] == netLabel (cut.signalNet)) r->nodeAt[(size_t) cut.signalNet] = { a.get(), (int) n };
             r->preNodes.assign ((size_t) a->numNodes(), 0.0); r->mainNodes.assign ((size_t) b->numNodes(), 0.0);
+            a->alignWith (*whole); b->alignWith (*whole);
             r->pre = std::move (a); r->main = std::move (b);
             return r;
         }
     }
-    r->main = std::move (whole);
+    whole->alignWith (*whole); r->main = std::move (whole);
     for (int i = 0; i < (int) r->infos.size(); ++i) r->where.push_back ({ r->main.get(), i });
     return r;
 }
@@ -129,6 +136,20 @@ void SplitCircuit::warmUp (double seconds)
         pre->setDcCurrent (preSupply, supply * conductance); pre->warmUp (seconds);
         amps = (supply - keep (preVolts, pre->capacitorVolts (preSense))) * conductance;
     }
+    if (! loads) return;
+    // How much a change in the preamp's output comes back through the current it draws, within one sample. The extrapolation triples it.
+    load = loadBefore = 0; auto idle = [this] { pre->setDcCurrent (preLoad, 0); return pre->process (0); };
+    const double x = idle(), probeAmps = 1e-6, probeVolts = 1e-2; pre->setDcCurrent (preLoad, probeAmps); const double ohms = (pre->process (0) - x) / probeAmps; idle();
+    main->process (x); const double before = drawnFrom (x); main->process (x + probeVolts); const double siemens = (drawnFrom (x + probeVolts) - before) / probeVolts; main->process (x);
+    stable = 3 * std::abs (ohms * siemens) < 0.6; load = loadBefore = before;
+}
+
+void SplitCircuit::takeOver (SplitCircuit& from) noexcept
+{
+    if (from.nodes != nodes || from.infos.size() != infos.size()) return;
+    from.nodeVoltages (volts.data()); from.main->save (snap); if (from.pre) from.pre->save (snap);
+    main->load (snap); if (pre == nullptr) return;
+    pre->load (snap); supply = volts[(size_t) above]; preVolts = volts[(size_t) below]; load = loadBefore = from.load;
 }
 
 void SplitCircuit::nodeVoltages (double* out) noexcept

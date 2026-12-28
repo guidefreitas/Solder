@@ -45,7 +45,20 @@ public:
     std::map<std::string, double> electricalState() const;   // capacitor volts, inductor amps by element name
     double mainsPhase() const;
 
+    /** Everything that a running circuit remembers, laid out as in the circuit of a whole drawing. For moving a sound that is playing to another simulation of the drawing. */
+    struct Snapshot
+    {
+        struct Element { double volts = 0, amps = 0; };                 // of a capacitor or inductor
+        struct Port    { double v[3] = {}, i[3] = {}, st[2] = {}, avg[4] = {}; };
+        std::vector<Element> elements; std::vector<Port> devices; std::vector<double> phases;
+        std::vector<const SpringTank*> springs; std::vector<const BucketBrigade*> buckets; std::vector<double> springOut, bucketOut;
+    };
+    Snapshot snapshot() const;                             // an empty one of the right size
+    void alignWith (const Circuit& whole);                 // where this circuit's parts are in a snapshot of the whole drawing
+
     // Real-time safe from here on.
+    void save (Snapshot&) const noexcept;                  // fills in the parts that this circuit has. Load it before this circuit runs again
+    void load (const Snapshot&) noexcept;
     double process (double inputVolts) noexcept;
     bool stereo() const { return outRight >= 0; }          // two power amps, each with its own speaker
     double right() const noexcept { return lastRight; }    // after process(): the second output
@@ -126,6 +139,7 @@ private:
     Vec zAct;                        // Znn with only the active ports' columns
     std::vector<int> perm, active;
     int numActive = -1;
+    struct { std::vector<int> states, devices, sources, springs, buckets; } place;      // in a Snapshot, -1: not there
     long samples = 0, iterations = 0, failures = 0;
     int badStreak = 0;
 };

@@ -11,7 +11,7 @@ enum class Source { guitar, file, generator };
 class AudioHost : public juce::AudioIODeviceCallback
 {
 public:
-    AudioHost() { formats.registerBasicFormats(); readAhead.startThread(); processor.enableAllBuses(); }
+    AudioHost() { formats.registerBasicFormats(); readAhead.startThread(); processor.enableAllBuses(); processor.deviceDropouts = [this] { auto* d = devices.getCurrentAudioDevice(); return d != nullptr ? d->getXRunCount() : -1; }; }
     ~AudioHost() override { devices.removeAudioCallback (this); transport.setSource (nullptr); readAhead.stopThread (2000); }
 
     void start (const juce::XmlElement* saved) { startError = devices.initialise (16, 2, saved, true); devices.addAudioCallback (this); }

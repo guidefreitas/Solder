@@ -73,7 +73,7 @@ void CircuitSlot::setSchematic (const Schematic& s, Edit e)
         pullKnobs(); useDefaults = false;       // the knobs are set: whatever moves them from here on counts, even before the circuit has finished building
     }
     else modified = true;
-    filled = true;
+    filled = true; splittable = ! isPedal() && solder::canSplit (sch);
     engine.setSchematic (sch);
     if (onChange) onChange();
 }
@@ -140,7 +140,7 @@ juce::Result CircuitSlot::save (const juce::File& f, int cabinet)
     return juce::Result::ok();
 }
 
-void CircuitSlot::prepare (double rate, int block, int quality)
+void CircuitSlot::prepare (double rate, int block, const SimQuality& quality)
 {
     pullKnobs(); wet.assign ((size_t) juce::jmax (64, block), 0.0f); past.fill (0); step = (float) (1.0 / (0.006 * rate)); mix = isOn() ? 1.0f : 0.0f;
     engine.prepare (rate, block, quality);

@@ -58,6 +58,7 @@ public:
     juce::File file;                        // last opened or saved file
     bool modified = false;
     int drawing = 0;                        // changes when a different circuit comes in, not when this one is edited
+    bool canSplit() const { return splittable.load(); }
     void keepKnobs() { useDefaults = false; }
     int latency() const { auto r = engine.current(); return loaded() && r ? r->latencySamples() : 0; }
 
@@ -67,13 +68,13 @@ public:
 
     // Audio thread
     void pullKnobs() noexcept { for (size_t i = 0; i < knobs.size(); ++i) engine.knobs[i].store (knobs[i]->get(), std::memory_order_relaxed); }
-    void prepare (double rate, int block, int quality);
+    void prepare (double rate, int block, const SimQuality&);
     /** A pedal in line: 1.0 = volts, in and out. Switched off it passes the signal straight through, delayed to match. */
     void processPedal (float* x, int n, float volts) noexcept;
 
 private:
     void alignKnobs (Runner&);
-    solder::Schematic sch; std::atomic<bool> filled { false };
+    solder::Schematic sch; std::atomic<bool> filled { false }, splittable { false };
     struct Step { std::string text; juce::File file; bool modified = false, other = false; int cab = -1; };      // other: a different circuit, so its knobs, file and cabinet come back as well
     Step now (bool other) const;
     bool restore (std::vector<Step>& from, std::vector<Step>& to);

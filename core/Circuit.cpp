@@ -778,6 +778,70 @@ std::map<std::string, double> Circuit::electricalState() const
     return m;
 }
 
+Circuit::Snapshot Circuit::snapshot() const
+{
+    Snapshot s; s.elements.resize ((size_t) ns); s.devices.resize (devices.size()); s.phases.assign ((size_t) nu, 0.0);
+    s.springs.assign (springs.size(), nullptr); s.springOut.assign (springs.size(), 0.0); s.buckets.assign (buckets.size(), nullptr); s.bucketOut.assign (buckets.size(), 0.0);
+    return s;
+}
+
+void Circuit::alignWith (const Circuit& w)
+{
+    // The n-th of its name here is the n-th of its name there: a part can be made of several elements
+    auto match = [] (const auto& mine, const auto& theirs, auto name)
+    {
+        std::vector<int> at; std::map<std::string, int> seen;
+        for (auto& m : mine) { const std::string n = name (m); int skip = seen[n]++, found = -1; for (size_t i = 0; i < theirs.size() && found < 0; ++i) if (name (theirs[i]) == n && skip-- == 0) found = (int) i; at.push_back (found); }
+        return at;
+    };
+    place.states = match (states, w.states, [] (const State& s) { return s.key; });
+    place.devices = match (devices, w.devices, [] (const Device& d) { return d.part + "/" + std::to_string ((int) d.kind); });
+    place.sources = match (sources, w.sources, [] (const Source& s) { return s.part + "/" + std::to_string ((int) s.kind); });
+    place.springs.assign (springs.size(), -1); place.buckets.assign (buckets.size(), -1);
+    for (size_t i = 0; i < sources.size(); ++i) if (const int k = place.sources[i]; k >= 0) { auto& s = sources[i]; if (s.kind == Src::Spring) place.springs[(size_t) s.index] = w.sources[(size_t) k].index; if (s.kind == Src::Bucket) place.buckets[(size_t) s.index] = w.sources[(size_t) k].index; }
+}
+
+void Circuit::save (Snapshot& s) const noexcept
+{
+    const double r = (1 - theta) / theta;
+    for (int i = 0; i < ns; ++i) if (const int k = place.states[(size_t) i]; k >= 0)
+    {
+        const double u = y[(size_t) (nn + i)], g = std::abs (beta[(size_t) i]) / (1 + r), j = J[(size_t) (nn + i)];
+        s.elements[(size_t) k] = { u, states[(size_t) i].inductor ? -j - r * g * u : (j - g * u) / r };
+    }
+    for (size_t i = 0; i < devices.size(); ++i) if (const int k = place.devices[i]; k >= 0)
+    {
+        auto& d = devices[i]; auto& q = s.devices[(size_t) k]; const int n = std::min (3, nn - d.port);
+        for (int c = 0; c < n; ++c) { q.v[c] = v[(size_t) (d.port + c)]; q.i[c] = cur[(size_t) (d.port + c)]; }        // a device with fewer ports takes its neighbour's along, and leaves them when loading
+        q.st[0] = d.st[0] - (d.kind == Dev::Core ? (1 - theta) * h * q.v[0] : 0); q.st[1] = d.st[1];
+        q.avg[0] = d.avgV; q.avg[1] = d.avgI; q.avg[2] = d.avgS; q.avg[3] = d.avgP;
+    }
+    for (int i = 0; i < nu; ++i) if (const int k = place.sources[(size_t) i]; k >= 0) s.phases[(size_t) k] = phase[(size_t) i];
+    for (size_t i = 0; i < springs.size(); ++i) if (const int k = place.springs[i]; k >= 0) { s.springs[(size_t) k] = &springs[i].dsp; s.springOut[(size_t) k] = springs[i].out; }
+    for (size_t i = 0; i < buckets.size(); ++i) if (const int k = place.buckets[i]; k >= 0) { s.buckets[(size_t) k] = &buckets[i].dsp; s.bucketOut[(size_t) k] = buckets[i].out; }
+}
+
+void Circuit::load (const Snapshot& s) noexcept
+{
+    const double r = (1 - theta) / theta;
+    for (int i = 0; i < ns; ++i) if (const int k = place.states[(size_t) i]; k >= 0)
+    {
+        const auto& e = s.elements[(size_t) k]; const double g = std::abs (beta[(size_t) i]) / (1 + r);
+        J[(size_t) (nn + i)] = states[(size_t) i].inductor ? -e.amps - r * g * e.volts : g * e.volts + r * e.amps; y[(size_t) (nn + i)] = e.volts;
+    }
+    for (size_t i = 0; i < devices.size(); ++i) if (const int k = place.devices[i]; k >= 0)
+    {
+        auto& d = devices[i]; auto& q = s.devices[(size_t) k]; const int n = std::min (3, (i + 1 < devices.size() ? devices[i + 1].port : nn) - d.port);
+        for (int c = 0; c < n; ++c) { const auto at = (size_t) (d.port + c); v[at] = vPrev[at] = vPrev2[at] = q.v[c]; cur[at] = q.i[c]; J[at] = -q.i[c]; }
+        d.st[0] = q.st[0] + (d.kind == Dev::Core ? (1 - theta) * h * q.v[0] : 0); d.st[1] = q.st[1];
+        d.avgV = q.avg[0]; d.avgI = q.avg[1]; d.avgS = q.avg[2]; d.avgP = q.avg[3];
+    }
+    for (int i = 0; i < nu; ++i) if (const int k = place.sources[(size_t) i]; k >= 0) phase[(size_t) i] = s.phases[(size_t) k];
+    for (size_t i = 0; i < springs.size(); ++i) if (const int k = place.springs[i]; k >= 0 && s.springs[(size_t) k] != nullptr) { springs[i].dsp.takeOver (*s.springs[(size_t) k]); springs[i].out = s.springOut[(size_t) k]; }
+    for (size_t i = 0; i < buckets.size(); ++i) if (const int k = place.buckets[i]; k >= 0 && s.buckets[(size_t) k] != nullptr) { buckets[i].dsp.takeOver (*s.buckets[(size_t) k]); buckets[i].out = s.bucketOut[(size_t) k]; }
+    std::copy (J.begin(), J.end(), Jused.begin()); badStreak = 0;
+}
+
 double Circuit::mainsPhase() const
 {
     for (int i = 0; i < nu; ++i) if (sources[(size_t) i].kind == Src::AC) return phase[(size_t) i];

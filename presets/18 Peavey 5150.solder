@@ -2,6 +2,7 @@ solder 1
 title "Peavey 5150"
 notes "The original 120 W head of 1992, Eddie Van Halen's signature amp, later sold as the 6505. Ultra switches from the Rhythm channel to the Lead channel; Crunch and Bright work on Rhythm only. The channels share one tone stack, as in the real amp.\n\nComponent values are from Peavey's own drawing 81501510 (February 1992). This is the High Gain input.\n\nThe drawing gives no voltages. The supply is set by owners' measurements of the same circuit: about 487 V on the plates and -55 V bias, which is as cold as these amps are known to run.\n\nLeft out: the effects loop jacks, preamp output, muting circuit and the output tubes' protection diodes. The rectifier is drawn as a full-wave pair instead of a bridge, and the relays are plain switches.\n\nNot on the drawing, so estimated: transformer and speaker internals, winding voltages (T1, V20) and pot tapers at half turn."
 cab 2
+split R7 R61
 
 part IN J37 4 20 r0 rs=1k
 part R R27 13 18 r0 value=22k

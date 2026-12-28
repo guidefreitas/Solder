@@ -252,7 +252,7 @@ void AmpPage::rebuild()
     std::stable_sort (e.begin(), e.end(), [] (auto& a, auto& b) { return a.order < b.order; }); dropGanged (e); if (e.size() > 16) e.resize (16); for (auto& x : e) sig << x.part << x.label << (int) x.sw << x.steps << ";";
     const auto& sch = proc.amp().schematic(); const bool can = canSplit (sch);
     split.setVisible (! sch.splitSignal.empty()); split.setEnabled (can);
-    split.setTooltip (can ? "Simulates the preamp and the power amp as two circuits. Uses about a third less processor time and adds no delay. The sound differs very slightly from the full simulation."
+    split.setTooltip (can ? "Simulates the preamp and the power amp as two circuits. Uses a quarter to a third less processor time and adds no delay. The sound differs very slightly from the full simulation. When the quality is set to Auto, Solder also does this by itself when it needs to."
                           : "This circuit has been changed so that the preamp and the power amp can't be separated. It plays with the full simulation.");
     repaint(); if (sig == signature && ! controls.empty()) return; signature = sig; controls.clear();
     for (size_t i = 0; i < e.size(); ++i)

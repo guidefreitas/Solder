@@ -19,7 +19,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout SolderProcessor::layout()
     l.add (std::make_unique<F> (juce::ParameterID ("cabLevel", 1), "Cabinet level", R (-18, 18, 0.1f), 0.0f, db));
     l.add (std::make_unique<F> (juce::ParameterID ("lowCut", 1), "Low cut", R (20, 500, 1, 0.4f), 20.0f, hz));
     l.add (std::make_unique<F> (juce::ParameterID ("highCut", 1), "High cut", R (2000, 19000, 1, 0.5f), 19000.0f, hz));
-    l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID ("quality", 1), "Oversampling", juce::StringArray { "Auto (about 96 kHz)", "2x", "4x", "8x" }, 0, juce::AudioParameterChoiceAttributes().withAutomatable (false)));
+    l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID ("quality", 1), "Oversampling", juce::StringArray { "About 96 kHz", "2x", "4x", "8x" }, 0, juce::AudioParameterChoiceAttributes().withAutomatable (false)));
     l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID ("bypass", 1), "Bypass", false));
     l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID ("splitSim", 1), "Split simulation", false, juce::AudioParameterBoolAttributes().withAutomatable (false)));      // rebuilds the circuit, so not for automation
     for (int d = 0; d < numPedals; ++d)
@@ -191,13 +191,60 @@ bool SolderProcessor::isBusesLayoutSupported (const BusesLayout& l) const
 
 void SolderProcessor::prepareToPlay (double rate, int block)
 {
-    hostRate = rate; hostBlock = block; amp().engine.setSplit (pSplit->load() > 0.5f); for (auto& q : slots) q->prepare (rate, block, (int) pQuality->load());
+    hostRate = rate; hostBlock = block; offline = isNonRealtime(); for (auto& q : slots) q->prepare (rate, block, qualityFor (*q)); meter.reset(); preparedAt = juce::Time::getMillisecondCounter();
     work.setSize (2, block); side.setSize (3, block); dry.setSize (2, block); for (auto& q : past) q.fill (0); bypassed = pBypass->load() > 0.5f ? 1.0f : 0.0f; nam.prepare (rate, block);
     cab.prepare ({ rate, (juce::uint32) block, 2 }, cabSettings());
     level.prepare (rate); inGain.reset (rate, 0.02); outGain.reset (rate, 0.02);
     inGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pIn->load())); outGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
     if (juce::MessageManager::existsAndIsCurrentThread()) for (auto& q : slots) q->engine.finishNow();        // so the delay reported below is this circuit's, also for the first render
     setLatencySamples (chainLatency());
+}
+
+std::vector<SolderProcessor::Step> SolderProcessor::steps() const
+{
+    // The least audible first: two halves of the amp, then a lower rate for the amp, which takes most of the time, then for the pedals too
+    std::vector<Step> v { {} }; const int choice = (int) pQuality->load(), halvings = hostRate > 0 ? AmpEngine::maxHalvings (choice, hostRate) : 0;
+    auto next = [&v] (float cost) -> Step& { v.back().cost = cost; Step s = v.back(); s.cost = 1; v.push_back (s); return v.back(); };
+    if (pSplit->load() < 0.5f && slots[0]->canSplit()) next (1.5f).split = true;
+    bool boxes = false; for (int i = 1; i <= numPedals; ++i) boxes = boxes || (slots[(size_t) i]->loaded() && slots[(size_t) i]->isOn());
+    for (int h = 1; h <= halvings; ++h) { next (1.8f).amp = h; if (boxes) next (1.3f).pedals = h; else v.back().pedals = h; }
+    return v;
+}
+
+SimQuality SolderProcessor::qualityFor (const CircuitSlot& c) const
+{
+    if (forced && ! c.isPedal()) return *forced;
+    SimQuality q { (int) pQuality->load(), pSplit->load() > 0.5f && ! c.isPedal(), 0 }; const int mode = modes->get(); if (mode == QualityMode::best || isNonRealtime() || hostRate <= 0) return q;
+    if (mode == QualityMode::normal)
+    {
+        if (! c.isPedal()) q.split = true; const double top = hostRate * AmpEngine::factorFor (q.oversampling, hostRate);
+        while (q.halvings < AmpEngine::maxHalvings (q.oversampling, hostRate) && top / (2 << q.halvings) >= 88000) ++q.halvings; return q;
+    }
+    if (mode == QualityMode::automatic && autoQuality.current() == 0) return q;
+    const auto all = steps(); const auto& s = mode == QualityMode::eco ? all.back() : all[juce::jmin (all.size() - 1, (size_t) autoQuality.current())];
+    if (! c.isPedal()) q.split = q.split || s.split; q.halvings = c.isPedal() ? s.pedals : s.amp; return q;
+}
+
+void SolderProcessor::setQualityMode (int m) { modes->set (m); autoQuality.restart(); for (auto& s : slots) s->engine.setQuality (qualityFor (*s)); }
+float SolderProcessor::slowestBlock() const noexcept { return *std::max_element (recent.begin(), recent.end()); }
+
+void SolderProcessor::followLoad()
+{
+    modes->refresh(); const auto now = juce::Time::getMillisecondCounter(); const double dt = juce::jlimit (0.0, 1.0, (now - std::exchange (lastTick, now)) * 0.001);
+    const auto r = meter.taken(); recent[recentPos] = r.slowest; recentPos = (recentPos + 1) % recent.size();
+    const bool sound = playing.exchange (0) > 0.003f, starting = now - preparedAt.load() < 1500; bool busy = now - preparedAt.load() < 500; for (auto& s : slots) busy = busy || (s->loaded() && s->engine.isBuilding());
+    if (amp().drawing != playedWith) { playedWith = amp().drawing; autoQuality.restart(); }        // another amp starts at its best
+    const auto all = steps(); std::vector<float> costs; for (size_t i = 0; i + 1 < all.size(); ++i) costs.push_back (all[i].cost);
+    if (qualityMode() == QualityMode::automatic) autoQuality.update (dt, r, sound, busy, costs); else autoQuality.restart();
+    for (auto& s : slots) if (s->loaded()) s->engine.setQuality (qualityFor (*s));
+
+    int lost = r.late; if (deviceDropouts) { const int d = deviceDropouts(); if (d >= 0) { lost = lastDevice < 0 ? 0 : juce::jmax (0, d - lastDevice); lastDevice = d; } }
+    if (lost == 0 || starting || isNonRealtime()) return;
+    const bool ours = slowestBlock() > LoadMeter::limit;
+    DropoutCause c; c.lowPower = inLowPowerMode(); c.interrupted = r.late > 0 ? r.interrupted * 2 > r.late : ! ours; c.mode = qualityMode(); c.buffer = hostBlock; c.rate = hostRate; c.ownBuffer = deviceDropouts != nullptr;
+    c.reducible = ! (qualityFor (amp()) == [&] { SimQuality q = qualityFor (amp()); q.split = q.split || all.back().split; q.halvings = all.back().amp; return q; }());
+    if (drops.count == 0 || now - drops.last > 3000 || ! c.interrupted) drops.reason = c.text();
+    drops.count += lost; drops.last = now;
 }
 
 bool SolderProcessor::compare (const float* in, float* m, float* mod, int n, int delay) noexcept
@@ -216,6 +263,12 @@ void SolderProcessor::processBlock (juce::AudioBuffer<float>& b, juce::MidiBuffe
     juce::ScopedNoDenormals nd;
     const int total = b.getNumSamples(), inCh = getTotalNumInputChannels(), outCh = getTotalNumOutputChannels();
     if (total == 0 || work.getNumSamples() == 0) return;
+    if (isNonRealtime() != offline)        // a render starts or ends without the host preparing us again. Offline there's time to wait for the full simulation
+    {
+        offline = isNonRealtime();
+        if (offline) for (auto& q : slots) if (q->loaded()) { q->pullKnobs(); q->engine.prepare (hostRate, hostBlock, qualityFor (*q)); }
+    }
+    meter.begin(); const juce::ScopeGuard timed { [&] { if (offline) return; bool switching = false; for (auto& q : slots) switching = switching || q->engine.changing(); meter.end (total, hostRate, switching); } };
     const float wantBypass = pBypass->load() > 0.5f ? 1.0f : 0.0f, bypassStep = (float) (1.0 / (0.01 * getSampleRate())); const int late0 = juce::jlimit (0, 511, getLatencySamples());
     for (auto& q : slots) q->pullKnobs();
     inGain.setTargetValue (juce::Decibels::decibelsToGain (pIn->load())); outGain.setTargetValue (juce::Decibels::decibelsToGain (pOut->load() - 6.0f));
@@ -268,7 +321,7 @@ void SolderProcessor::processBlock (juce::AudioBuffer<float>& b, juce::MidiBuffe
         pos += n;
     }
     auto hold = [] (std::atomic<float>& a, float v) { if (v > a.load (std::memory_order_relaxed)) a.store (v, std::memory_order_relaxed); };
-    hold (inPeak, pkIn); hold (rawPeak, pkRaw); autoGain = level.gain(); autoLearning = levelling && level.learning(); hold (outPeak, pkOut);
+    hold (playing, pkIn); hold (inPeak, pkIn); hold (rawPeak, pkRaw); autoGain = level.gain(); autoLearning = levelling && level.learning(); hold (outPeak, pkOut);
 }
 
 void SolderProcessor::getStateInformation (juce::MemoryBlock& mb)

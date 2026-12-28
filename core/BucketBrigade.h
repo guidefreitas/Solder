@@ -40,6 +40,20 @@ public:
         ++now; ticks += step;
         return b + 0.5 * f * (c - a + f * (2 * a - 5 * b + 4 * c - d + f * (3 * (b - c) + d - a)));          // cubic through the neighbours
     }
+    /** Carries on with what is inside another line, which may be sampled at another rate. No allocation. */
+    void takeOver (const BucketBrigade& o) noexcept
+    {
+        if (! o.primed || x.empty()) return;
+        const size_t n = x.size(); const double back = h / o.h, last = (double) std::min (o.now, o.x.size()) - 2;
+        for (size_t i = 0; i < n; ++i)          // i: how long ago, in samples of this one. The newest is ago = 1
+        {
+            const double ago = std::min ((double) (i + 1) * back, last); const size_t k = (size_t) ago; const double f = ago - (double) k;
+            const size_t a = (o.now - std::max<size_t> (k, 1)) & o.mask, b = (o.now - k - 1) & o.mask; x[n - 1 - i] = o.x[a] + f * (o.x[b] - o.x[a]);
+            count[n - 1 - i] = (double) (i + 1) * back > last ? count[n - i] - 1e-9 : o.count[a] + f * (o.count[b] - o.count[a]);
+        }
+        now = n; read = 2; ticks = o.ticks; primed = true;
+    }
+
 private:
     BucketClock clock; std::vector<double> x, count; size_t mask = 0, now = 0, read = 0; double h = 0, limit = 3, ticks = 0; bool primed = false;
 };

@@ -14,7 +14,7 @@ static void ui (std::function<void()> f) { juce::MessageManager::callSync (std::
 struct Rig
 {
     std::unique_ptr<SolderProcessor> p; std::unique_ptr<SolderEditor> e; juce::MidiBuffer midi; double phase = 0, rate = 48000;
-    Rig() { ui ([this] { p = std::make_unique<SolderProcessor>(); }); }
+    Rig (int quality = QualityMode::best) { ui ([this, quality] { p = std::make_unique<SolderProcessor>(); p->setQualityMode (quality); }); }        // Best, so that a busy computer can't change what a test hears
     ~Rig() { ui ([this] { e = nullptr; p = nullptr; }); }
     void prepare (double r = 48000, int block = 256) { rate = r; ui ([&] { p->setRateAndBufferSizeDetails (r, block); p->prepareToPlay (r, block); }); }
     void open() { ui ([this] { e.reset (dynamic_cast<SolderEditor*> (p->createEditor())); }); }
@@ -278,6 +278,75 @@ static void autoLevel()
     Rig q; q.prepare(); ui ([&] { q.p->set ("autoLevel", 1); }); q.p->pedalsOnly = true; q.play (3, 0.004f); check (q.p->autoGain.load() == 1.0f, "hum alone isn't raised");
 }
 
+static double partOf (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b, double from, double to, double rate)      // how much two recordings differ, in dB of the first
+{
+    double d = 0, e = 0; for (int i = (int) (from * rate); i < (int) (to * rate); ++i) { d += juce::square ((double) a.getSample (0, i) - b.getSample (0, i)); e += juce::square ((double) a.getSample (0, i)); } return 10 * std::log10 (juce::jmax (1e-20, d) / juce::jmax (1e-20, e));
+}
+
+static void qualityModes()
+{
+    for (double rate : { 44100.0, 48000.0, 96000.0, 192000.0 })
+    {
+        Rig r; r.prepare (rate, 256); auto& p = *r.p; ui ([&] { p.set ("cab", 0); p.amp().setSchematic (factoryAmp ("Mark IIC"), CircuitSlot::newAmp); p.pedal (0).setSchematic (SolderProcessor::factoryPedals()[0].amp, CircuitSlot::newAmp); }); r.settle(); r.play (0.1); const int late = p.getLatencySamples(); const juce::String at (juce::String (rate) + " Hz, ");
+        auto now = [&] (int slot) { const auto* q = p.slot (slot).engine.live(); return std::pair { q->internalRate(), q->isSplit() }; }; auto choose = [&] (int m) { ui ([&] { p.setQualityMode (m); }); r.settle(); r.play (0.1); check (p.getLatencySamples() == late && p.amp().engine.live()->latencySamples() + p.pedal (0).engine.live()->latencySamples() == late, at + QualityMode::names()[m] + " keeps the delay of " + juce::String (late) + " samples"); };
+        const double full = rate * AmpEngine::factorFor (0, rate), low = rate == 44100 ? 44100 : 48000; check (now (0) == std::pair { full, false }, at + "Best is the project's own setting");
+        choose (QualityMode::eco); check (now (0) == std::pair { low, true } && now (1).first == low, at + "Eco is split and at the lowest rate (" + juce::String (now (0).first) + ")"); check (finite (r.play (0.2)), at + "Eco: clean numbers");
+        choose (QualityMode::normal); check (now (0) == std::pair { rate == 44100 ? 88200.0 : 96000.0, true }, at + "Normal is split at about 96 kHz (" + juce::String (now (0).first) + ")"); choose (QualityMode::best); check (now (0) == std::pair { full, false }, at + "back to Best");
+        // The two rates have to be lined up: play the same through each, quietly, and compare
+        juce::AudioBuffer<float> heard[2]; int k = 0; for (int m : { QualityMode::best, QualityMode::eco }) { Rig q (m); ui ([&] { q.p->set ("cab", 0); q.p->amp().setSchematic (factoryAmp ("Champ"), CircuitSlot::newAmp); }); q.prepare (rate, 256); q.settle(); heard[k++] = q.play (0.6, 0.002f); }
+        const double d = partOf (heard[0], heard[1], 0.3, 0.6, rate); check (d < -34, at + "Eco lines up with Best (" + juce::String (d, 1) + " dB)");
+    }
+    // Kept for the computer, not the project
+    Rig a (QualityMode::eco), b (QualityMode::best); ui ([&] { check (a.p->qualityMode() == QualityMode::best, "every Solder shares the mode"); a.p->setQualityMode (QualityMode::normal); const QualityMode other; check (other.get() == QualityMode::normal, "it's there the next time"); a.p->setQualityMode (QualityMode::best); });
+    const auto m = a.state(); ui ([&] { a.p->setQualityMode (QualityMode::eco); }); a.restore (m); ui ([&] { check (a.p->qualityMode() == QualityMode::eco, "a project doesn't bring its own mode"); });
+}
+
+static void rendersAtBest()
+{
+    juce::AudioBuffer<float> heard[3]; int k = 0;
+    for (int m : { QualityMode::best, QualityMode::eco, QualityMode::normal }) { Rig r (m); ui ([&] { r.p->amp().setSchematic (factoryAmp ("5150"), CircuitSlot::newAmp); r.p->setNonRealtime (true); }); r.prepare(); heard[k++] = r.play (0.4); }
+    check (partOf (heard[0], heard[1], 0, 0.4, 48000) < -150 && partOf (heard[0], heard[2], 0, 0.4, 48000) < -150, "a render is the same in every mode");
+    Rig r (QualityMode::eco); r.prepare(); ui ([&] { r.p->amp().setSchematic (factoryAmp ("Mark IIC"), CircuitSlot::newAmp); }); r.settle(); r.play (0.1); check (r.p->amp().engine.live()->isSplit(), "playing live in Eco");
+    r.p->setNonRealtime (true); r.play (0.01); const auto* q = r.p->amp().engine.live(); check (! q->isSplit() && q->internalRate() == 96000, "a render that starts without preparing again is full from its first block"); r.p->setNonRealtime (false); juce::Thread::sleep (150); r.settle(); r.play (0.1); check (r.p->amp().engine.live()->isSplit(), "and live playing goes back to Eco");
+}
+
+static void changingQualityWhilePlaying()
+{
+    // The same notes through two copies. One changes its quality and changes back
+    struct Case { const char* amp; double rate; int block; SimQuality to; double during, after; };
+    for (auto& c : { Case { "Mark IIC", 48000, 256, { 0, true, 0 }, -55, -80 }, Case { "5150", 96000, 512, { 0, true, 0 }, -45, -70 }, Case { "Deluxe Reverb", 48000, 64, { 0, false, 1 }, -30, -40 }, Case { "JC-120", 96000, 512, { 0, false, 1 }, -35, -45 }, Case { "Mark IIC", 96000, 128, { 0, true, 1 }, -20, -60 } })
+    {
+        Rig a, b; juce::AudioBuffer<float> x[5], y[5]; Rig* both[] = { &a, &b }; const juce::String at (juce::String (c.amp) + " at " + juce::String (c.rate) + ", " + juce::String (c.block) + ": ");
+        for (auto* r : both) { ui ([&] { r->p->set ("cab", 0); r->p->amp().setSchematic (factoryAmp (c.amp), CircuitSlot::newAmp); }); r->prepare (c.rate, c.block); r->settle(); }
+        auto play = [&] (int i, double s) { x[i] = a.play (s, 0.1f, c.block); y[i] = b.play (s, 0.1f, c.block); };
+        play (0, 0.5); check (partOf (x[0], y[0], 0.1, 0.5, c.rate) < -150, at + "the copies are the same");
+        auto mode = [&] { ui ([&] { b.p->forced = c.to; }); juce::Thread::sleep (120); b.settle(); }; mode(); play (1, 0.5); ui ([&] { b.p->forced.reset(); }); juce::Thread::sleep (120); b.settle(); play (2, 0.5);
+        auto step = [] (const juce::AudioBuffer<float>& q) { float s = 0; for (int i = 1; i < q.getNumSamples(); ++i) s = juce::jmax (s, std::abs (q.getSample (0, i) - q.getSample (0, i - 1))); return s; };
+        const double d = partOf (x[1], y[1], 0, 0.5, c.rate), e = partOf (x[2], y[2], 0.1, 0.5, c.rate), first = partOf (x[1], y[1], 0, 0.01, c.rate);
+        std::cout << "  " << at << "lighter " << d << " dB (first 10 ms " << first << "), back again " << e << " dB, steps " << step (x[1]) << " " << step (y[1]) << " " << step (y[2]) << std::endl;
+        check (d < c.during, at + "the lighter version stays close (" + juce::String (d, 1) + " dB)"); check (e < c.after, at + "and coming back continues as if nothing had happened (" + juce::String (e, 1) + " dB)");
+        check (step (y[1]) < 1.15f * step (x[1]) + 0.002f && step (y[2]) < 1.15f * step (x[2]) + 0.002f, at + "no click");
+    }
+}
+
+static void autoQuality()
+{
+    AutoQuality q; const std::vector<float> costs { 1.5f, 1.8f }; const double dt = 1.0 / 30; auto run = [&] (double s, float load, int high = 0, bool playing = true, bool busy = false) { int l = q.current(); for (double t = 0; t < s; t += dt) { LoadMeter::Reading r; r.slowest = load; r.high = high; r.blocks = 3; l = q.update (dt, r, playing, busy, costs); } return l; };
+    check (run (60, 0.7f) == 0, "stays at its best while there's time"); check (run (dt / 2, 0.9f, 1) == 0 && run (5, 0.5f) == 0, "one slow block isn't enough");
+    check (run (0.15, 0.9f, 1) == 1, "three are"); check (run (25, 0.3f) == 1 && run (8, 0.3f) == 0, "back up after half a minute with room to spare");
+    check (run (0.15, 0.9f, 1) == 1 && run (45, 0.3f) == 1 && run (20, 0.3f) == 0, "slower to try again after a mistake"); check (run (0.15, 0.9f, 1) == 1 && run (300, 0.5f) == 1, "not when the step up would be too heavy");
+    check (run (300, 0.05f, 0, false) == 1, "silence proves nothing"); check (run (3, 0.95f, 1) == 2 && run (10, 1.5f, 2) == 2, "no further than the lightest"); q.restart(); check (run (5, 1.5f, 2, true, true) == 0, "waits while a change is under way");
+
+    LoadMeter m; m.add (0.5, 0.5, false); m.add (0.9, 0.85, false); m.add (1.2, 1.1, false); m.add (1.6, 0.4, false); m.add (3, 3, true); const auto r = m.taken(); check (r.blocks == 4 && r.high == 3 && r.late == 3 && r.interrupted == 1 && std::abs (r.slowest - 1.6f) < 1e-5f, "the meter tells Solder's own work from interruptions");
+    DropoutCause c; c.rate = 96000; c.buffer = 256; check (c.text().contains ("512-sample") && c.text().contains ("music software"), "small buffer"); c.ownBuffer = true; check (c.text().contains ("Audio settings"), "in the app"); c.buffer = 512; check (c.text().contains ("48 kHz"), "high rate"); c.rate = 48000; check (c.text().contains ("smaller amp"), "nothing left"); c.mode = QualityMode::best; c.reducible = true; check (c.text().contains ("quality to Auto"), "Best"); c.lowPower = true; check (c.text().contains ("Low Power Mode"), "Low Power Mode"); c.interrupted = true; check (c.text().contains ("other programs"), "others");
+
+    // The whole plugin: slow blocks make it step down, without a word from the user
+    Rig rig (QualityMode::automatic); rig.prepare(); ui ([&] { rig.p->amp().setSchematic (factoryAmp ("Mark IIC"), CircuitSlot::newAmp); }); rig.settle(); juce::Thread::sleep (2200); const auto* before = rig.p->amp().engine.live(); juce::ignoreUnused (before);
+    auto load = [&] (double wall) { for (int i = 0; i < 12; ++i) { rig.p->meter.add (wall, wall, false); rig.play (0.01); juce::Thread::sleep (30); } rig.settle(); rig.play (0.05); }; ui ([&] { rig.p->clearDropouts(); }); load (0.85);
+    ui ([&] { check (rig.p->stepsDown() >= 1 && rig.p->amp().engine.live()->isSplit(), "Auto splits the amp first"); }); load (1.3); load (1.3); ui ([&] { check (rig.p->amp().engine.live()->internalRate() == 48000, "then lowers the rate"); check (rig.p->dropouts().count > 0 && rig.p->dropouts().reason.isNotEmpty(), "dropouts are counted and explained"); rig.p->clearDropouts(); check (rig.p->dropouts().count == 0, "and can be reset"); });
+    ui ([&] { rig.p->amp().setSchematic (factoryAmp ("Champ"), CircuitSlot::newAmp); }); juce::Thread::sleep (120); ui ([&] { check (rig.p->stepsDown() == 0, "another amp starts at its best"); });
+}
+
 #if JUCE_MAC
 namespace juce { extern void initialiseNSApplication(); }        // an app gets this from JUCE; without it the message loop below returns at once
 #endif
@@ -287,13 +356,14 @@ int main (int argc, char** argv)
    #if JUCE_MAC
     juce::initialiseNSApplication();
    #endif
+    const auto settings = juce::File::createTempFile (".settings"); QualityMode::file() = settings;        // never the ones of the person at this computer
     juce::ScopedJuceInitialiser_GUI gui; const juce::String only (argc > 1 ? argv[1] : "");
     std::thread t ([&] {
-        struct T { const char* n; void (*f)(); }; const T all[] = { { "units", units }, { "undoAcrossAmps", undoAcrossAmps }, { "stereoAmp", stereoAmp }, { "undoKeepsKnobsWithinOneAmp", undoKeepsKnobsWithinOneAmp }, { "renamedKnobPart", renamedKnobPart }, { "editorFollowsProcessor", editorFollowsProcessor }, { "movingWires", movingWires }, { "fitShowsTheWholeDrawing", fitShowsTheWholeDrawing }, { "unsavedEditsSurviveReopening", unsavedEditsSurviveReopening }, { "stateRoundTrip", stateRoundTrip }, { "removedPedalStaysSilent", removedPedalStaysSilent }, { "unbuildableAtANewRate", unbuildableAtANewRate }, { "savedFileNames", savedFileNames }, { "autoLevel", autoLevel }, { "bypassing", bypassing }, { "oversamplingChange", oversamplingChange }, { "ratesAndBlocks", ratesAndBlocks }, { "busLayouts", busLayouts }, { "changingAmpsWhilePlaying", changingAmpsWhilePlaying }, { "cabinets", cabinets }, { "longConvolution", longConvolution }, { "roomAfterRateChange", roomAfterRateChange }, { "damagedCircuits", damagedCircuits } };
+        struct T { const char* n; void (*f)(); }; const T all[] = { { "units", units }, { "undoAcrossAmps", undoAcrossAmps }, { "stereoAmp", stereoAmp }, { "undoKeepsKnobsWithinOneAmp", undoKeepsKnobsWithinOneAmp }, { "renamedKnobPart", renamedKnobPart }, { "editorFollowsProcessor", editorFollowsProcessor }, { "movingWires", movingWires }, { "fitShowsTheWholeDrawing", fitShowsTheWholeDrawing }, { "unsavedEditsSurviveReopening", unsavedEditsSurviveReopening }, { "stateRoundTrip", stateRoundTrip }, { "removedPedalStaysSilent", removedPedalStaysSilent }, { "unbuildableAtANewRate", unbuildableAtANewRate }, { "savedFileNames", savedFileNames }, { "autoLevel", autoLevel }, { "bypassing", bypassing }, { "oversamplingChange", oversamplingChange }, { "ratesAndBlocks", ratesAndBlocks }, { "busLayouts", busLayouts }, { "changingAmpsWhilePlaying", changingAmpsWhilePlaying }, { "cabinets", cabinets }, { "longConvolution", longConvolution }, { "roomAfterRateChange", roomAfterRateChange }, { "damagedCircuits", damagedCircuits }, { "qualityModes", qualityModes }, { "rendersAtBest", rendersAtBest }, { "changingQualityWhilePlaying", changingQualityWhilePlaying }, { "autoQuality", autoQuality } };
         for (auto& x : all) if (juce::String (x.n).containsIgnoreCase (only)) { testName = x.n; const auto t0 = juce::Time::getMillisecondCounter(); const int f = failed; x.f(); std::cout << (failed == f ? "ok    " : "      ") << x.n << " (" << (juce::Time::getMillisecondCounter() - t0) / 1000.0 << " s)" << std::endl; }
         juce::MessageManager::getInstance()->stopDispatchLoop();
     });
     std::atomic<bool> over { false }; std::thread watch ([&] { for (int s = 0; s < 6000 && ! over; ++s) std::this_thread::sleep_for (std::chrono::milliseconds (100)); if (! over) { std::cout << "FAIL  stuck in " << testName << std::endl; std::_Exit (2); } });      // ten minutes
     juce::MessageManager::getInstance()->runDispatchLoop(); t.join(); over = true; watch.join();
-    std::cout << checks - failed << " of " << checks << " checks passed" << std::endl; return failed == 0 ? 0 : 1;
+    std::cout << checks - failed << " of " << checks << " checks passed" << std::endl; settings.deleteFile(); return failed == 0 ? 0 : 1;
 }

@@ -382,5 +382,24 @@ int main()
             CHECK (two->failedSamples() == 0, "solver");
         }
     }
+    {   // The 5150 is cut at a resistor, where the power amp's load on the preamp is passed back
+        const Schematic m = load ("18 Peavey 5150.solder"); const double fs = 96000; std::vector<Diagnostic> dg; CHECK (canSplit (m), "the 5150 can be split");
+        for (int worn = 0; worn < 2; ++worn)
+        {
+            Schematic s = m; if (worn) { s.unit = { 7, 8, 8, true }; s = applyUnit (s); } Schematic other = s; auto& q = other.parts[(size_t) other.findPart (s.splitSignal)]; double ohms = 0; parseValue (q.get ("value"), ohms); q.params["value"] = formatValue (ohms * 1.01, 6);
+            auto whole = SplitCircuit::build (s, false, dg), two = SplitCircuit::build (s, true, dg), one = SplitCircuit::build (other, false, dg); for (auto* c : { whole.get(), two.get(), one.get() }) { c->prepare (fs); c->warmUp (c == two.get() ? 6 : 18); } CHECK (two->isSplit() && two->isStable(), "split and stable");
+            double e = 0, r = 0, a = 0; for (int i = 0; i < 96000; ++i) { const double t = i / fs, x = 0.4 * std::sin (2 * M_PI * 110 * t) * std::exp (-std::fmod (t, 0.25) * 8) + 0.1 * std::sin (2 * M_PI * 623 * t), y = whole->process (x), z = two->process (x), w = one->process (x); if (i > 4000) { a += y * y; e += (y - z) * (y - z); r += (y - w) * (y - w); } }
+            std::printf ("  split 5150%s: difference %.1f dB, a 1%% resistor makes %.1f dB\n", worn ? ", worn" : "", 10 * std::log10 (e / a), 10 * std::log10 (r / a)); CHECK (e < a * 1e-4 && e < r, "less than a resistor within 1%%"); CHECK (two->failedSamples() == 0, "solver");
+        }
+        auto tight = m; tight.parts[(size_t) tight.findPart (m.splitSignal)].params["value"] = "10"; auto c = SplitCircuit::build (tight, true, dg); c->prepare (fs); c->warmUp(); CHECK (! c->isSplit() || ! c->isStable(), "halves that are joined too closely are noticed");
+    }
+    // One simulation carries on from another of the same drawing. At the same rate that has to be exact, springs and delay chips included
+    for (auto* file : { "11 Mesa Boogie Mark IIC+.solder", "09 Fender 65 Deluxe Reverb AB763.solder", "22 Roland JC-120.solder" })
+    {
+        const Schematic m = load (file); std::vector<Diagnostic> dg; const double fs = 48000; auto make = [&] (bool split, double rate) { auto c = SplitCircuit::build (m, split, dg); c->prepare (rate); c->warmUp(); return c; };
+        auto a = make (false, fs), b = make (false, fs), c = make (true, 2 * fs); auto in = [] (double t) { return 0.2 * std::sin (2 * M_PI * 196 * t) * std::exp (-std::fmod (t, 0.2) * 6); }; int n = 0; for (; n < 14400; ++n) a->process (in (n / fs));
+        b->takeOver (*a); double e = 0, s = 0; for (; n < 21600; ++n) { const double x = in (n / fs), y = a->process (x), z = b->process (x); s += y * y; e += (y - z) * (y - z); } CHECK (e < s * 1e-10, "%s: carries on exactly (%.1f dB)", file, 10 * std::log10 (e / s));
+        c->takeOver (*a); double top = 0, jump = 0; s = 0; for (int i = 0; i < 9600; ++i) { const double y = c->process (in ((n + 0.5 * i) / fs)); top = std::max (top, std::abs (y)); s += y * y; if (i % 2 == 1) { const double w = a->process (in ((n + (i - 1) / 2) / fs)); jump = std::max (jump, std::abs (w)); } } CHECK (std::isfinite (s) && c->failedSamples() == 0 && top < 1.4 * jump + 1 && top > 0.6 * jump, "%s: at twice the rate, %.1f V against %.1f V", file, top, jump);
+    }
     std::printf ("%d checks, %d failed\n", checks, fails); return fails != 0;
 }

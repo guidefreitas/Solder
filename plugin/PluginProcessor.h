@@ -76,8 +76,26 @@ public:
     bool autoLevelOn() const { return pAuto->load() > 0.5f; }
     WaveTap waves;
 
+    // --- Quality: the project's own settings, or something lighter ---------------------------------
+    int qualityMode() const noexcept { return modes->get(); }
+    void setQualityMode (int);                                // for this computer
+    /** How a circuit should be simulated now. While rendering faster or slower than real time: always as the project says. */
+    SimQuality qualityFor (const CircuitSlot&) const;
+    int stepsDown() const noexcept { return autoQuality.current(); }        // in Auto
+    float slowestBlock() const noexcept;                      // of the last three seconds, 1 = its deadline
+    struct Dropouts { int count = 0; juce::uint32 last = 0; juce::String reason; };
+    const Dropouts& dropouts() const { return drops; }
+    void clearDropouts() { drops = {}; }
+    std::function<int()> deviceDropouts;                      // the app sets this: what the audio device has counted. Without it, blocks that took too long count
+    LoadMeter meter;
+    std::optional<SimQuality> forced;                         // for tests: the amp's quality, whatever the mode says
+
 private:
-    void timerCallback() override { cab.update (cabSettings()); if (++ticks % 8 == 0) for (auto& s : slots) if (s->loaded()) s->engine.setOversampling ((int) pQuality->load()); if (ticks % 2 == 0) amp().engine.setSplit (pSplit->load() > 0.5f); }
+    void timerCallback() override { cab.update (cabSettings()); followLoad(); }
+    void followLoad();
+    struct Step { bool split = false; int amp = 0, pedals = 0; float cost = 1; };        // cost: relative to the step after it
+    std::vector<Step> steps() const;                          // from the project's own settings down to the lightest
+    juce::SharedResourcePointer<QualityMode> modes; AutoQuality autoQuality; Dropouts drops; std::array<float, 90> recent {}; size_t recentPos = 0; int lastDevice = -1, playedWith = 0; juce::uint32 lastTick = 0; std::atomic<juce::uint32> preparedAt { 0 }; std::atomic<float> playing { 0 }; bool offline = false;
     juce::AudioProcessorValueTreeState::ParameterLayout layout(); static void addCabinetParameters (juce::AudioProcessorValueTreeState::ParameterLayout&);
     static const std::vector<Factory>& library (bool pedals);
     /** Mixes a NAM model with the part of the chain it stands in for. */
@@ -85,7 +103,7 @@ private:
 
     void splitMics(); void joinMics(); std::vector<float> beforeSplit;       // the close microphones as they were before a stereo amp got one per side
     std::array<std::unique_ptr<CircuitSlot>, (size_t) numPedals + 1> slots; int focus = 0;
-    std::atomic<float>*pIn, *pOut, *pCab, *pCabLevel, *pLow, *pHigh, *pQuality, *pBypass, *pSplit, *pAuto; int ticks = 0;
+    std::atomic<float>*pIn, *pOut, *pCab, *pCabLevel, *pLow, *pHigh, *pQuality, *pBypass, *pSplit, *pAuto;
     struct CabPointers { std::atomic<float> *speaker, *count, *width, *height, *depth, *open, *align; struct Mic { std::atomic<float> *type, *x, *y, *dist, *angle; } mic[2]; struct Strip { std::atomic<float> *on, *level, *pan, *solo, *invert; } strip[Cabinet::numStrips];
         std::atomic<float> *rw, *rl, *rh, *floor, *walls, *ceiling, *panels, *thickness, *traps, *diffusers, *cabX, *cabY, *micX, *micY, *micH, *mic3, *stereo; } pc {}; Cabinet::Mix mix() const noexcept;
     juce::AudioBuffer<float> work, side; double hostRate = 0; int hostBlock = 0; float mixC = 1, mixN = 0;

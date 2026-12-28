@@ -2,16 +2,19 @@
 
 using namespace solder;
 
-std::shared_ptr<Runner> Runner::create (const Schematic& s, double hostRate, int factor, bool split, int maxBlock, std::vector<Diagnostic>& d)
+std::shared_ptr<Runner> Runner::create (const Schematic& s, double hostRate, const SimQuality& q, std::vector<Diagnostic>& d)
 {
-    auto c = SplitCircuit::build (s, split, d);
+    const int full = AmpEngine::factorFor (q.oversampling, hostRate); int factor = full, reduce = 0;
+    for (int i = 0; i < juce::jmin (q.halvings, AmpEngine::maxHalvings (q.oversampling, hostRate)); ++i) { if (factor > 1) factor /= 2; else ++reduce; }
+    auto c = SplitCircuit::build (s, q.split, d);
     if (c == nullptr) return nullptr;
     auto r = std::make_shared<Runner>();
     r->factor = factor;
-    r->rate = hostRate * factor;
+    r->hostRate = hostRate; r->rate = hostRate * factor / (1 << reduce);
     r->fullScale = c->outputFullScale(); r->stereo = c->stereo(); const int channels = r->stereo ? 2 : 1;
     c->prepare (r->rate);
     c->warmUp (8.0);
+    if (! c->isStable()) { std::vector<Diagnostic> same; c = SplitCircuit::build (s, false, same); c->prepare (r->rate); c->warmUp (8.0); }
     if (c->failedSamples() > 0)
         d.push_back ({ false, "", "The solver struggled to settle this circuit. Check for shorted supplies or missing ground connections." });
 
@@ -36,7 +39,8 @@ std::shared_ptr<Runner> Runner::create (const Schematic& s, double hostRate, int
         r->os->initProcessing (64);
         r->latency = juce::roundToInt (r->os->getLatencyInSamples());
     }
-    juce::ignoreUnused (maxBlock);
+    else if (reduce > 0) { r->reducer = std::make_unique<HalfRate> (reduce, channels); r->latency = HalfRate::latency (reduce); }
+    const int same = AmpEngine::latencyFor (q.oversampling, hostRate); r->wait = juce::jlimit (0, 63, same - r->latency); r->latency = same;
     r->buf.setSize (channels, 64); r->buf.clear();
     r->nodeVolts = std::vector<std::atomic<float>> ((size_t) c->numNodes());
     r->nodeTmp.assign ((size_t) c->numNodes(), 0.0);
@@ -57,9 +61,18 @@ void Runner::snapControls (const std::array<std::atomic<float>, 16>& knobs) noex
     circuit->applyControls();
 }
 
+void Runner::takeOver (Runner& o) noexcept
+{
+    if (o.slots.size() != slots.size() || o.nodeVolts.size() != nodeVolts.size() || o.tubes.size() != tubes.size()) return;
+    smooth = o.smooth; for (size_t i = 0; i < slots.size(); ++i) setSlot (i);
+    circuit->applyControls(); circuit->takeOver (*o.circuit);
+    for (size_t i = 0; i < nodeVolts.size(); ++i) nodeVolts[i].store (o.nodeVolts[i].load (std::memory_order_relaxed), std::memory_order_relaxed);
+    for (size_t i = 0; i < tubes.size(); ++i) { auto &t = *tubes[i], &q = *o.tubes[i]; t.volts = q.volts.load(); t.amps = q.amps.load(); t.screen = q.screen.load(); t.watts = q.watts.load(); }
+}
+
 void Runner::process (const float* in, float* out, float* right, int n, const std::array<std::atomic<float>, 16>& knobs, double volts, ScopeBuffer* scope, int probe) noexcept
 {
-    const float maxStep = (float) (64.0 * factor / (rate * 0.05));          // full sweep in 50 ms
+    const float maxStep = (float) (64.0 / (hostRate * 0.05));          // full sweep in 50 ms
     while (n > 0)
     {
         const int m = juce::jmin (n, 64);
@@ -73,17 +86,11 @@ void Runner::process (const float* in, float* out, float* right, int n, const st
         circuit->applyControls();
 
         const size_t channels = stereo ? 2 : 1; double* x = buf.getWritePointer (0); double* y = stereo ? buf.getWritePointer (1) : nullptr;
-        for (int i = 0; i < m; ++i) x[i] = (double) in[i] * volts;
-        if (stereo) juce::FloatVectorOperations::clear (y, m);          // the second channel only carries the way back down
-        juce::dsp::AudioBlock<double> block (buf.getArrayOfWritePointers(), channels, (size_t) m), up (block);
-        if (os) up = os->processSamplesUp (block);
-        double* u = up.getChannelPointer (0); double* w = stereo ? up.getChannelPointer (1) : nullptr;
-        const int N = (int) up.getNumSamples();
-        const double k = 1.0 / fullScale;
-        for (int i = 0; i < N; ++i)
+        const double k = 1.0 / fullScale; int steps = 0;
+        auto step = [&] (double volt, double* o)
         {
-            u[i] = circuit->process (u[i]) * k; if (w != nullptr) w[i] = circuit->right() * k;
-            if (scope != nullptr && probe > 0 && i % factor == 0) scope->push ((float) circuit->probe (probe));
+            o[0] = circuit->process (volt) * k; if (stereo) o[1] = circuit->right() * k;
+            if (scope != nullptr && probe > 0 && steps++ % factor == 0) for (int q = juce::roundToInt (hostRate * factor / rate); --q >= 0;) scope->push ((float) circuit->probe (probe));       // the scope runs at the host's rate
             if (++tapCount >= 41)                                            // node meters: averaged over about 0.35 s
             {
                 tapCount = 0;
@@ -98,11 +105,27 @@ void Runner::process (const float* in, float* out, float* right, int n, const st
                     failures.store ((int) circuit->failedSamples(), std::memory_order_relaxed);
                 }
             }
+        };
+        if (reducer) for (int i = 0; i < m; ++i) { double o[2] = {}; reducer->tick ((double) in[i] * volts, o, step); x[i] = o[0]; if (stereo) y[i] = o[1]; }
+        else
+        {
+            for (int i = 0; i < m; ++i) x[i] = (double) in[i] * volts;
+            if (stereo) juce::FloatVectorOperations::clear (y, m);          // the second channel only carries the way back down
+            juce::dsp::AudioBlock<double> block (buf.getArrayOfWritePointers(), channels, (size_t) m), up (block);
+            if (os) up = os->processSamplesUp (block);
+            double* u = up.getChannelPointer (0); double* w = stereo ? up.getChannelPointer (1) : nullptr;
+            for (int i = 0, N = (int) up.getNumSamples(); i < N; ++i) { double o[2]; step (u[i], o); u[i] = o[0]; if (w != nullptr) w[i] = o[1]; }
+            if (os) os->processSamplesDown (block);
         }
-        if (os) os->processSamplesDown (block);
         if (stereo && right == nullptr) for (int i = 0; i < m; ++i) out[i] = (float) (0.5 * (x[i] + y[i]));
         else for (int i = 0; i < m; ++i) out[i] = (float) x[i];
         if (right != nullptr) { for (int i = 0; i < m; ++i) right[i] = stereo ? (float) y[i] : out[i]; right += m; }
+        if (wait > 0) for (int i = 0; i < m; ++i)
+        {
+            const auto at = (size_t) pastPos, from = (size_t) ((pastPos - wait) & 63); pastPos = (pastPos + 1) & 63;
+            past[0][at] = out[i]; past[1][at] = right != nullptr ? right[i - m] : out[i];
+            out[i] = past[0][from]; if (right != nullptr) right[i - m] = past[1][from];
+        }
         in += m; out += m; n -= m;
     }
 }
@@ -124,48 +147,62 @@ int AmpEngine::factorFor (int choice, double hostRate)
     return f;
 }
 
+int AmpEngine::maxHalvings (int choice, double hostRate)
+{
+    const double top = hostRate * factorFor (choice, hostRate); int n = 0; while (top / (2 << n) >= 44000 && top / (2 << n) * (1 << HalfRate::maxStages) >= hostRate) ++n;
+    return n;
+}
+
+int AmpEngine::latencyFor (int choice, double hostRate)
+{
+    static const auto up = [] { std::array<int, 4> l {}; for (size_t i = 1; i < l.size(); ++i) { juce::dsp::Oversampling<double> os (1, i, juce::dsp::Oversampling<double>::filterHalfBandPolyphaseIIR, true, true); os.initProcessing (64); l[i] = juce::roundToInt (os.getLatencyInSamples()); } return l; }();
+    static const std::array<int, HalfRate::maxStages + 1> down { 0, HalfRate::latency (1), HalfRate::latency (2) };
+    int top = 0; while ((1 << top) < factorFor (choice, hostRate)) ++top;
+    int most = 0; for (int h = 0; h <= maxHalvings (choice, hostRate); ++h) most = juce::jmax (most, top >= h ? up[(size_t) (top - h)] : down[(size_t) (h - top)]);
+    return most;
+}
+
 void AmpEngine::setSchematic (const Schematic& s)
 {
     const juce::ScopedLock sl (lock);
     schematic = solder::applyUnit (s);      // the engine plays this particular unit; the editor keeps showing the drawing
+    ++drawing; request();
+}
+
+void AmpEngine::request()
+{
+    const juce::ScopedLock sl (lock);
     if (hostRate <= 0) return;
-    pending = { schematic, hostRate, factorFor (osChoice, hostRate), maxBlock, ++requestId, split };
+    pending = { schematic, hostRate, wanted, ++requestId, drawing };
     hasPending = true; building = true;
     notify();
 }
 
-void AmpEngine::setOversampling (int choice)
-{
-    if (choice == osChoice) return;
-    osChoice = choice;
-    if (hostRate > 0) setSchematic (Schematic (schematic));
-}
-
-void AmpEngine::setSplit (bool on)
+void AmpEngine::setQuality (const SimQuality& q)
 {
     const juce::ScopedLock sl (lock);
-    if (on == split) return;
-    split = on;
-    if (hostRate > 0 && solder::canSplit (schematic)) setSchematic (Schematic (schematic));
+    if (q == wanted) return;
+    const bool onlySplit = q.oversampling == wanted.oversampling && q.halvings == wanted.halvings; wanted = q;
+    if (! onlySplit || solder::canSplit (schematic)) request();
 }
 
-void AmpEngine::prepare (double rate, int block, int choice)
+void AmpEngine::prepare (double rate, int block, const SimQuality& q)
 {
-    Schematic s, spare; bool two = false;
+    Schematic s, spare; int number = 0;
     {
         const juce::ScopedLock sl (lock);
         fadeBuf.assign ((size_t) juce::jmax (block, 64), 0.0f); fadeRight = fadeBuf;
-        fadeLen = (int) (rate * 0.02);
-        const bool same = rate == hostRate && choice == osChoice && cur != nullptr && block <= maxBlock && ! building.load();
-        osChoice = choice; hostRate = rate; maxBlock = block;
+        longFade = (int) (rate * 0.02);
+        const bool same = rate == hostRate && q == wanted && cur != nullptr && block <= maxBlock && ! building.load();
+        wanted = q; hostRate = rate; maxBlock = block;
         if (same) return;
-        s = schematic; spare = good; two = split;
+        s = schematic; spare = good; number = drawing;
         hasPending = false; ++requestId;
     }
     std::vector<Diagnostic> d;
-    auto r = Runner::create (s, rate, factorFor (choice, rate), two, block, d);
-    if (r == nullptr && ! spare.parts.empty()) { std::vector<Diagnostic> ignored; s = spare; r = Runner::create (s, rate, factorFor (choice, rate), two, block, ignored); }       // the last working version, at the new rate
-    if (r != nullptr) r->snapControls (knobs);
+    auto r = Runner::create (s, rate, q, d);
+    if (r == nullptr && ! spare.parts.empty()) { std::vector<Diagnostic> ignored; s = spare; number = 0; r = Runner::create (s, rate, q, ignored); }       // the last working version, at the new rate
+    if (r != nullptr) { r->drawing = number; r->snapControls (knobs); }
     const juce::ScopedLock sl (lock); if (r != nullptr) good = s;
     finished = { r, d, requestId.load() }; hasFinished = true;
     if (r != nullptr)
@@ -188,7 +225,7 @@ void AmpEngine::run()
         { const juce::ScopedLock sl (lock); if (hasPending) { rq = pending; hasPending = false; have = true; } }
         if (! have) { wait (-1); continue; }
         std::vector<Diagnostic> d;
-        auto r = Runner::create (rq.s, rq.rate, rq.factor, rq.split, rq.block, d);
+        auto r = Runner::create (rq.s, rq.rate, rq.quality, d); if (r != nullptr) r->drawing = rq.drawing;
         const juce::ScopedLock sl (lock);
         if (rq.id != requestId.load()) continue;           // something newer is on its way
         if (r != nullptr) good = rq.s;
@@ -229,7 +266,21 @@ bool AmpEngine::process (const float* in, float* out, int n, double volts, float
     const auto t0 = juce::Time::getHighResolutionTicks();
     const int total = n;
     if (prev == nullptr)
-        if (auto* nx = next.exchange (nullptr)) { nx->stage = Runner::live; if (cur != nullptr) { prev = cur; fadePos = 0; } cur = nx; }
+        if (auto* nx = next.exchange (nullptr)) 
+        {
+            nx->stage = Runner::live;
+            if (cur != nullptr)
+            {
+                prev = cur; fadePos = settle = 0; fadeLen = longFade;
+                if (nx->drawing != 0 && nx->drawing == cur->drawing)
+                {
+                    // Only the quality changes: carry on from the same voltages. The two then differ so little that a very short fade will do. It has to
+                    // be short, because both run during it: within a quarter of the block, that costs less than going on with a heavier version would.
+                    nx->takeOver (*cur); fadeLen = juce::jlimit (juce::jmax (32, longFade / 30), juce::jmax (32, longFade / 7), n / 4); settle = fadeLen / 2;        // settle: its filters start empty
+                }
+            }
+            cur = nx;
+        }
     if (cur == nullptr) { juce::FloatVectorOperations::clear (out, n); if (right != nullptr) juce::FloatVectorOperations::clear (right, n); return false; }
     const bool two = right != nullptr && (cur->isStereo() || (prev != nullptr && prev->isStereo()));
 
@@ -237,14 +288,14 @@ bool AmpEngine::process (const float* in, float* out, int n, double volts, float
     const int node = probe > 0 && probe < (int) cur->nodeVolts.size() ? probe : 0;
     while (n > 0)
     {
-        const int m = juce::jmin (n, (int) fadeBuf.size());
+        const int m = juce::jmin (n, (int) fadeBuf.size(), prev != nullptr ? juce::jmax (1, fadeLen - fadePos) : n);
         if (prev != nullptr)
         {
             prev->process (in, fadeBuf.data(), right != nullptr ? fadeRight.data() : nullptr, m, knobs, volts, nullptr, 0);
             cur->process (in, out, right, m, knobs, volts, &scope, node);
             for (int i = 0; i < m; ++i)
             {
-                const float g = juce::jmin (1.0f, (float) fadePos / (float) fadeLen);
+                const float g = juce::jlimit (0.0f, 1.0f, (float) (fadePos - settle) / (float) (fadeLen - settle));
                 out[i] = out[i] * g + fadeBuf[(size_t) i] * (1 - g); if (right != nullptr) right[i] = right[i] * g + fadeRight[(size_t) i] * (1 - g);
                 ++fadePos;
             }

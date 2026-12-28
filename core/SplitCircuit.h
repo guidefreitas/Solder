@@ -5,7 +5,9 @@
 // and at the resistor that feeds the preamp's supply from the power amp's. The capacitor stays with the power amp. The
 // preamp sees the power amp's supply voltage through the resistor, and the power amp sees the current the preamp draws.
 // Both run sample by sample, so the sound isn't delayed. Two things are approximated: the supply voltage reaches the preamp
-// one sample late, and the power amp doesn't load the preamp's output.
+// one sample late, and so does the current the power amp draws from the preamp's output. That current is extrapolated from the
+// last two samples when the cut is at a resistor. At a capacitor it could make the two halves oscillate, so there it is left
+// out, which is why a capacitor needs a low impedance in front of it.
 #pragma once
 #include "Circuit.h"
 
@@ -14,6 +16,8 @@ namespace solder {
 /** Whether this drawing names two places to cut, and cutting there really separates its input from its output. */
 bool canSplit (const Schematic&);
 
+constexpr double inputOhms = 0.1;      // of the source that stands in for the preamp
+
 /** Used like a Circuit. Net numbers and controls are those of the whole drawing either way. */
 class SplitCircuit
 {
@@ -21,6 +25,8 @@ public:
     /** With split off, or when the drawing can't be split, this is the full simulation. */
     static std::unique_ptr<SplitCircuit> build (const Schematic&, bool split, std::vector<Diagnostic>&);
     bool isSplit() const { return pre != nullptr; }
+    /** After warmUp(): false when the halves of this amp influence each other too much to run a sample apart. Then use the full simulation. */
+    bool isStable() const { return stable; }
 
     void prepare (double sampleRate);
     void warmUp (double seconds = 8.0);
@@ -30,10 +36,12 @@ public:
     {
         if (pre == nullptr) return main->process (inputVolts);
         pre->setDcCurrent (preSupply, supply * conductance);
+        if (loads) pre->setDcCurrent (preLoad, loadBefore - 2 * load);
         const double x = pre->process (inputVolts);
         const double amps = (supply - keep (preVolts, pre->capacitorVolts (preSense))) * conductance;
         main->setDcCurrent (mainSupply, -amps);
         const double y = main->process (x);
+        if (loads) { loadBefore = load; load = drawnFrom (x); }
         keep (supply, main->capacitorVolts (mainSense));
         return y;
     }
@@ -47,6 +55,8 @@ public:
     void nodeVoltages (double* out) noexcept;
     double probe (int node) const noexcept;
     void tubeReadings (std::vector<TubeReading>& out);
+    /** Carries on where another simulation of the same drawing is now, whatever its rate and whether either of them is split. */
+    void takeOver (SplitCircuit& from) noexcept;
     long failedSamples() const { return main->failedSamples() + (pre ? pre->failedSamples() : 0); }
     double outputFullScale() const { return main->outputFullScale(); }
 
@@ -55,11 +65,15 @@ private:
     /** A half that has just been reset can read nonsense for a sample: the other one mustn't get it. */
     static double keep (double& last, double now) noexcept { if (now > -1e5 && now < 1e5) last = now; return last; }
 
+    double drawnFrom (double x) const noexcept { const double amps = (x - main->capacitorVolts (drawn)) / inputOhms; return amps > -0.1 && amps < 0.1 ? amps : 0; }
+
     struct Place { Circuit* circuit = nullptr; int index = 0; };
     std::unique_ptr<Circuit> pre, main;           // main: the power amp, or everything
     std::vector<ControlInfo> infos; std::vector<Place> where, nodeAt;
     std::vector<double> preNodes, mainNodes; std::vector<TubeReading> preTubes, mainTubes;
     int nodes = 0, preSupply = -1, mainSupply = -1, preSense = -1, mainSense = -1;
+    int above = 0, below = 0, preLoad = -1, drawn = -1; bool loads = false, stable = true; double load = 0, loadBefore = 0;
+    Circuit::Snapshot snap; std::vector<double> volts;         // for takeOver()
     double conductance = 0, supply = 0, preVolts = 0;
 };
 

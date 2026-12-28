@@ -113,6 +113,21 @@ Input level: at 0 dB trim, a signal peaking at 0 dBFS reaches the amp as 2 V. If
 
 Command line: `Solder --render in.wav out.wav "AA964" Volume=7 pedal="Tube Screamer" Drive=3 ir=cab.wav`, or cabinet settings such as `micBon=1 roomon=1 roomWalls=2` in place of `ir`. `cabout=`, `roomout=` and `irout=` export the impulse responses at the input file's sample rate. Knobs belong to the amp, or to the last pedal named before them.
 
+## Processor load and quality
+
+The bottom bar shows **Load**: how much of the time available for each audio buffer the slowest recent one took. Close to 100 % the sound starts to crackle. Next to it is the number of dropouts, and why they probably happened (Low Power Mode, a small buffer, other programs). Click the meter to start the count again.
+
+**Quality** says what Solder may do about it:
+
+- **Auto** (the default) plays at the project's own settings until the slowest buffers pass about 75 %. Then it goes down one step at a time: first Split simulation, where the amp has it, then a lower simulation rate for the amp, then for the pedals. After 30 seconds of playing with enough room it goes back up one step. If that turns out to be too much, it waits longer before the next try.
+- **Eco** always uses the lightest version: split, and simulated at 44.1 or 48 kHz.
+- **Normal** always uses Split simulation, and at most about 96 kHz.
+- **Best** always uses the project's own settings: its oversampling, and its Split switch.
+
+A lower rate halves the work, roughly, and mostly changes the highest overtones of heavy distortion. The new version of the amp carries on from the state of the old one, so a change in the middle of a note doesn't click or restart the tubes. The status text says which version is playing.
+
+Rendering to a file, bouncing in a DAW and NAM training always use the project's own settings. The choice belongs to the computer and applies to every copy of Solder running on it; projects don't store it. At host rates of 88.2 kHz and up, all four add 7 to 20 samples of delay so that a change of quality doesn't shift the sound; Solder reports it to the host.
+
 ## Cabinet, microphones and room
 
 ![The Cabinet page: a 4x12 with two microphones, their responses and the mixer](docs/cabinet.png)
@@ -175,7 +190,9 @@ It also runs without the app window:
 
 The whole amp is one system of equations, solved with the methods SPICE uses: modified nodal analysis, trapezoidal-family integration, Newton-Raphson at every sample (about 96 kHz by default). To make that real time, the linear part of the circuit is reduced in advance to a small matrix seen from the nonlinear devices, and only the devices that are conducting take part in each solve. Turning a knob is a low-rank update of that matrix. Because nothing is split into blocks, effects such as supply sag, grid blocking, feedback, speaker loading and bias-shift tremolo come out of the circuit itself.
 
-**Split simulation** is a switch on the amp panel, off by default, for amps that can be cut in two. So far that is the Mark IIC+. The preamp and the power amp are then solved as two smaller systems, which takes about a third less processor time (36 % of a core instead of 58 % on an M5 Max, driven hard) and adds no delay. The cut is where the parts hardly load each other: the coupling capacitor after the EQ's op-amp, and the 5.6k resistor feeding the preamp's supply. The preamp still sags with the power amp, one sample late. The difference from the full simulation is 60 dB or more below the signal with parts as drawn, and 54 dB or more for a worn amp. A line in the amp's file, `split C66 R85`, names the two parts. If you change the circuit so that the halves are joined some other way, the full simulation plays instead.
+**Split simulation** is a switch on the amp panel, off by default, for amps that can be cut in two. So far those are the Mark IIC+ and the Peavey 5150. The preamp and the power amp are then solved as two smaller systems, which takes about a third less processor time (36 % of a core instead of 58 % on an M5 Max, driven hard) and adds no delay. In the Mark IIC+ the cut is where the parts hardly load each other: the coupling capacitor after the EQ's op-amp, and the 5.6k resistor feeding the preamp's supply. The preamp still sags with the power amp, one sample late. The difference from the full simulation is 60 dB or more below the signal with parts as drawn, and 54 dB or more for a worn amp. A line in the amp's file, `split C66 R85`, names the two parts. If you change the circuit so that the halves are joined some other way, the full simulation plays instead.
+
+The 5150 has no such place, so it is cut at a resistor (`split R7 R61`) and the current the power amp draws is passed back to the preamp, extrapolated by one sample. That saves about a quarter. The difference from the full simulation is 48 dB below the signal at 96 kHz, less than a 1 % change of that resistor makes, and 35 dB below at 48 kHz. The other heavy amps, the Dual Rectifier among them, have no cut that saves enough to be worth it.
 
 - Pedals run the same way, each as its own system, and hand their output voltage to the next.
 - Tubes: Koren-type equations fitted to datasheet operating points, with grid current, screen current and interelectrode capacitance.

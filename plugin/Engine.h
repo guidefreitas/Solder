@@ -5,6 +5,8 @@
 #include <juce_events/juce_events.h>
 #include "../core/SplitCircuit.h"
 #include "../core/Variation.h"
+#include "HalfRate.h"
+#include "Quality.h"
 
 struct ScopeBuffer
 {
@@ -35,16 +37,19 @@ template <class Entries> void dropGanged (Entries& e)
 class Runner
 {
 public:
-    static std::shared_ptr<Runner> create (const solder::Schematic&, double hostRate, int oversampling, bool split, int maxBlock, std::vector<solder::Diagnostic>&);
+    static std::shared_ptr<Runner> create (const solder::Schematic&, double hostRate, const SimQuality&, std::vector<solder::Diagnostic>&);
 
     /** One input; output in units of full scale. right: where the second output goes; without it, out gets both sides mixed. Amps with one output give the same on both. */
     void process (const float* in, float* out, float* right, int n, const std::array<std::atomic<float>, 16>& knobs, double inputVolts, ScopeBuffer* scope, int probeNode) noexcept;
     void snapControls (const std::array<std::atomic<float>, 16>& knobs) noexcept;
+    /** Carries on mid-note where another build of the same drawing is. */
+    void takeOver (Runner&) noexcept;
+    int drawing = 0;                                  // which drawing this plays: builds with the same number can take over from each other. 0: none of them
 
     struct Slot { juce::String part, label; float def = 0.5f; bool isSwitch = false; int control = -1; std::vector<int> ganged; };   // ganged: other parts with the same panel name
     std::vector<Slot> slots;                          // panel controls in order, at most 16
 
-    int latencySamples() const { return latency; }
+    int latencySamples() const { return latency; }              // the same at every quality, so that changing it doesn't move the sound or upset the host
     bool isSplit() const { return circuit->isSplit(); }
     double internalRate() const { return rate; }
     bool isStereo() const { return stereo; }                    // two outputs, one per speaker
@@ -61,13 +66,14 @@ public:
 private:
     void setSlot (size_t) noexcept;
     std::unique_ptr<solder::SplitCircuit> circuit;
-    std::unique_ptr<juce::dsp::Oversampling<double>> os;
+    std::unique_ptr<juce::dsp::Oversampling<double>> os; std::unique_ptr<HalfRate> reducer;      // above the host's rate, or below it
+    std::array<std::array<float, 64>, 2> past {}; int pastPos = 0, wait = 0;                      // evens out the delay between qualities
     juce::AudioBuffer<double> buf;
     std::array<float, 16> smooth {};
     std::vector<double> nodeTmp, nodeAcc;
     std::vector<solder::TubeReading> readTmp;
     int factor = 2, latency = 0, tapCount = 0, tapAcc = 0; bool stereo = false;
-    double rate = 96000, fullScale = 25;
+    double rate = 96000, hostRate = 48000, fullScale = 25;
 };
 
 class AmpEngine : private juce::Thread, private juce::AsyncUpdater
@@ -79,11 +85,14 @@ public:
     /** Queue a rebuild on the background thread. */
     void setSchematic (const solder::Schematic&);
     /** Build right now, on the calling thread (used when the host prepares playback). */
-    void prepare (double hostRate, int maxBlock, int oversamplingChoice);
-    void setOversampling (int choice);
-    /** Simulate the preamp and the power amp separately, on amps that say where they can be cut. */
-    void setSplit (bool);
-    static int factorFor (int choice, double hostRate);
+    void prepare (double hostRate, int maxBlock, const SimQuality&);
+    /** Changes to another quality without interrupting the sound, as soon as that version is built. */
+    void setQuality (const SimQuality&);
+    SimQuality quality() const { const juce::ScopedLock sl (lock); return wanted; }
+    static int factorFor (int oversampling, double hostRate);
+    static int maxHalvings (int oversampling, double hostRate);       // before the simulation's rate drops below 44.1 kHz
+    static int latencyFor (int oversampling, double hostRate);
+    bool changing() const noexcept { return prev != nullptr; }        // audio thread: two versions are playing
 
     /** Returns true when out and right differ, false for one signal (then right, if given, is a copy). Without right, both sides are mixed into out. */
     bool process (const float* in, float* out, int n, double inputVolts, float* right = nullptr) noexcept;
@@ -108,18 +117,19 @@ private:
     void publish (std::shared_ptr<Runner>);
     void collect();
 
-    struct Request { solder::Schematic s; double rate = 0; int factor = 2, block = 512; int id = 0; bool split = false; };
+    struct Request { solder::Schematic s; double rate = 0; SimQuality quality; int id = 0, drawing = 0; };
+    void request();
     struct Result { std::shared_ptr<Runner> r; std::vector<solder::Diagnostic> d; int id = 0; };
     juce::CriticalSection lock;                       // never taken by the audio thread's process()
     Request pending; bool hasPending = false;
     Result finished; bool hasFinished = false;
     solder::Schematic schematic, good;                 // good: the last one that could be built
-    double hostRate = 0; int maxBlock = 512, osChoice = 0; bool split = false; std::atomic<int> requestId { 0 };
+    double hostRate = 0; int maxBlock = 512, drawing = 0; SimQuality wanted; std::atomic<int> requestId { 0 };
     std::atomic<bool> building { false };
 
     std::atomic<Runner*> next { nullptr };
     Runner *cur = nullptr, *prev = nullptr;           // audio thread only
-    int fadePos = 0, fadeLen = 1024;
+    int fadePos = 0, fadeLen = 1024, longFade = 1024, settle = 0;
     std::vector<float> fadeBuf, fadeRight;
     std::vector<std::shared_ptr<Runner>> alive;
     std::shared_ptr<Runner> shown;
