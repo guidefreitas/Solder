@@ -2,7 +2,7 @@
 import os
 
 class S:
-    def __init__(s,title,notes,cab=0,pedal=False): s.t=title; s.n=notes; s.cab=cab; s.pedal=pedal; s.p=[]; s.w=[]; s.dy=0; s.dx=0
+    def __init__(s,title,notes,cab=0,pedal=False,split=None): s.split=split; s.t=title; s.n=notes; s.cab=cab; s.pedal=pedal; s.p=[]; s.w=[]; s.dy=0; s.dx=0
     def part(s,id,name,x,y,rot=0,m=False,**k): s.p.append((id,name,x+s.dx,y+s.dy,rot,m,k))
     def R(s,name,x,y,v,rot=0,**k): s.part('R',name,x,y,rot,value=v,**k)
     def C(s,name,x,y,v,rot=0,**k): s.part('C',name,x,y,rot,value=v,**k)
@@ -14,7 +14,7 @@ class S:
             if a!=b: s.w.append((a[0]+s.dx,a[1]+s.dy,b[0]+s.dx,b[1]+s.dy))
     def save(s,f,OUT):
         q=lambda v:'"'+str(v).replace('\\','\\\\').replace('"','\\"').replace('\n','\\n')+'"' if (' ' in str(v) or str(v)=='' or '\n' in str(v) or '=' in str(v)) else str(v)
-        o=['solder 1','title '+q(s.t),'notes '+q(s.n),'kind pedal' if s.pedal else f'cab {s.cab}','']
+        o=['solder 1','title '+q(s.t),'notes '+q(s.n),'kind pedal' if s.pedal else f'cab {s.cab}']+(['split '+' '.join(s.split)] if s.split else [])+['']
         for id,n,x,y,r,m,k in s.p: o.append(f"part {id} {q(n)} {x} {y} r{r}{'m' if m else ''}"+''.join(f' {a}={q(b)}' for a,b in k.items()))
         o.append(''); o+=[f'wire {a} {b} {c} {d}' for a,b,c,d in s.w]
         os.makedirs(OUT,exist_ok=True); open(os.path.join(OUT,f),'w').write('\n'.join(o)+'\n')

@@ -64,7 +64,7 @@ public:
     std::function<void()> onEdit;           // the Circuit button
 private:
     void timerCallback() override;
-    juce::TextButton circuit { "Circuit" };
+    juce::TextButton circuit { "Circuit" }; juce::ToggleButton split; juce::Rectangle<int> splitText; juce::ParameterAttachment splitLink;
     struct Control { std::unique_ptr<juce::Slider> knob; std::unique_ptr<juce::ToggleButton> toggle; std::unique_ptr<juce::SliderParameterAttachment> ka; std::unique_ptr<juce::ParameterAttachment> ta; juce::String name; bool isSwitch = false; };
     SolderProcessor& proc; std::vector<Control> controls; juce::Rectangle<int> panel, cloth; juce::Image clothTexture; juce::String signature;
 };

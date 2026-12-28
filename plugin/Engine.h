@@ -3,7 +3,7 @@
 #pragma once
 #include <juce_dsp/juce_dsp.h>
 #include <juce_events/juce_events.h>
-#include "../core/Circuit.h"
+#include "../core/SplitCircuit.h"
 #include "../core/Variation.h"
 
 struct ScopeBuffer
@@ -35,7 +35,7 @@ template <class Entries> void dropGanged (Entries& e)
 class Runner
 {
 public:
-    static std::shared_ptr<Runner> create (const solder::Schematic&, double hostRate, int oversampling, int maxBlock, std::vector<solder::Diagnostic>&);
+    static std::shared_ptr<Runner> create (const solder::Schematic&, double hostRate, int oversampling, bool split, int maxBlock, std::vector<solder::Diagnostic>&);
 
     /** in/out are mono, output in units of full scale. */
     void process (const float* in, float* out, int n, const std::array<std::atomic<float>, 16>& knobs, double inputVolts, ScopeBuffer* scope, int probeNode) noexcept;
@@ -45,6 +45,7 @@ public:
     std::vector<Slot> slots;                          // panel controls in order, at most 16
 
     int latencySamples() const { return latency; }
+    bool isSplit() const { return circuit->isSplit(); }
     double internalRate() const { return rate; }
     float outputVolts() const { return (float) fullScale; }     // volts at the probe for an output of 1.0
     enum { queued = 0, live = 1, retired = 2 };
@@ -58,7 +59,7 @@ public:
 
 private:
     void setSlot (size_t) noexcept;
-    std::unique_ptr<solder::Circuit> circuit;
+    std::unique_ptr<solder::SplitCircuit> circuit;
     std::unique_ptr<juce::dsp::Oversampling<double>> os;
     juce::AudioBuffer<double> buf;
     std::array<float, 16> smooth {};
@@ -79,6 +80,8 @@ public:
     /** Build right now, on the calling thread (used when the host prepares playback). */
     void prepare (double hostRate, int maxBlock, int oversamplingChoice);
     void setOversampling (int choice);
+    /** Simulate the preamp and the power amp separately, on amps that say where they can be cut. */
+    void setSplit (bool);
     static int factorFor (int choice, double hostRate);
 
     void process (const float* in, float* out, int n, double inputVolts) noexcept;
@@ -103,13 +106,13 @@ private:
     void publish (std::shared_ptr<Runner>);
     void collect();
 
-    struct Request { solder::Schematic s; double rate = 0; int factor = 2, block = 512; int id = 0; };
+    struct Request { solder::Schematic s; double rate = 0; int factor = 2, block = 512; int id = 0; bool split = false; };
     struct Result { std::shared_ptr<Runner> r; std::vector<solder::Diagnostic> d; int id = 0; };
     juce::CriticalSection lock;                       // never taken by the audio thread's process()
     Request pending; bool hasPending = false;
     Result finished; bool hasFinished = false;
     solder::Schematic schematic;
-    double hostRate = 0; int maxBlock = 512, osChoice = 0; std::atomic<int> requestId { 0 };
+    double hostRate = 0; int maxBlock = 512, osChoice = 0; bool split = false; std::atomic<int> requestId { 0 };
     std::atomic<bool> building { false };
 
     std::atomic<Runner*> next { nullptr };
