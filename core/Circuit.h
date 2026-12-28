@@ -88,7 +88,7 @@ public:
 private:
     Circuit() = default;
 
-    enum class Dev { Triode, Pentode, VacDiode, Diode, BJT, JFET, OpAmp, Core, Opto };
+    enum class Dev { Triode, Pentode, VacDiode, Diode, BJT, JFET, OpAmp, Core, Opto, VCA };
     struct Device { Device (Dev kd, int p) : kind (kd), port (p) {} Dev kind; int port = 0; double k[16] = {}; double st[2] = {}; std::string part; std::vector<std::string> twins; double avgV = 0, avgI = 0, avgS = 0, avgP = 0, pmax = 0; };
     struct TriodeBatch { int port[4]; double k[36]; };          // four tubes, solved side by side: k[n * 4 + tube]
     struct Port   { int a, b; };

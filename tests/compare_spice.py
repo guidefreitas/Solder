@@ -52,7 +52,9 @@ cases=[('AA964 clean','01 Fender Princeton AA964.solder',.05,440,['Volume=4']),
        ('ODR-Mini 2 full','../pedals/07 Nobels ODR-Mini 2.solder',.2,220,['Drive=10','Bass cut=5']),
        ('Rangemaster','../pedals/08 Dallas Rangemaster.solder',.1,440,['Boost=10']),
        ('Schaffer','../pedals/09 SoloDallas Schaffer Replica.solder',.1,330,[]),
-       ('Schaffer full','../pedals/09 SoloDallas Schaffer Replica.solder',.3,330,['Boost=10','Limiter=8'])]
+       ('Schaffer full','../pedals/09 SoloDallas Schaffer Replica.solder',.3,330,['Boost=10','Limiter=8']),
+       ('NS-2 open','../pedals/10 Boss NS-2 Noise Suppressor.solder',.1,330,[]),
+       ('NS-2 half open','../pedals/10 Boss NS-2 Noise Suppressor.solder',.03,440,['Threshold=10'])]
 if os.environ.get('ONLY'): cases=[c for c in cases if c[0] in os.environ['ONLY'].split(',')]
 res=[]
 for name,f,a,fr,k in cases:

@@ -112,7 +112,7 @@ int main()
             std::printf ("  %-6s gain 100: %.3f at %.1f kHz | slew %.2f V/us | swings to %.2f V of 9\n", a.m, at / low, corner / 1000, steepest / 1e6, top);
         }
     }
-    for (auto* f : { "01 Tube Screamer TS-808.solder", "02 Boss SD-1 Super Overdrive.solder", "03 ProCo RAT.solder", "04 Fuzz Face.solder", "05 Starter pedal.solder", "06 Klon Centaur.solder", "07 Nobels ODR-Mini 2.solder", "08 Dallas Rangemaster.solder", "09 SoloDallas Schaffer Replica.solder" })
+    for (auto* f : { "01 Tube Screamer TS-808.solder", "02 Boss SD-1 Super Overdrive.solder", "03 ProCo RAT.solder", "04 Fuzz Face.solder", "05 Starter pedal.solder", "06 Klon Centaur.solder", "07 Nobels ODR-Mini 2.solder", "08 Dallas Rangemaster.solder", "09 SoloDallas Schaffer Replica.solder", "10 Boss NS-2 Noise Suppressor.solder" })
     {
         auto s = loadFrom (PEDAL_DIR, f); CHECK (s.pedal, "%s isn't marked as a pedal", f); Schematic t; std::string e; CHECK (Schematic::fromText (s.toText(), t, e) && t.toText() == s.toText() && t.pedal, "round trip %s", f);
         std::vector<Diagnostic> d; auto c = Circuit::build (s, d); CHECK (c != nullptr, "build %s", f); for (auto& x : d) CHECK (false, "%s %s: %s", f, x.part.c_str(), x.message.c_str()); if (! c) continue; CHECK (c->controls().size() <= 8, "%s has too many knobs", f);
@@ -141,6 +141,24 @@ int main()
         std::printf ("  Rangemaster: collector %.2f V, %.1f dB at 2.5 kHz, %.1f dB at 100 Hz\n", vc, treble, low); CHECK (std::abs (vc + 7) < 0.3, "Rangemaster collector at %g V", vc); CHECK (treble > 22 && treble < 36 && treble > low + 15, "Rangemaster gain: %g and %g dB", treble, low);
         auto h = open ("09 SoloDallas Schaffer Replica.solder", s); double held[2]; for (int i : { 0, 1 }) { set (*h, "Limiter", i); gain (*h, 1000, 0.001); const double quiet = gain (*h, 1000, 0.001); held[i] = quiet - gain (*h, 1000, 0.3); }
         std::printf ("  Schaffer: 0.3 V is held back %.1f dB with Limiter at 0, %.1f dB at 10\n", held[0], held[1]); CHECK (held[0] < 3 && held[1] > held[0] + 6, "Schaffer limiter: %g and %g dB", held[0], held[1]);
+        // Boss NS-2: normal volume when open, nearly silent on hum below the threshold, and Decay sets how long it takes to close
+        double closed[2], open1 = 0, high = 0; for (int i : { 0, 1 })
+        {
+            auto b = open ("10 Boss NS-2 Noise Suppressor.solder", s); set (*b, "Decay", i); set (*b, "Threshold", 0.9); open1 = gain (*b, 1000, 0.3); high = gain (*b, 8000, 0.1);
+            closed[i] = 9; for (int k = 0; k < 20 && closed[i] == 9; ++k) if (gain (*b, 100, 0.0003) < -20) closed[i] = 0.4 * (k + 1);
+        }
+        std::printf ("  NS-2: %.1f dB open at 1 kHz, %.1f dB at 8 kHz; closes by 20 dB within %.1f s with Decay at 0, %.1f s at 10\n", open1, high, closed[0], closed[1]); CHECK (std::abs (open1) < 1 && std::abs (high) < 1 && closed[0] < 1 && closed[1] > 2, "NS-2: %g and %g dB, %g and %g s", open1, high, closed[0], closed[1]);
+        for (double th : { 0.2, 0.9 }) { auto b = open ("10 Boss NS-2 Noise Suppressor.solder", s); set (*b, "Threshold", th); set (*b, "Decay", 0); gain (*b, 1000, 0.001); gain (*b, 1000, 0.001); const double g = gain (*b, 1000, 0.001); CHECK (th < 0.5 ? std::abs (g) < 1 : g < -10, "NS-2 with Threshold at %g: %g dB on 1 mV", th * 10, g); }
+    }
+    {   // The volume chip on its own, wired as in Mitsubishi's M5207L01 data sheet: 10k in, 20k out gives 100 % at 1 V, 50 % halfway and next to nothing at 0 V. A zener holds its voltage
+        auto run = [] (const std::string& text) { Schematic q; std::string e; CHECK (Schematic::fromText ("solder 1\ntitle t\n" + text, q, e), "%s", e.c_str()); std::vector<Diagnostic> d; auto c = Circuit::build (q, d); CHECK (c != nullptr, "test circuit"); for (auto& x : d) std::printf ("   %s %s\n", x.part.c_str(), x.message.c_str()); if (c) { c->prepare (96000); c->warmUp (0.5); } return c; };
+        for (auto [vc, want] : { std::pair { 1.0, 1.0 }, { 0.52, 0.5 }, { 0.0, 0.0 } })
+        {
+            auto c = run ("part IN J1 0 0 r0 rs=1\npart R RI 6 0 r0 value=10k\npart VCA U1 11 1 r0 vcc=9 vee=-9\npart VDC VC 8 6 r0 value=" + std::to_string (vc) + "\npart GND G1 8 8 r0\npart GND G2 14 2 r0\npart R RO 16 2 r1 value=20k\npart GND G3 16 4 r0\npart OUT OUT1 20 0 r0 fs=1\nwire 2 0 4 0\nwire 8 2 8 4\nwire 14 0 18 0\nwire 16 0 16 0\n"); if (! c) continue;
+            double y = 0; for (int i = 0; i < 200; ++i) y = c->process (1.0); CHECK (std::abs (-y - want) < 0.005, "VCA at %g V: %g instead of %g", vc, -y, want);
+        }
+        auto z = run ("part IN J1 0 0 r0 rs=1\npart R R1 6 0 r0 value=1.4k\npart D D1 10 2 r3 model=RD3.0E\npart GND G1 10 4 r0\npart OUT OUT1 14 0 r0 fs=20\nwire 2 0 4 0\nwire 8 0 12 0\n");
+        if (z) { double up = 0, down = 0; for (int i = 0; i < 200; ++i) up = z->process (10); for (int i = 0; i < 200; ++i) down = z->process (-10); CHECK (std::abs (up - 3) < 0.03 && down < -0.6 && down > -0.8, "zener: %g and %g V", up, down); }
     }
     {   // Fender's AA964 chart: values are specified +/-20 %; hold the model to 12 %
         auto s = load (files[0]); std::vector<Diagnostic> d; auto c = Circuit::build (s, d); c->prepare (96000); c->warmUp(); auto v = dc (*c);

@@ -40,7 +40,9 @@ void drawPartSymbol (juce::Graphics& g, const Part& part, PF org, float u, juce:
             break;
         }
         case PartType::Rectifier: circle (0, 0, 2); L ({ {-1,-3},{-1,-0.7f} }); L ({ {1,-3},{1,-0.7f} }); thick.startNewSubPath (-1.45f, -0.7f); thick.lineTo (-0.45f, -0.7f); thick.startNewSubPath (0.45f, -0.7f); thick.lineTo (1.45f, -0.7f); L ({ {0,3},{0,0.7f} }); L ({ {-0.9f,1.1f},{-0.9f,0.7f},{0.9f,0.7f},{0.9f,1.1f} }); break;
-        case PartType::Diode: L ({ {-2,0},{-0.6f,0} }); L ({ {2,0},{0.6f,0} }); fill.addTriangle (-0.6f, -0.65f, -0.6f, 0.65f, 0.6f, 0); thick.startNewSubPath (0.6f, -0.65f); thick.lineTo (0.6f, 0.65f); break;
+        case PartType::Diode: L ({ {-2,0},{-0.6f,0} }); L ({ {2,0},{0.6f,0} }); fill.addTriangle (-0.6f, -0.65f, -0.6f, 0.65f, 0.6f, 0); thick.startNewSubPath (0.6f, -0.65f); thick.lineTo (0.6f, 0.65f);
+            if (auto* m = findModel (part.get ("model"), ModelKind::Diode); m != nullptr && m->get ("bv") > 0) { thick.startNewSubPath (0.6f, -0.65f); thick.lineTo (0.3f, -0.85f); thick.startNewSubPath (0.6f, 0.65f); thick.lineTo (0.9f, 0.85f); }      // a zener's bent bar
+            break;
         case PartType::BJT:
         {
             auto* m = findModel (part.get ("model"), ModelKind::BJT); const bool pnp = m != nullptr && m->get ("pnp") > 0.5;
@@ -57,6 +59,7 @@ void drawPartSymbol (juce::Graphics& g, const Part& part, PF org, float u, juce:
             for (float y : { -0.6f, 0.6f }) { p.startNewSubPath (-1.9f, y); for (int i = 0; i <= 16; ++i) p.lineTo (-1.5f + 3.0f * (float) i / 16.0f, y + ((i & 1) ? 0.35f : -0.35f)); p.lineTo (1.9f, y); } break;
         case PartType::Optocoupler: p.addRoundedRectangle (-1.9f, -1.6f, 3.8f, 3.2f, 1.2f); circle (-1, 0, 0.7f); L ({ {-2,-2},{-1,-2},{-1,-0.25f} }); L ({ {-2,2},{-1,2},{-1,0.25f} }); thick.startNewSubPath (-1.4f, -0.25f); thick.lineTo (-0.6f, -0.25f); thick.startNewSubPath (-1.4f, 0.25f); thick.lineTo (-0.6f, 0.25f);
             L ({ {2,-2},{1,-2},{1,-0.95f} }); L ({ {2,2},{1,2},{1,0.95f} }); p.addRectangle (0.65f, -0.95f, 0.7f, 1.9f); arrow ({ 0.45f, -0.3f }, { 1, 0 }, 0.4f); arrow ({ 0.45f, 0.35f }, { 1, 0 }, 0.4f); L ({ {-0.15f,-0.3f},{0.2f,-0.3f} }); L ({ {-0.15f,0.35f},{0.2f,0.35f} }); break;
+        case PartType::VCA: p.startNewSubPath (-2, -2); p.lineTo (-2, 2); p.lineTo (2, 0); p.closeSubPath(); L ({ {-3,-1},{-2,-1} }); L ({ {-3,1},{-2,1} }); L ({ {3,-1},{0,-1} }); L ({ {3,1},{0,1} }); L ({ {-1.4f,0.9f},{-0.1f,-0.5f} }); arrow ({ -0.1f, -0.5f }, { 0.68f, -0.73f }, 0.4f); break;
         case PartType::BucketBrigade: p.addRectangle (-2.4f, -1.7f, 4.8f, 3.4f); L ({ {-3,-1},{-2.4f,-1} }); L ({ {-3,1},{-2.4f,1} }); L ({ {3,-1},{2.4f,-1} }); L ({ {3,1},{2.4f,1} });
             for (float x : { -1.8f, -0.6f, 0.6f }) L ({ {x,-1.1f},{x + 0.15f,-0.1f},{x + 0.75f,-0.1f},{x + 0.9f,-1.1f} });       // buckets, and the clock that passes them on
             L ({ {-1.9f,1.1f},{-1.4f,1.1f},{-1.4f,0.5f},{-0.7f,0.5f},{-0.7f,1.1f},{0,1.1f},{0,0.5f},{0.7f,0.5f},{0.7f,1.1f},{1.4f,1.1f},{1.4f,0.5f},{1.9f,0.5f} }); break;
@@ -78,6 +81,7 @@ static juce::String valueText (const Part& p)
         case PartType::Pot: return juce::String (p.get ("value")) + (p.get ("taper") == "audio" ? " A" : (p.get ("taper") == "linear" ? " L" : " RA"));
         case PartType::Resistor: case PartType::Capacitor: case PartType::Inductor: return juce::String (p.get ("value"));
         case PartType::BucketBrigade: return juce::String (p.get ("dmin")) + " to " + juce::String (p.get ("dmax"));
+        case PartType::VCA: return "gain " + juce::String (p.get ("gain"));
         case PartType::Output: return p.get ("side") == "right" ? "right speaker" : "";
         case PartType::VDC: return juce::String (p.get ("value")) + " V"; case PartType::VAC: return juce::String (p.get ("value")) + " V~";
         case PartType::OutputTransformer: case PartType::Transformer: return juce::String (p.get ("zp")) + " : " + juce::String (p.get ("zs"));
@@ -222,7 +226,7 @@ void SchematicView::paint (juce::Graphics& g)
             if (p.type == PartType::Triode || p.type == PartType::Pentode || p.type == PartType::Rectifier) y = sb.getY() - fs * (power ? 0.95f : 0.8f);
             if (p.type == PartType::OutputTransformer || p.type == PartType::Transformer || p.type == PartType::PowerTransformer || p.type == PartType::Speaker || p.type == PartType::SpringTank || p.type == PartType::Optocoupler || p.type == PartType::BucketBrigade || p.type == PartType::Input || p.type == PartType::Output) { x = sb.getX(); y = sb.getY() - fs * 2.1f; }
             if (p.type == PartType::BJT || p.type == PartType::JFET) { x += unit * 0.42f; y -= fs * 0.35f; }       // clear of the circle
-            if (p.type == PartType::OpAmp) { x = sb.getCentreX() - unit * 0.6f; y = sb.getBottom() + fs * 0.15f; }
+            if (p.type == PartType::OpAmp || p.type == PartType::VCA) { x = sb.getCentreX() - unit * 0.6f; y = sb.getBottom() + fs * 0.15f; }
             const auto just = leftSide ? juce::Justification::centredRight : juce::Justification::centredLeft;
             if (leftSide) x = toScreen ((float) p.x, 0).x - unit * (power ? 1.5f : 0.9f) - 140;
             int row = 0; auto put = [&] (const juce::String& t, const juce::Font& f, float a) { if (t.isEmpty()) return; g.setFont (f); g.setColour (c.withMultipliedAlpha (a)); g.drawText (t, juce::Rectangle<float> (x, y + (float) row++ * fs * 0.98f, 140, fs), just, false); };

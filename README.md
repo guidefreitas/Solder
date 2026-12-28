@@ -5,7 +5,7 @@ A guitar amp and pedal simulator that simulates the actual circuits. Every resis
 ![The amp page with panel controls, live tube readings and the input/output scope](docs/amp.png)
 
 - **Twenty-one amps, drawn part by part** from factory schematics (five from owners' and builders' drawings), and an editor for changing them or drawing your own.
-- **Eight pedals, simulated the same way**: Tube Screamer, SD-1, RAT, Fuzz Face, Klon Centaur, Nobels ODR-Mini 2, Rangemaster and Schaffer Replica, plus a starter circuit for building your own.
+- **Nine pedals, simulated the same way**: Tube Screamer, SD-1, RAT, Fuzz Face, Klon Centaur, Nobels ODR-Mini 2, Rangemaster, Schaffer Replica and the Boss NS-2 noise gate, plus a starter circuit for building your own.
 - **Real circuit simulation in real time.** The whole amp, power supply included, is solved as one system with the methods SPICE uses, and matches ngspice closely (figures below).
 - **Live measurements.** Click any wire for its voltage and waveform, watch tube currents and dissipation, and compare input and output on a two-channel scope.
 - **Cabinet, microphones and room, calculated from acoustics.** Choose the box size, open or closed back and one to four speakers, drag two mics around in front of it, add a room mic in a room you describe, and mix them. Your own impulse responses still work, alone or in the mix.
@@ -57,6 +57,7 @@ Each amp's notes list what isn't on the drawings and had to be estimated.
 | Nobels ODR-Mini 2 | No schematic of the Mini 2 is published. This is the ODR-1 from [Aion FX's Andromeda](https://aionfx.com/app/files/docs/andromeda_documentation.pdf) with the low cut from their [Nordland ODR-C tracing](https://aionfx.com/news/tracing-journal-nordland-odr-c-custom-overdrive/) |
 | Dallas Rangemaster (OC44) | Parts list published by ElectroSmash |
 | SoloDallas Schaffer Replica | The Storm version, from [Aion FX's tracing](https://aionfx.com/news/tracing-journal-solodallas-storm/) |
+| Boss NS-2 Noise Suppressor | Boss drawing (ET board 7510452000), and Mitsubishi's M5207L01 data sheet for its volume chip |
 | Starter pedal | A small op-amp distortion to build on |
 
 The Pedals page holds up to three, played left to right into the amp. Click a pedal's name to change it, the footswitch to turn it on or off, and **Circuit** to open its schematic.
@@ -67,7 +68,9 @@ The pedals start at about the same loudness as with them switched off, except th
 
 **Making your own:** click a pedal's name (or Add a pedal) and choose *New pedal from the starter circuit*. It opens on the Circuit page as a complete working pedal: input, op-amp gain stage with a Drive knob, clipping diodes, Level, output, and a 9 V supply with its 4.5 V midpoint. Its notes suggest first changes. Give a pot or switch a name and it becomes a knob on the pedal, up to eight, and a host-automatable parameter. Pedals save as text files in `Documents/Solder Pedals`.
 
-The electronic bypass switches of the TS-808 and SD-1 aren't drawn; the footswitch switches the whole pedal out, like true bypass. The Fuzz Face and Rangemaster drawings include a pickup and the guitar's volume knob, because the way they load the guitar is part of their sound.
+**The noise gate** goes first, before any distortion. Turn Threshold up until the noise between notes just disappears; further up it cuts off the ends of notes. Decay is how slowly it closes. At full Threshold it opens for about 50 mV, and at 8, where it starts, for about 2 mV. It takes about half as much processor time as the Mark IIC+, more than any other pedal.
+
+The electronic bypass switches of the TS-808, SD-1 and NS-2 aren't drawn; the footswitch switches the whole pedal out, like true bypass. The Fuzz Face and Rangemaster drawings include a pickup and the guitar's volume knob, because the way they load the guitar is part of their sound.
 
 ## Install on a Mac
 
@@ -218,6 +221,7 @@ The 5150 has no such place, so it is cut at a resistor (`split R7 R61`) and the 
 - Power supply: mains sine, winding resistance, vacuum rectifier, filter capacitors, ripple.
 - Speaker: impedance from Thiele-Small data. Spring reverb: transducer coils in the circuit, springs as a dispersive delay model.
 - Optocoupler (Deluxe Reverb tremolo): a neon lamp that strikes at one voltage and goes out at a lower one, and a light-dependent resistor that reacts in milliseconds and recovers ever more slowly in the dark.
+- Volume chip (NS-2): the output current is the input current times the control voltage, with the gain, the end of its range and the output swing from the data sheet.
 - Delay chip (JC-120 chorus): a bucket brigade that passes the signal on with every tick of a clock, and the slow oscillator that moves the clock is part of the circuit.
 - Stereo: an amp can have a second output for the right speaker. The JC-120 plays its dry signal through the left speaker and the chorus through the right one, and each cabinet microphone hears both from where it stands. The room microphone gets the two mixed. Pedals and NAM models have one output, so next to a NAM model the amp is mixed to mono.
 
@@ -235,7 +239,7 @@ The 5150 has no such place, so it is cut at a resistor (`split R7 R61`) and the 
 - Bassman 5F6-A and JTM45: supplies, plates and bias within 10 % of the voltages on their drawings, leaving out two readings: the Bassman's phase inverter cathode, 26 % higher than drawn, and a JTM45 bias figure of 10.5 V, too low for KT66s at these voltages.
 - Hiwatt DR103: second stage plate 19 % and first stage plates 38 % above the drawing's figures. The bias is set to -42 V on purpose, not the drawing's -38 V, at which the modelled output tubes idle above their rating. The 1987 and OR120 drawings give no voltages to check.
 - JC-120 against ngspice at 96 kHz, chorus and reverb off: 0.03 % RMS error clean, 0.06 % with its distortion on. The delay chip and the reverb springs aren't SPICE parts, so those two are checked on their own.
-- Pedals against ngspice at 96 kHz: 0.05 to 0.2 % RMS error, and 0.6 to 0.7 % for the RAT and Fuzz Face at full distortion. The Klon, ODR-Mini 2, Rangemaster and Schaffer: 0.004 to 0.3 %, and 1.5 % for the Schaffer with its limiter working hard.
+- Pedals against ngspice at 96 kHz: 0.05 to 0.2 % RMS error, and 0.6 to 0.7 % for the RAT and Fuzz Face at full distortion. The Klon, ODR-Mini 2, Rangemaster and Schaffer: 0.004 to 0.3 %, and 1.5 % for the Schaffer with its limiter working hard. The NS-2: 0.3 % open, and 0.9 % while it is only partly open.
 - Rangemaster bias: collector at -6.8 V, where the published target is about -7 V.
 - Fuzz Face bias: Q1 at -0.6 V and Q2 at -4.9 V, where the published targets are -0.5 to -0.7 V and about -4.5 V.
 - Twin 5F8-A: supplies, bias and stage voltages within 5 % of the figures on Fender's schematic.
@@ -248,6 +252,7 @@ That shows the equations are solved correctly and the DC conditions are right. I
 Known limits:
 
 - The factory drawings don't give transformer internals. Those values are estimates (usually parts T1, T2, T3), and so are the reverb tank, the Deluxe Reverb's optocoupler, bias tap and speaker, the Champ's HT voltage and speaker, the AC4's speaker and winding voltage, and the 1987's and OR120's high voltage and bias. In the pedals, the ODR-Mini 2's bass parts, the Rangemaster's transistor gain and the Schaffer's optocoupler and output chip are estimates too; the optocoupler reacts faster than its data sheet says.
+- The NS-2 is drawn without its Send and Return loop, Mute mode and lights. How sharply its zener diode limits the listening circuit is an estimate.
 - The JC-120's power amps are simplified and their supply doesn't sag. How its delay chip's clock follows the control voltage is calculated from the clock chip's timing parts, not measured.
 - Pedals don't load each other or see the amp's input impedance, except where a drawing includes the load.
 - The cabinets are models, not measurements, and haven't been compared with recordings. The speaker models are corrected by up to about 10 dB towards typical published curves, and the microphone curves are drawn by hand from memory of the makers' charts. They are not data for one speaker or microphone. A good measured IR may still sound more real.

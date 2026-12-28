@@ -456,6 +456,14 @@ std::unique_ptr<Circuit> Circuit::build (const Schematic& sch, std::vector<Diagn
                 DeviceModel m; model (ModelKind::Diode, m); if (bad) break;
                 Device d (Dev::Diode, port (nt[0], nt[1])); d.part = p.name; d.k[0] = m.get ("is"); d.k[1] = 1 / (m.get ("n") * Vt); d.k[5] = 20; d.k[4] = std::log (d.k[5] / d.k[0]) / d.k[1];
                 c.devices.push_back (d);
+                if (const double bv = m.get ("bv"); bv > 0)
+                {
+                    // Breakdown: a second junction the other way round, behind a battery that puts 5 mA at the zener voltage
+                    const double nv = m.get ("nbv") * Vt, knee = nv * std::log (5e-3 / 1e-14);
+                    const int x = c.node(); vsrc (x, nt[0], 0.1, Src::DC, bv - knee, 0, 0, p.name + ".bv");
+                    Device z (Dev::Diode, port (nt[1], x)); z.part = p.name; z.k[0] = 1e-14; z.k[1] = 1 / nv; z.k[5] = 20; z.k[4] = std::log (z.k[5] / z.k[0]) / z.k[1];
+                    c.devices.push_back (z);
+                }
                 C (nt[0], nt[1], m.get ("cj"), p.name + ".cj");
                 G (nt[0], nt[1], 1e-8);         // reverse leakage; also keeps a winding behind a bridge from floating
                 break;
@@ -487,6 +495,18 @@ std::unique_ptr<Circuit> Circuit::build (const Schematic& sch, std::vector<Diagn
                 c.hasOpAmp = true; Device d (Dev::OpAmp, port (nt[0], nt[1])); port (nt[2], 0);
                 d.part = p.name; d.k[0] = 2 * pi * m.get ("gbw") / m.get ("slew"); d.k[1] = m.get ("slew"); d.k[2] = 2 * pi * m.get ("gbw") / m.get ("gain"); d.k[3] = (vcc + vee) / 2; d.k[4] = swing; d.k[5] = 1 / rout;
                 R (nt[2], 0, rout);
+                c.devices.push_back (d);
+                break;
+            }
+            case PartType::VCA:
+            {
+                const double gain = val ("gain", 0, 100), full = val ("full", -100, 100), zero = val ("zero", -100, 100), rin = val ("rin", 0.1, 1e6), vcc = val ("vcc", -100, 100), vee = val ("vee", -100, 100), drop = val ("drop", 0, 50);
+                if (bad) break;
+                if (std::abs (full - zero) < 1e-2) { error (p, "The control voltages for full gain and for no gain have to be different."); break; }
+                if (vcc - vee - 2 * drop < 0.2) { error (p, "The rails are too close together: the output has no room to move."); break; }
+                Device d (Dev::VCA, port (nt[0], nt[3])); port (nt[1], nt[3]); port (nt[2], 0);
+                d.part = p.name; d.k[0] = gain / rin; d.k[1] = zero; d.k[2] = 1 / (full - zero); d.k[3] = vcc - drop; d.k[4] = vee + drop;
+                R (nt[0], nt[3], rin); R (nt[1], nt[3], 1e7); R (nt[2], nt[3], 1e7);
                 c.devices.push_back (d);
                 break;
             }
@@ -995,10 +1015,21 @@ void Circuit::evalDevice (Device& d, const double* pv, double* i, double* Dm, in
             i[1] = d.st[0] * pv[1]; Dm[3] = 0; Dm[4] = d.st[0];
             return;
         }
+        case Dev::VCA:
+        {
+            // Output current = input current x control, which bottoms out softly at zero (about -100 dB). Near a rail the output stage runs out of volts.
+            constexpr double soft = 0.0065, w = 0.05, clamp = 0.05;
+            double c, dc, over, dOver, under, dUnder; softplus ((pv[1] - k[1]) * k[2] / soft, c, dc); c *= soft;
+            softplus ((pv[2] - k[3]) / w, over, dOver); softplus ((k[4] - pv[2]) / w, under, dUnder);
+            i[0] = i[1] = 0; for (int n = 0; n < 6; ++n) Dm[n] = 0;
+            i[2] = k[0] * pv[0] * c + clamp * w * (over - under);
+            Dm[6] = k[0] * c; Dm[7] = k[0] * pv[0] * dc * k[2]; Dm[8] = clamp * (dOver + dUnder);
+            return;
+        }
     }
 }
 
-static SOLDER_INLINE int portsOf (int kind) noexcept { static const int n[] = { 2, 3, 1, 1, 2, 2, 2, 1, 2 }; return n[kind]; }
+static SOLDER_INLINE int portsOf (int kind) noexcept { static const int n[] = { 2, 3, 1, 1, 2, 2, 2, 1, 2, 3 }; return n[kind]; }
 
 // Newton-Raphson on  v = p - Znn * i(v).
 // Solved for the port currents: (I + D Z) di = -D F, dv = -F - Z di. A port whose current isn't moving (an idle grid,
@@ -1138,6 +1169,7 @@ bool Circuit::solve (const double* p) noexcept
                 case Dev::Core:     worst = std::max (worst, d0 * (D[(size_t) (q * 3)] * zMax[(size_t) q] > 1e-5 ? 0.5 : 0.01)); break;
                 case Dev::OpAmp:    worst = std::max (worst, d0 * d.k[0] * 300); break;
                 case Dev::Opto:     if ((std::abs (v[(size_t) q]) > d.k[0]) != (std::abs (v[(size_t) q] + dv[q]) > d.k[0])) worst = std::max (worst, d0 * 20 * d.st[1]); break;      // straight lines either side of the corner
+                case Dev::VCA:      worst = std::max ({ worst, d0 * d.k[0] * std::abs (dv[q + 1] * d.k[2]) * 1e7, std::abs (dv[q + 1] * d.k[2]) * 300, D[(size_t) ((q + 2) * 3 + 2)] > 1e-6 ? std::abs (dv[q + 2]) * 100 : 0.0 }); break;      // exact but for the product, the corner at zero and the rails
                 case Dev::VacDiode: if (v[(size_t) q] > -1 || v[(size_t) q] + dv[q] > -1) worst = std::max (worst, d0 * 20); break;
                 case Dev::Diode:    if (v[(size_t) q] > -0.5 || v[(size_t) q] + dv[q] > -0.5) worst = std::max (worst, d0 * 500); break;
                 default:

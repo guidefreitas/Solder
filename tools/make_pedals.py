@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws the factory pedals. Values: Tube Screamer and SD-1 from the factory drawings, RAT, Fuzz Face and Rangemaster from published part lists, Klon, Nobels and Schaffer from published tracings."""
+"""Draws the factory pedals. Values: Tube Screamer and SD-1 from the factory drawings, RAT, Fuzz Face and Rangemaster from published part lists, Klon, Nobels and Schaffer from published tracings, NS-2 from the factory drawing."""
 import os
 from sheet import S
 OUT=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','pedals')
@@ -174,3 +174,33 @@ s.part('OPAMP','U2',94,29,model='LM386',vcc='4.5',vee='-4.5'); s.wire((91,30),(9
 s.C('C11',109,29,'10u'); s.wire((111,29),(112,29)); s.R('R12',114,29,'10'); s.wire((116,29),(119,29),(119,30)); s.part('POT','P3',119,32,3,True,value='1k',taper='linear',knob='Level',order=3,set=1); s.wire((119,34),(119,36)); s.gnd(119,36); s.wire((121,32),(125,32)); s.part('OUT','OUT1',127,32,fs='2')
 supply(s,66,('R13','10k'),('R14','10k'),('C14','10u'),'4.5V',('C12','10u'))
 s.save('09 SoloDallas Schaffer Replica.solder',OUT)
+
+# ------------------------------------------------------------------ Boss NS-2
+s=S('Boss NS-2 Noise Suppressor','A noise gate, 1987. It listens to the guitar and turns the volume down when the playing stops, so the hiss and hum of a high-gain sound don\'t fill the gaps. Put it first, before any distortion.\n\nThreshold is how loud the guitar has to be to open it: turn it up until the noise just disappears, no further, or it cuts off the ends of notes. Decay is how slowly it closes.\n\nThe upper row is the sound: buffers and one volume chip (U1), with the treble raised before it and lowered after it to hide the chip\'s own hiss. The lower row is the listener: a preamp whose gain is the Threshold knob, a full-wave rectifier, and C19, which remembers how loud the last peak was and empties through the Decay knob. U1 turns up in a straight line with the voltage on its control pin and U4B stops it at normal volume.\n\nValues are from Boss\'s own drawing (ET board 7510452000), and U1\'s behaviour from Mitsubishi\'s M5207L01 data sheet. The drawing doesn\'t say how sharp the zener D6 is or how U1 is phased; both are estimates. 2SK184 and 2SC1815 stand in for the 2SK117 and 2SC2240, and 1N34A for the 1S188FM.\n\nLeft out, because they change nothing you can hear and make it much lighter to simulate: the footswitch electronics with the Mute mode (use the footswitch on the Pedals page) and the buffer after them, the lights, the Send and Return jacks with their buffers, and a follower between D10 and D11. The 4.5 V and 5.55 V supplies are drawn as plain sources.',pedal=True)
+def follower(s,q,x,y,re,rv,model='2SC1815'):
+    """Emitter or source follower with its input at (x,y). The output is at (x+2,y+3)."""
+    s.part('JFET' if model.startswith('2SK') else 'BJT',q,x+2,y,model=model); s.wire((x+2,y-2),(x+2,y-4)); s.net(x+2,y-4,'9V'); s.wire((x+2,y+2),(x+2,y+3)); drop(s,'R',re,x+2,y+3,rv,None)
+# the sound
+s.part('IN','J1',4,20,rs='1k'); s.wire((6,20),(7,20)); s.R('R4',9,20,'10k'); s.wire((11,20),(12,20)); s.C('C2',14,20,'0.047u'); s.wire((16,20),(20,20)); drop(s,'R','R6',18,20,'1M','4.5V'); follower(s,'Q1',20,20,'R56','4.7k','2SK184')
+s.wire((22,23),(27,23)); s.wire((25,23),(25,20)); s.net(25,20,'Listen'); s.dx=-27; s.wire((54,23),(54,26)); s.C('C9',56,26,'10u'); s.wire((58,26),(62,26)); s.R('R20',64,26,'47k'); s.wire((66,26),(75,26)); s.wire((60,26),(60,20),(62,20)); s.R('R19',64,20,'4.7k'); s.wire((66,20),(67,20)); s.C('C11',69,20,'0.0047u'); s.wire((71,20),(73,20),(73,26))
+s.part('OPAMP','U2B',78,27,2,True,model='4558',vcc='9',vee='0'); s.wire((75,28),(74,28),(74,30)); V(s,'4.5V',74,30); s.wire((81,27),(85,27)); s.wire((73,20),(75,20)); s.R('R21',77,20,'47k'); s.wire((79,20),(83,20)); s.wire((73,20),(73,15),(75,15)); s.C('C16',77,15,'10p'); s.wire((79,15),(83,15),(83,20)); s.wire((83,20),(83,27))
+s.C('C25',87,27,'10u'); s.wire((89,27),(90,27)); s.R('R18',92,27,'2.2k'); s.wire((94,27),(97,27)); s.part('VCA','U1',100,28,gain='0.5',full='1',zero='0.04',vcc='9',vee='0'); s.wire((97,29),(95,29),(95,32)); s.net(95,32,'Control',2); s.wire((103,29),(104,29),(104,31)); V(s,'4.5V',104,31)
+s.wire((103,27),(114,27)); drop(s,'R','R15',107,27,'4.7k','4.5V'); s.wire((111,27),(111,29)); s.R('R16',111,31,'470',1); s.wire((111,33),(111,34)); s.C('C10',111,36,'0.047u',1); s.wire((111,38),(111,39)); s.gnd(111,39); follower(s,'Q9',114,27,'R17','4.7k')
+s.wire((116,30),(119,30)); s.C('C26',121,30,'1u'); s.wire((123,30),(129,30)); drop(s,'R','R14',126,30,'330k','4.5V'); s.C('C3',131,30,'1u'); s.wire((133,30),(137,30)); drop(s,'R','R1',135,30,'100k',None); s.R('R3',139,30,'1k'); s.wire((141,30),(143,30)); s.part('OUT','OUT1',145,30,fs='2'); s.dx=0
+# the listener: preamp
+s.dy=40
+s.net(6,20,'Listen',3); s.wire((6,20),(8,20)); s.C('C12',10,20,'0.047u'); s.wire((12,20),(17,20)); drop(s,'R','R22',14,20,'47k','4.5V'); s.part('OPAMP','U2A',20,21,model='4558',vcc='9',vee='0'); s.wire((17,22),(16,22),(16,33)); s.wire((23,21),(30,21))
+s.wire((16,33),(18,33)); s.R('R24',20,33,'2.2k'); s.wire((22,33),(23,33)); s.part('POT','VR1',25,33,0,value='1M',taper='reverse audio',mid='85',knob='Threshold',order=1,set=8); s.wire((27,33),(29,33)); s.wire((25,35),(29,35),(29,33)); s.wire((29,33),(29,21)); s.wire((16,29),(20,29)); s.C('C14',22,29,'100p'); s.wire((24,29),(29,29))
+s.wire((16,33),(16,36)); s.R('R23',16,38,'220',1); s.wire((16,40),(16,41)); s.C('C13',16,43,'10u',1); s.wire((16,45),(16,46)); s.gnd(16,46)
+# full-wave rectifier
+s.C('C15',32,21,'1u'); s.wire((34,21),(38,21)); s.R('R60',40,21,'10k'); s.wire((42,21),(48,21)); s.R('R26',50,21,'10k'); s.wire((52,21),(58,21)); s.R('R27',60,21,'10k'); s.wire((62,21),(67,21)); s.wire((36,21),(36,15),(48,15)); s.R('R25',50,15,'20k'); s.wire((52,15),(64,15),(64,21))
+s.wire((44,21),(44,33),(45,33)); s.part('OPAMP','U3A',48,34,2,True,model='LM358',vcc='9',vee='-1.5'); s.wire((45,35),(44,35),(44,37)); V(s,'4.5V',44,37); s.wire((51,34),(55,34)); s.wire((55,21),(55,22)); s.part('D','D7',55,24,1,model='1N4148'); s.wire((55,26),(55,34)); s.wire((44,28),(47,28)); s.part('D','D8',49,28,2,model='1N4148'); s.wire((51,28),(55,28)); s.wire((44,31),(47,31)); s.C('C18',49,31,'47p'); s.wire((51,31),(55,31))
+s.part('OPAMP','U3B',70,22,2,True,model='LM358',vcc='9',vee='-1.5'); s.wire((67,23),(66,23),(66,25)); V(s,'4.5V',66,25); s.wire((73,22),(80,22)); s.wire((64,15),(68,15)); s.R('R28',70,15,'100k'); s.wire((72,15),(76,15)); s.wire((64,15),(64,11),(68,11)); s.part('D','D6',70,11,model='RD3.0E'); s.wire((72,11),(76,11)); s.wire((64,11),(64,7),(68,7)); s.C('C17',70,7,'0.001u'); s.wire((72,7),(76,7),(76,11),(76,15)); s.wire((76,15),(76,22))
+# peak memory and decay
+s.part('D','D10',82,22,model='1N4148'); s.wire((84,22),(89,22)); drop(s,'R','R30',87,22,'47k',None); s.part('D','D11',91,22,model='1N4148'); s.wire((93,22),(101,22)); drop(s,'C','C19',97,22,'4.7u',None); s.part('D','D2',103,22,model='RD5.6E'); s.wire((105,22),(119,22),(119,23),(123,23)); s.wire((116,22),(116,9),(111,9)); s.part('POT','VR2',109,9,2,value='250k',taper='audio',mid='15',knob='Decay',order=2,set=1); s.wire((109,7),(109,5),(113,5),(113,9)); s.wire((107,9),(104,9)); s.R('R29',102,9,'4.7k',2); s.wire((100,9),(96,9)); s.part('D','D9',94,9,2,model='1N34A'); s.wire((92,9),(78,9),(78,22))
+s.part('OPAMP','U4B',126,24,model='LM358',vcc='9',vee='-1.5'); s.wire((123,25),(122,25),(122,31),(139,31)); s.wire((129,24),(131,24)); s.part('D','D12',133,24,2,model='1N4148'); s.wire((135,24),(139,24)); s.wire((139,21),(139,31)); s.R('R35',139,19,'10k',1); s.wire((139,17),(139,15)); s.net(139,15,'5.55V'); s.wire((139,27),(143,27)); s.net(143,27,'Control',1)
+# supplies
+s.dy=92
+for x,n,v in ((6,'B1','9'),(16,'VREF','4.5'),(26,'VMAX','5.55')): s.net(x,0,v+'V'); s.wire((x,0),(x,2)); s.part('VDC',n,x,4,value=v,rs='0'); s.wire((x,6),(x,8)); s.gnd(x,8)
+s.dy=0
+s.save('10 Boss NS-2 Noise Suppressor.solder',OUT)

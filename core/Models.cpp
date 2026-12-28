@@ -59,6 +59,9 @@ const std::vector<DeviceModel>& modelLibrary()
         diode ("1N34A",  "Germanium signal diode",        2.0e-7,  1.30, 0),
         diode ("BAT42",  "Small Schottky diode",          5.0e-8,  1.03, 0),
         diode ("LED Red", "Red LED",                      9.3e-20, 1.70, 0),
+        // Zeners: voltage from the data sheet at 5 mA
+        { "RD3.0E",  ModelKind::Diode, "Zener, 3.0 V", { {"is",1.0e-14},{"n",1.0},{"cj",0},{"bv",3.0},{"nbv",2.0} } },
+        { "RD5.6E",  ModelKind::Diode, "Zener, 5.6 V", { {"is",1.0e-14},{"n",1.0},{"cj",0},{"bv",5.6},{"nbv",1.0} } },
         { "2N3904",  ModelKind::BJT, "NPN silicon, medium gain", { {"is",6.73e-15},{"bf",300},{"br",0.74},{"n",1.0},{"pnp",0} } },
         { "2N5088",  ModelKind::BJT, "NPN silicon, high gain",   { {"is",5.91e-15},{"bf",700},{"br",1.27},{"n",1.0},{"pnp",0} } },
         { "2SC1815", ModelKind::BJT, "NPN silicon, Japanese pedals",{ {"is",2.0e-14},{"bf",400},{"br",3.4},{"n",1.0},{"pnp",0} } },
@@ -80,6 +83,7 @@ const std::vector<DeviceModel>& modelLibrary()
         { "BA15218", ModelKind::OpAmp, "Dual bipolar, low noise (Roland)",         { {"gain",3.0e5},{"gbw",10.0e6},{"slew",3.0e6},{"drop",1.2},{"rout",50} } },
         { "Power amp", ModelKind::OpAmp, "A whole transistor power amp",          { {"gain",1.0e5},{"gbw",5.0e6},{"slew",15.0e6},{"drop",4.0},{"rout",0.15} } },
         { "LM741",   ModelKind::OpAmp, "General purpose, slow",                    { {"gain",2.0e5},{"gbw",1.0e6},{"slew",0.5e6},{"drop",1.2},{"rout",75} } },
+        { "LM358",   ModelKind::OpAmp, "Single-supply type, slow (M5223)",         { {"gain",1.0e5},{"gbw",1.0e6},{"slew",0.5e6},{"drop",1.5},{"rout",100} } },
         { "LM386",   ModelKind::OpAmp, "Small power amplifier; add its internal feedback", { {"gain",1.0e4},{"gbw",6.0e6},{"slew",2.0e6},{"drop",0.9},{"rout",1} } },
     };
     return lib;
@@ -91,7 +95,7 @@ const DeviceModel* findModel (const std::string& name, ModelKind kind)
     std::string n = norm (name);
     if (n == "ECC83") n = "12AX7"; else if (n == "ECC81") n = "12AT7"; else if (n == "ECC82") n = "12AU7";
     else if (n == "5AR4") n = "GZ34"; else if (n == "6V6") n = "6V6GT"; else if (n == "6L6") n = "6L6GC"; else if (n == "6BQ5") n = "EL84"; else if (n == "6CA7") n = "EL34"; else if (n == "6267") n = "EF86"; else if (n == "6V4") n = "EZ80";
-    else if (n == "1N914" || n == "MA150") n = "1N4148"; else if (n == "RC4558" || n == "JRC4558") n = "4558"; else if (n == "TL071" || n == "TL074") n = "TL072";
+    else if (n == "1N914" || n == "MA150" || n == "1SS133") n = "1N4148"; else if (n == "RC4558" || n == "JRC4558") n = "4558"; else if (n == "M5218") n = "4558"; else if (n == "M5223") n = "LM358"; else if (n == "TL071" || n == "TL074") n = "TL072";
     else if (n == "5Y3") n = "5Y3GT"; else if (n == "5U4") n = "5U4GB";
     for (auto& m : modelLibrary())
         if (m.kind == kind && norm (m.name) == n) return &m;

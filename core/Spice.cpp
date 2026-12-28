@@ -106,7 +106,9 @@ std::string exportSpice (const Schematic& s, const SpiceOptions& opt)
                 for (int k = 0; k < 2; ++k) o << "B" << id << (k ? "b " : "a ") << n[(size_t) k] << " " << n[2] << " I = " << m.get ("perv") << "*pow(max(V(" << n[(size_t) k] << "," << n[2] << "),0),1.5) + 1e-9*V(" << n[(size_t) k] << "," << n[2] << ")\n";
                 break;
             }
-            case PartType::Diode: { const auto m = model (ModelKind::Diode); if (done.insert ("D" + id).second) sub << ".model D" << id << " D(IS=" << m.get ("is") << " N=" << m.get ("n") << ")\n"; o << "D" << id << " " << n[0] << " " << n[1] << " D" << id << "\n"; R (p.name + "_leak", n[0], n[1], 1e8); C (p.name + ".cj", n[0], n[1], m.get ("cj")); break; }
+            case PartType::Diode: { const auto m = model (ModelKind::Diode); if (done.insert ("D" + id).second) sub << ".model D" << id << " D(IS=" << m.get ("is") << " N=" << m.get ("n") << ")\n"; o << "D" << id << " " << n[0] << " " << n[1] << " D" << id << "\n";
+                if (const double bv = m.get ("bv"); bv > 0) { const auto x = fresh(); sub << ".model DZ" << id << " D(IS=1e-14 N=" << m.get ("nbv") << ")\n"; o << "V" << id << "z " << x << " " << n[0] << " " << bv - m.get ("nbv") * 0.02585 * std::log (5e-3 / 1e-14) << "\nD" << id << "z " << n[1] << " " << x << " DZ" << id << "\n"; }
+                R (p.name + "_leak", n[0], n[1], 1e8); C (p.name + ".cj", n[0], n[1], m.get ("cj")); break; }
             case PartType::BJT:   { const auto m = model (ModelKind::BJT); sub << ".model Q" << id << (m.get ("pnp") > 0.5 ? " PNP" : " NPN") << "(IS=" << m.get ("is") << " BF=" << m.get ("bf") << " BR=" << m.get ("br") << ")\n"; o << "Q" << id << " " << n[0] << " " << n[1] << " " << n[2] << " Q" << id << "\n"; break; }
             case PartType::JFET:  { const auto m = model (ModelKind::JFET); sub << ".model J" << id << " NJF(BETA=" << m.get ("beta") << " VTO=" << m.get ("vto") << " LAMBDA=" << m.get ("lambda") << ")\n"; o << "J" << id << " " << n[0] << " " << n[1] << " " << n[2] << " J" << id << "\n"; break; }
             case PartType::OpAmp:
@@ -115,6 +117,14 @@ std::string exportSpice (const Schematic& s, const SpiceOptions& opt)
                 const auto m = model (ModelKind::OpAmp); const auto x = fresh(), y = fresh(); const double gm = 2 * pi * m.get ("gbw") * 1e-9, im = m.get ("slew") * 1e-9, mid = (val ("vcc") + val ("vee")) / 2, sw = (val ("vcc") - val ("vee")) / 2 - m.get ("drop");
                 o << "B" << id << " 0 " << x << " I = " << im << "*tanh(" << gm / im << "*V(" << n[0] << "," << n[1] << ")) - 1*max(V(" << x << ")-" << sw << ",0) + 1*max(-V(" << x << ")-" << sw << ",0)\n";
                 C (p.name + ".comp", x, "0", 1e-9); R (p.name + "_gain", x, "0", m.get ("gain") / gm); o << "Bo" << id << " " << y << " 0 V = V(" << x << ") + " << mid << "\n"; R (p.name + "_ro", y, n[2], m.get ("rout")); break;
+            }
+            case PartType::VCA:
+            {
+                const double soft = 0.0065; auto plus = [] (const std::string& x) { return "(max(" + x + ",0)+ln(1+exp(-min(abs(" + x + "),60))))"; };       // ln(1+exp(x)) without the overflow
+                auto num = [] (double v) { std::ostringstream q; q.precision (12); q << v; return q.str(); }; const double span = val ("full") - val ("zero");
+                o << "B" << id << " " << n[2] << " 0 I = " << val ("gain") / val ("rin") * soft << "*V(" << n[0] << "," << n[3] << ")*" << plus ("((V(" + n[1] + "," + n[3] + ")-" + num (val ("zero")) + ")/" + num (span * soft) + ")")
+                  << " + 0.0025*(" << plus ("((V(" + n[2] + ")-" + num (val ("vcc") - val ("drop")) + ")/0.05)") << "-" << plus ("((" + num (val ("vee") + val ("drop")) + "-V(" + n[2] + "))/0.05)") << ")\n";
+                R (p.name + "_in", n[0], n[3], val ("rin")); R (p.name + "_c", n[1], n[3], 1e7); R (p.name + "_o", n[2], n[3], 1e7); break;
             }
             case PartType::OutputTransformer: case PartType::Transformer:
             {
