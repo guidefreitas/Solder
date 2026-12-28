@@ -43,6 +43,7 @@ const std::vector<DeviceModel>& modelLibrary()
         pentode ("EL34",  "Power pentode, 25 W plate (6CA7)",             10.515, 1.411, 1159.7,  59.57, 14, 5.96e-4,  5110, 15.2e-12, 1.1e-12, 25.0),
         pentode ("6550",  "Beam power tube, 42 W plate (Koren fit)",       7.9,   1.35,   890.0,  60.0,  24, 0.0,     21000, 14.0e-12, 0.85e-12, 42.0),
         pentode ("KT88",  "Beam power tube, 42 W plate (Koren fit)",       8.8,   1.35,   730.0,  32.0,  16, 0.0,     21000, 14.0e-12, 0.85e-12, 42.0),
+        pentode ("KT66",  "Beam tetrode, 25 W plate (first Marshalls)",    7.997, 1.397, 2036.3,  34.33, 16, 3.88e-4, 19322, 14.5e-12, 1.1e-12, 25.0),
         // Small-signal pentode: fitted to its datasheet's resistance-coupled tables (tools/fit_ef86.py)
         pentode ("EF86",  "Low-noise preamp pentode (6267)",             38.805, 1.110, 1615.5, 220.82, 10, 1.97e-5,  6255,  3.8e-12, 0.05e-12, 1.0),
         // Rectifiers: from rated tube voltage drop

@@ -57,7 +57,7 @@ std::string exportSpice (const Schematic& s, const SpiceOptions& opt)
                 R (p.name + "_a", n[0], n[1], r * (1 - w) + rm); R (p.name + "_b", n[1], n[2], r * w + rm);
                 break;
             }
-            case PartType::Switch: { const bool inv = p.get ("on") == "open"; const double x = control ((p.get ("set") == "closed") != inv ? 1 : 0); R (p.name, n[0], n[1], ((x > 0.5) != inv) ? 0.05 : 1e9); break; }
+            case PartType::Switch: { const bool inv = p.get ("on") == "open"; const SwitchSetting sw (p); const double x = control (sw.value); R (p.name, n[0], n[1], ((x > sw.threshold) != inv) ? 0.05 : 1e9); break; }
             case PartType::VDC: { auto a = fresh(); o << "V" << id << " " << a << " " << n[1] << " DC " << val ("value") << "\n"; R (p.name + "_rs", n[0], a, val ("rs")); break; }
             case PartType::VAC: { auto a = fresh(); o << "V" << id << " " << a << " " << n[1] << " SIN(0 " << val ("value") * std::sqrt (2.0) << " " << val ("freq") << " 0 0 " << opt.mainsPhase * 360 << ")\n"; R (p.name + "_rs", n[0], a, val ("rs")); break; }
             case PartType::PowerTransformer:

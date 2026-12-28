@@ -369,9 +369,9 @@ std::unique_ptr<Circuit> Circuit::build (const Schematic& sch, std::vector<Diagn
             {
                 const double order = val ("order", -1000, 1000);
                 if (bad) break;
-                const bool invert = p.get ("on") == "open", closed = p.get ("set") == "closed";
-                c.controlInfos.push_back ({ p.name, p.get ("knob"), closed != invert ? 1.0 : 0.0, order, true });
-                VarR vr { nt[0], nt[1], (int) c.controlInfos.size() - 1, 2, 0.05, 0.5, 0 }; vr.invert = invert;
+                const bool invert = p.get ("on") == "open"; const SwitchSetting sw (p);
+                c.controlInfos.push_back ({ p.name, p.get ("knob"), sw.value, order, true, sw.steps });
+                VarR vr { nt[0], nt[1], (int) c.controlInfos.size() - 1, 2, 0.05, 0.5, 0 }; vr.invert = invert; vr.threshold = sw.threshold;
                 c.vars.push_back (vr);
                 break;
             }
@@ -526,7 +526,7 @@ std::unique_ptr<Circuit> Circuit::build (const Schematic& sch, std::vector<Diagn
 double Circuit::varConductance (const VarR& r) const
 {
     const double x = std::min (1.0, std::max (0.0, controlValues[(size_t) r.control]));
-    if (r.role == 2) return ((x > 0.5) != r.invert) ? 1.0 / r.r : 1.0 / r.offR;
+    if (r.role == 2) return ((x > r.threshold) != r.invert) ? 1.0 / r.r : 1.0 / r.offR;
     double w = x;                                      // fraction of the track below the wiper
     if (r.taper != 0 && std::abs (r.mid - 0.5) > 1e-3)
     {

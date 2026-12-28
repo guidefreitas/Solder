@@ -21,6 +21,7 @@ struct ControlInfo
     double defaultValue = 0.5;   // 0..1
     double order = 0;
     bool isSwitch = false;
+    int steps = 2;               // positions of a rotary switch; 2 is plain on/off
 };
 
 struct Diagnostic { bool error = false; std::string part, message; };
@@ -76,7 +77,7 @@ private:
     struct TriodeBatch { int port[4]; double k[36]; };          // four tubes, solved side by side: k[n * 4 + tube]
     struct Port   { int a, b; };
     struct State  { int a, b; bool inductor; double value; std::string key; double phys = 0; };
-    struct VarR   { int a, b; int control; int role; double r, mid; int taper; double offR = 1e9; bool invert = false; };
+    struct VarR   { int a, b; int control; int role; double r, mid; int taper; double offR = 1e9; bool invert = false; double threshold = 0.5; };
     enum class Src { DC, AC, In, Spring };
     struct Source { int a, b; Src kind; double amp; double freq; int index; std::string part; };  // Norton current amp*x injected into a, out of b
     struct Cond   { int a, b; double g; };

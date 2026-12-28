@@ -2,6 +2,7 @@
 #include "Units.h"
 #include <sstream>
 #include <algorithm>
+#include <cmath>
 #include <functional>
 #include <set>
 
@@ -24,8 +25,8 @@ static std::vector<PartDef> buildDefs()
     d.push_back ({ PartType::Pot, "POT", "Potentiometer", "P", "Controls", "Appears as a knob on the amp panel when it has a knob name. Pin 3 is the clockwise (10) end.",
                    { {"3",-2,0},{"w",0,2},{"1",2,0} }, { num ("value","Resistance","ohm","1M"), cho ("taper","Taper","audio",{"linear","audio","reverse audio"}),
                      num ("mid","Resistance at half turn","%","15"), txt ("knob","Knob name",""), num ("order","Panel position","","0"), num ("set","Setting (0-10)","","5") }, -2,-1,2,2 });
-    d.push_back ({ PartType::Switch, "SW", "Switch", "S", "Controls", "On/off switch. Appears on the amp panel when it has a name.",
-                   { {"1",-2,0},{"2",2,0} }, { txt ("knob","Panel name",""), num ("order","Panel position","","0"), cho ("set","Default","open",{"open","closed"}), cho ("on","Panel 'on' means","closed",{"closed","open"}) }, -2,-1,2,1 });
+    d.push_back ({ PartType::Switch, "SW", "Switch", "S", "Controls", "On/off switch. Appears on the amp panel when it has a name. For a rotary switch, give several of these the same panel name and more than two positions; each one is on from its own position upwards.",
+                   { {"1",-2,0},{"2",2,0} }, { txt ("knob","Panel name",""), num ("order","Panel position","","0"), cho ("set","Default","open",{"open","closed"}), cho ("on","Panel 'on' means","closed",{"closed","open"}), num ("steps","Positions (2 = on/off)","","2"), num ("from","On from position","","2"), num ("pos","Rotary setting","","1") }, -2,-1,2,1 });
     d.push_back ({ PartType::VDC, "VDC", "DC supply", "V", "Sources", "Ideal DC voltage with internal resistance.", { {"+",0,-2},{"-",0,2} }, { num ("value","Voltage","V","300"), num ("rs","Internal resistance","ohm","0.1") }, -1,-2,1,2 });
     d.push_back ({ PartType::VAC, "VAC", "AC supply", "V", "Sources", "Sine source (RMS volts).", { {"+",0,-2},{"-",0,2} }, { num ("value","Voltage (RMS)","V","6.3"), num ("freq","Frequency","Hz","60"), num ("rs","Internal resistance","ohm","1") }, -1,-2,1,2 });
     d.push_back ({ PartType::Input, "IN", "Guitar input", "J", "Input / output", "Where the instrument signal enters.", { {"tip",2,0} }, { num ("rs","Source resistance","ohm","1k") }, -2,-1,2,1 });
@@ -77,6 +78,14 @@ Point Part::transform (int px, int py) const
     return { x + px, y + py };
 }
 Point Part::pin (int i) const { auto& p = partDef (type).pins[(size_t) i]; return transform (p.x, p.y); }
+
+SwitchSetting::SwitchSetting (const Part& p)
+{
+    auto num = [&] (const char* k, double lo, double hi) { double v = lo; parseValue (p.get (k), v); return std::clamp (std::round (v), lo, hi); };
+    steps = (int) num ("steps", 2, 24);
+    threshold = (num ("from", 1, steps) - 1.5) / (steps - 1);
+    value = steps > 2 ? (num ("pos", 1, steps) - 1) / (steps - 1) : (p.get ("set") == "closed") != (p.get ("on") == "open") ? 1.0 : 0.0;
+}
 
 static bool onSegment (const Wire& w, Point p)
 {

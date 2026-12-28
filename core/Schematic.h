@@ -48,6 +48,13 @@ struct Part
 
 struct Wire { int x1 = 0, y1 = 0, x2 = 0, y2 = 0; };
 
+/** A switch on the panel: plain on/off, or one contact of a rotary switch that is on from position `from` of `steps`. */
+struct SwitchSetting
+{
+    int steps = 2; double threshold = 0.5, value = 0;   // value: the saved setting, 0..1
+    explicit SwitchSetting (const Part&);
+};
+
 struct Netlist
 {
     // pinNet[part][pin] = net index; net 0 is ground

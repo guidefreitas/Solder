@@ -247,9 +247,9 @@ AmpPage::AmpPage (SolderProcessor& p) : proc (p), splitLink (*p.params.getParame
 void AmpPage::timerCallback() { if (isShowing()) repaint (cloth); }
 void AmpPage::rebuild()
 {
-    struct E { double order; juce::String part, label; bool sw; }; std::vector<E> e; juce::String sig;
-    for (auto& q : proc.amp().schematic().parts) if ((q.type == PartType::Pot || q.type == PartType::Switch) && ! q.get ("knob").empty()) e.push_back ({ juce::String (q.get ("order")).getDoubleValue(), juce::String (q.name), juce::String::fromUTF8 (q.get ("knob").c_str()), q.type == PartType::Switch });
-    std::stable_sort (e.begin(), e.end(), [] (auto& a, auto& b) { return a.order < b.order; }); dropGanged (e); if (e.size() > 16) e.resize (16); for (auto& x : e) sig << x.part << x.label << (int) x.sw << ";";
+    struct E { double order; juce::String part, label; bool sw; int steps; }; std::vector<E> e; juce::String sig;
+    for (auto& q : proc.amp().schematic().parts) if ((q.type == PartType::Pot || q.type == PartType::Switch) && ! q.get ("knob").empty()) e.push_back ({ juce::String (q.get ("order")).getDoubleValue(), juce::String (q.name), juce::String::fromUTF8 (q.get ("knob").c_str()), q.type == PartType::Switch, q.type == PartType::Switch ? SwitchSetting (q).steps : 0 });
+    std::stable_sort (e.begin(), e.end(), [] (auto& a, auto& b) { return a.order < b.order; }); dropGanged (e); if (e.size() > 16) e.resize (16); for (auto& x : e) sig << x.part << x.label << (int) x.sw << x.steps << ";";
     const auto& sch = proc.amp().schematic(); const bool can = canSplit (sch);
     split.setVisible (! sch.splitSignal.empty()); split.setEnabled (can);
     split.setTooltip (can ? "Simulates the preamp and the power amp as two circuits. Uses about a third less processor time and adds no delay. The sound differs very slightly from the full simulation."
@@ -258,7 +258,7 @@ void AmpPage::rebuild()
     for (size_t i = 0; i < e.size(); ++i)
     {
         Control c; c.name = e[i].label; c.isSwitch = e[i].sw; auto& prm = *proc.knobParams[i];
-        if (c.isSwitch)
+        if (c.isSwitch && e[i].steps == 2)
         {
             c.toggle = std::make_unique<juce::ToggleButton> (""); c.toggle->setTitle (c.name); auto* t = c.toggle.get();
             c.ta = std::make_unique<juce::ParameterAttachment> (prm, [t] (float v) { t->setToggleState (v > 0.5f, juce::dontSendNotification); }); auto* a = c.ta.get(); t->onClick = [t, a] { a->setValueAsCompleteGesture (t->getToggleState() ? 1.0f : 0.0f); }; c.ta->sendInitialUpdate(); addAndMakeVisible (*c.toggle);
@@ -266,7 +266,7 @@ void AmpPage::rebuild()
         else
         {
             c.knob = std::make_unique<juce::Slider> (juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox); c.knob->getProperties().set ("panel", true); c.knob->setTitle (c.name); c.knob->setPopupDisplayEnabled (true, true, this); c.knob->setWantsKeyboardFocus (true);
-            c.ka = std::make_unique<juce::SliderParameterAttachment> (prm, *c.knob); c.knob->setDoubleClickReturnValue (true, 0.5); addAndMakeVisible (*c.knob);
+            if (e[i].steps > 2) { c.knob->getProperties().set ("steps", e[i].steps); c.ta = attachRotary (prm, *c.knob, e[i].steps); } else { c.ka = std::make_unique<juce::SliderParameterAttachment> (prm, *c.knob); c.knob->setDoubleClickReturnValue (true, 0.5); } addAndMakeVisible (*c.knob);
         }
         controls.push_back (std::move (c));
     }
