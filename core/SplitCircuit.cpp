@@ -137,11 +137,15 @@ void SplitCircuit::warmUp (double seconds)
         amps = (supply - keep (preVolts, pre->capacitorVolts (preSense))) * conductance;
     }
     if (! loads) return;
-    // How much a change in the preamp's output comes back through the current it draws, within one sample. The extrapolation triples it.
+    // How much a change in the preamp's output comes back through the current it draws, within one sample. Well before it could feed on
+    // itself the two halves stop sounding like the whole amp: at 0.02 to 0.05 the difference is about 45 dB down, at 0.075 it is 34 dB down, at 0.11 it is as loud as the signal.
+    // Supply ripple moves both sides meanwhile, so each change is measured against where the last two samples were heading.
     load = loadBefore = 0; auto idle = [this] { pre->setDcCurrent (preLoad, 0); return pre->process (0); };
-    const double x = idle(), probeAmps = 1e-6, probeVolts = 1e-2; pre->setDcCurrent (preLoad, probeAmps); const double ohms = (pre->process (0) - x) / probeAmps; idle();
-    main->process (x); const double before = drawnFrom (x); main->process (x + probeVolts); const double siemens = (drawnFrom (x + probeVolts) - before) / probeVolts; main->process (x);
-    stable = 3 * std::abs (ohms * siemens) < 0.6; load = loadBefore = before;
+    const double probeAmps = 1e-6, probeVolts = 1e-2; double x0 = idle(), x = idle(); pre->setDcCurrent (preLoad, probeAmps); const double ohms = (pre->process (0) - (2 * x - x0)) / probeAmps; idle();
+    auto draw = [this] (double volts) { main->process (volts); return drawnFrom (volts); };
+    for (int i = 0; i < 8; ++i) draw (x);
+    const double i0 = draw (x), before = draw (x), siemens = (draw (x + probeVolts) - (2 * before - i0)) / probeVolts; draw (x);
+    stable = std::abs (ohms * siemens) < 0.08; load = loadBefore = before;
 }
 
 void SplitCircuit::takeOver (SplitCircuit& from) noexcept
