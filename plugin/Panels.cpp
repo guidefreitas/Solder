@@ -17,7 +17,7 @@ struct Palette::Item : public juce::Button
         const float u = juce::jmin (6.5f, juce::jmin (area.getWidth() / (w + 1.0f), area.getHeight() / (h + 1.2f)));
         drawPartSymbol (g, p, area.getCentre() - juce::Point<float> ((float) (d.x0 + d.x1) / 2, (float) (d.y0 + d.y1) / 2 + (type == PartType::Ground ? 0.3f : 0.0f)) * u, u, theme::ink, 1.2f);
         g.setFont (theme::font (11.5f, 500)); g.setColour (theme::ink);
-        static const std::map<PartType, const char*> shortName { { PartType::OutputTransformer, "Push-pull OT" }, { PartType::Transformer, "Transformer" }, { PartType::PowerTransformer, "Power trans." }, { PartType::Pentode, "Pentode" }, { PartType::Rectifier, "Rectifier" }, { PartType::Pot, "Pot" }, { PartType::BJT, "BJT" }, { PartType::SpringTank, "Spring tank" }, { PartType::Speaker, "Speaker" } };
+        static const std::map<PartType, const char*> shortName { { PartType::OutputTransformer, "Push-pull OT" }, { PartType::Transformer, "Transformer" }, { PartType::PowerTransformer, "Power trans." }, { PartType::Pentode, "Pentode" }, { PartType::Rectifier, "Rectifier" }, { PartType::Pot, "Pot" }, { PartType::BJT, "BJT" }, { PartType::SpringTank, "Spring tank" }, { PartType::Speaker, "Speaker" }, { PartType::Optocoupler, "Optocoupler" } };
         auto it = shortName.find (type);
         g.drawText (it != shortName.end() ? it->second : d.title, r, juce::Justification::centred, false);
     }
@@ -42,7 +42,7 @@ struct Palette::Content : public juce::Component
 Palette::Palette (std::function<void (PartType)> cb) : content (std::make_unique<Content>())
 {
     static const PartType order[] = { PartType::Resistor, PartType::Capacitor, PartType::Inductor, PartType::Pot, PartType::Switch, PartType::Triode, PartType::Pentode, PartType::Rectifier, PartType::Ground, PartType::Label,
-        PartType::OutputTransformer, PartType::Transformer, PartType::PowerTransformer, PartType::VDC, PartType::VAC, PartType::Input, PartType::Output, PartType::Speaker, PartType::SpringTank, PartType::Diode, PartType::BJT, PartType::JFET, PartType::OpAmp };
+        PartType::OutputTransformer, PartType::Transformer, PartType::PowerTransformer, PartType::VDC, PartType::VAC, PartType::Input, PartType::Output, PartType::Speaker, PartType::SpringTank, PartType::Diode, PartType::BJT, PartType::JFET, PartType::OpAmp, PartType::Optocoupler };
     for (auto t : order) { auto i = std::make_unique<Item> (t); i->onClick = [cb, t] { cb (t); }; content->addAndMakeVisible (*i); content->items.push_back (std::move (i)); }
     vp.setViewedComponent (content.get(), false); vp.setScrollBarsShown (true, false); vp.setScrollBarThickness (8); addAndMakeVisible (vp);
 }
@@ -198,7 +198,7 @@ void PartsTable::refresh()
     internal = true; table.updateContent(); const int sel = view.selectedPart(); const auto it = std::find (order.begin(), order.end(), sel); if (it != order.end()) table.selectRow ((int) (it - order.begin())); else table.deselectAllRows(); internal = false; table.repaint();
 }
 void PartsTable::resized() { table.setBounds (getLocalBounds()); table.getHeader().resizeAllColumnsToFit (getWidth() - 10); }
-static const char* mainKey (PartType t) { for (auto& p : partDef (t).params) { const std::string k (p.key); if (k == "value" || k == "model" || k == "zp" || k == "re" || k == "decay" || k == "fs" || k == "rs") return p.key; } return ""; }
+static const char* mainKey (PartType t) { for (auto& p : partDef (t).params) { const std::string k (p.key); if (k == "value" || k == "model" || k == "zp" || k == "re" || k == "decay" || k == "fs" || k == "rs" || k == "rlit") return p.key; } return ""; }
 void PartsTable::paintRowBackground (juce::Graphics& g, int row, int, int, bool sel) { g.fillAll (sel ? theme::blue : (row & 1 ? theme::enamel : theme::enamelLo)); }
 void PartsTable::paintCell (juce::Graphics& g, int row, int col, int w, int h, bool)
 {
@@ -302,7 +302,7 @@ void AmpPage::paint (juce::Graphics& g)
     auto run = proc.amp().engine.current();
     if (run == nullptr) { return; }
     const int n = (int) run->tubes.size(); if (n == 0) return;
-    const int colsN = n > 6 ? 2 : 1, rows = (n + colsN - 1) / colsN, colW = 330, rh = 22; auto card = juce::Rectangle<int> (colW * colsN + 30, rows * rh + 62).constrainedWithin (cloth.reduced (10)).withCentre (cloth.getCentre()).getIntersection (cloth.reduced (6));
+    const int colsN = n > 6 ? 2 : 1, rows = (n + colsN - 1) / colsN, colW = 330, rh = juce::jlimit (16, 22, (cloth.getHeight() - 82) / juce::jmax (1, rows)); auto card = juce::Rectangle<int> (colW * colsN + 30, rows * rh + 62).constrainedWithin (cloth.reduced (10)).withCentre (cloth.getCentre()).getIntersection (cloth.reduced (6));
     const juce::String notes = juce::String::fromUTF8 (proc.amp().schematic().notes.c_str());
     if (notes.isNotEmpty() && cloth.getWidth() - card.getWidth() > 340)
     {
@@ -317,7 +317,7 @@ void AmpPage::paint (juce::Graphics& g)
     for (int c = 0; c < colsN; ++c) { const int x = in.getX() + c * colW; g.setFont (theme::font (12.5f, 500)); g.setColour (theme::inkSoft); int q = 0; for (auto* h : { "P-K volts", "mA", "watts" }) g.drawText (h, x + 98 + 66 * q++, top, 58, 18, juce::Justification::centredRight); }
     for (int i = 0; i < n; ++i)
     {
-        auto& t = *run->tubes[(size_t) i]; const int c = i / rows, x = in.getX() + c * colW, y = in.getY() + (i % rows) * rh; if (y + rh > card.getBottom()) break; juce::String model; for (auto& p : proc.amp().schematic().parts) if (t.part == juce::String::fromUTF8 (p.name.c_str())) model = p.get ("model");
+        auto& t = *run->tubes[(size_t) i]; const int c = i / rows, x = in.getX() + c * colW, y = in.getY() + (i % rows) * rh; if (y + rh > card.getBottom()) continue; juce::String model; for (auto& p : proc.amp().schematic().parts) if (t.part == juce::String::fromUTF8 (p.name.c_str())) model = p.get ("model");
         g.setColour (theme::ink); g.setFont (theme::font (15, 600)); g.drawText (t.part, x, y, 42, rh, juce::Justification::centredLeft); g.setFont (theme::font (14)); g.drawText (model, x + 42, y, 62, rh, juce::Justification::centredLeft);
         g.setFont (theme::mono (13.5f)); g.setColour (theme::pencil); g.drawText (juce::String (juce::roundToInt (t.volts.load())), x + 98, y, 58, rh, juce::Justification::centredRight); g.drawText (juce::String (t.amps.load() * 1000, 2), x + 164, y, 58, rh, juce::Justification::centredRight); g.drawText (juce::String (t.watts.load(), t.maxWatts > 5 ? 1 : 2), x + 230, y, 58, rh, juce::Justification::centredRight);
         const float f = juce::jlimit (0.0f, 1.0f, t.watts.load() / t.maxWatts); juce::Rectangle<float> m ((float) x + 296, (float) y + 5, 7, (float) rh - 10); g.setColour (theme::grid); g.fillRect (m); g.setColour (f > 0.99f ? theme::pencil : (f > 0.85f ? theme::amber : theme::ok.darker (0.3f))); g.fillRect (m.withTop (m.getBottom() - m.getHeight() * f));

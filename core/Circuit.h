@@ -65,7 +65,7 @@ public:
 private:
     Circuit() = default;
 
-    enum class Dev { Triode, Pentode, VacDiode, Diode, BJT, JFET, OpAmp, Core };
+    enum class Dev { Triode, Pentode, VacDiode, Diode, BJT, JFET, OpAmp, Core, Opto };
     struct Device { Device (Dev kd, int p) : kind (kd), port (p) {} Dev kind; int port = 0; double k[16] = {}; double st[2] = {}; std::string part; std::vector<std::string> twins; double avgV = 0, avgI = 0, avgS = 0, avgP = 0, pmax = 0; };
     struct Port   { int a, b; };
     struct State  { int a, b; bool inductor; double value; std::string key; double phys = 0; };

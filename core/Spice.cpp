@@ -144,6 +144,19 @@ std::string exportSpice (const Schematic& s, const SpiceOptions& opt)
                 R (p.name + "_ro", b, n[3], val ("zout") * 0.09); L (p.name + ".lo", b, n[2], val ("zout") * 0.995 / (2 * pi * 1000));
                 break;
             }
+            case PartType::Optocoupler:
+            {
+                // A switch with hysteresis decides whether the gas is lit, a 50 us lag ionises it, and a 1 F capacitor holds the LDR's conductance
+                const auto u = fresh(), a = fresh(), b = fresh(), g = "light_" + id, v = "V(" + n[0] + "," + n[1] + ")"; const double burn = val ("burn"), off = burn + 0.2, on = val ("strike"); auto was = [&] (const char* key, double def) { return opt.initialState && opt.initialState->count (p.name + key) ? opt.initialState->at (p.name + key) : def; };
+                const double ion = was (".lit", 0), light = was (".light", 1 / val ("rdark"));
+                sub << ".model N" << id << " SW(VT=" << (on + off) / 2 << " VH=" << (on - off) / 2 << " RON=1 ROFF=1e9)\n";
+                o << "B" << id << "u " << u << " 0 V = abs(" << v << ")\nV" << id << " " << id << "_one 0 1\nS" << id << " " << id << "_one " << a << " " << u << " 0 N" << id << (ion > 0.5 ? " ON" : " OFF") << "\nR" << id << "s " << a << " 0 1e5\n"
+                  << "B" << id << "i 0 " << b << " I = V(" << a << ")-V(" << b << ")\nC" << id << "i " << b << " 0 50u IC=" << ion << "\n"
+                  << "B" << id << "l " << n[0] << " " << n[1] << " I = V(" << b << ")*max(abs(" << v << ")-" << burn << ",0)/" << val ("rlamp") << "*sgn(" << v << ")+1e-9*" << v << "\n"
+                  << "B" << id << "g 0 " << g << " I = " << 1e3 * val ("rise") << "*(pow(" << 1 / val ("rdark") << "+pow(max(V(" << b << ")*max(abs(" << v << ")-" << burn << ",0)/" << val ("rlamp") << "*1e3,1e-9),0.7)/" << val ("rlit") << ",2)-V(" << g << ")*V(" << g << "))\nC" << id << "g " << g << " 0 1 IC=" << light << "\n"
+                  << "B" << id << "r " << n[2] << " " << n[3] << " I = V(" << g << ")*V(" << n[2] << "," << n[3] << ")\n";
+                break;
+            }
             default: break;
         }
     }

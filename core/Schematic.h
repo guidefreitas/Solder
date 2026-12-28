@@ -8,7 +8,7 @@
 namespace solder {
 
 enum class PartType { Resistor, Capacitor, Inductor, Pot, Switch, VDC, VAC, Input, Output, Triode, Pentode, Rectifier,
-                      Diode, BJT, JFET, OpAmp, OutputTransformer, Transformer, PowerTransformer, Speaker, SpringTank,
+                      Diode, BJT, JFET, OpAmp, OutputTransformer, Transformer, PowerTransformer, Speaker, SpringTank, Optocoupler,
                       Ground, Label, NumTypes };
 
 struct PinDef   { const char* name; int x, y; };

@@ -63,7 +63,7 @@ int main()
         s.unit = { 37, 0, 10, true }; applyUnit (s, &ch); for (auto& c : ch) if (c.what == "Emission") CHECK (c.percent < -5, "old tube %s gained emission", c.part.c_str());
         s.unit = { 5, 5, 5, true }; const auto only = applyUnit (s, &ch, "V4"); CHECK (ch.size() == 1 && ch[0].part == "V4", "varying one part changed %d", (int) ch.size());
     }
-    for (auto* f : { "01 Fender Princeton AA964.solder", "02 Fender Princeton Reverb AA1164.solder", "03 Fender Champ 5F1.solder", "04 Marshall JCM800 2203.solder", "05 Vox AC30 Top Boost.solder", "06 Fender Twin 5F8-A.solder", "07 Marshall 1959 Slash SIR 34-36.solder" })
+    for (auto* f : { "01 Fender Princeton AA964.solder", "02 Fender Princeton Reverb AA1164.solder", "03 Fender Champ 5F1.solder", "04 Marshall JCM800 2203.solder", "05 Vox AC30 Top Boost.solder", "06 Fender Twin 5F8-A.solder", "07 Marshall 1959 Slash SIR 34-36.solder", "09 Fender 65 Deluxe Reverb AB763.solder" })
     {
         const auto s = load (f); const auto ref = testPhrase (s); std::string line;
         for (auto un : { Unit { 1, 5, 0, true }, Unit { 2, 5, 0, true }, Unit { 3, 10, 10, true }, Unit { 4, 0, 10, true } })
@@ -76,7 +76,7 @@ int main()
         std::printf ("%-46s vs drawing:%s\n", f, line.c_str());
     }
 
-    const char* files[] = { "01 Fender Princeton AA964.solder", "02 Fender Princeton Reverb AA1164.solder", "03 Fender Champ 5F1.solder", "08 Starter - one gain stage.solder", "04 Marshall JCM800 2203.solder", "05 Vox AC30 Top Boost.solder", "06 Fender Twin 5F8-A.solder", "07 Marshall 1959 Slash SIR 34-36.solder" };
+    const char* files[] = { "01 Fender Princeton AA964.solder", "02 Fender Princeton Reverb AA1164.solder", "03 Fender Champ 5F1.solder", "08 Starter - one gain stage.solder", "04 Marshall JCM800 2203.solder", "05 Vox AC30 Top Boost.solder", "06 Fender Twin 5F8-A.solder", "07 Marshall 1959 Slash SIR 34-36.solder", "09 Fender 65 Deluxe Reverb AB763.solder" };
     for (auto* f : files)
     {
         auto s = load (f); Schematic t; std::string e; CHECK (Schematic::fromText (s.toText(), t, e) && t.toText() == s.toText(), "round trip %s", f);
@@ -136,6 +136,21 @@ int main()
         const int g = c->netlist().pinNet[(size_t) s.findPart ("V3")][1]; for (int i = 0; i < 96000 * 4; ++i) c->process (0);
         double lo = 1e9, hi = -1e9, prev = 0; int cross = 0; for (int i = 0; i < 96000 * 4; ++i) { c->process (0); const double x = c->probe (g); lo = std::min (lo, x); hi = std::max (hi, x); if (i && prev < -36 && x >= -36) ++cross; prev = x; }
         std::printf ("  tremolo: 6V6 bias swings %.1f to %.1f V, %.1f Hz\n", lo, hi, cross / 4.0); CHECK (hi - lo > 5 && cross / 4.0 > 2 && cross / 4.0 < 15, "tremolo");
+    }
+    {   // Fender's AB763 chart for the Deluxe Reverb. The tremolo tube's voltages are read with the tremolo running.
+        auto s = load ("09 Fender 65 Deluxe Reverb AB763.solder"); std::vector<Diagnostic> d; auto c = Circuit::build (s, d);
+        auto set = [&] (const char* name, double x) { for (size_t k = 0; k < c->controls().size(); ++k) if (c->controls()[k].label == name) c->setControl ((int) k, x); };
+        auto node = [&] (const char* part, int pin) { return c->netlist().pinNet[(size_t) s.findPart (part)][(size_t) pin]; };
+        set ("Vibrato", 1); set ("Intensity", 1); set ("Reverb", 0); set ("Volume", 0.3); c->prepare (48000); c->warmUp(); auto v = dc (*c, 1.0);
+        struct { const char* part; int pin; double volts; } chart[] = { {"V1A",0,180},{"V1A",2,1.3},{"V1B",0,180},{"V2A",0,170},{"V2A",2,1.3},{"V2B",0,170},{"V2B",2,1.3},{"V4A",0,170},{"V4B",0,180},{"V4B",2,1.3},{"V3",0,410},{"V3",2,8.7},{"V5A",0,270},{"V5A",2,2.1},{"V5B",0,345},{"V5B",2,17},{"V6A",0,170},{"V6B",0,180},{"V6A",2,77},{"V7",0,415},{"V7",1,-35},{"V8",0,415},{"C62",0,415},{"C63",0,325},{"C64",0,280} };
+        for (auto& q : chart) { const double x = v[std::to_string (node (q.part, q.pin))]; std::printf ("  %-4s %-8s factory %7.1f  model %7.2f  (%+.1f%%)\n", q.part, partDef (s.parts[(size_t) s.findPart (q.part)].type).pins[(size_t) q.pin].name, q.volts, x, 100 * (x / q.volts - 1)); CHECK (std::abs (x / q.volts - 1) < 0.20, "%s pin %d is %g V", q.part, q.pin, x); }
+        // The lamp flashes at a musical rate, each flash turns the sound well down, and with the switch off it stays dark
+        const double fs = 48000; auto run = [&] (double& deepest, int& flashes) { double e = 0, hi = 0, lo = 1e9; flashes = 0; bool lit = false; for (int i = 0; i < (int) (3 * fs); ++i) { const double y = c->process (0.01 * std::sin (2 * pi * 1000 * i / fs)); e += y * y; const double amps = (c->probe (node ("R58", 0)) - c->probe (node ("R58", 1))) / 100e3; if (std::abs (amps) > 5e-5 && ! lit) { lit = true; ++flashes; } else if (std::abs (amps) < 1e-5) lit = false; if (i % 240 == 239) { if (i > fs) { hi = std::max (hi, e); lo = std::min (lo, e); } e = 0; } } deepest = 10 * std::log10 (hi / lo); };
+        double depth = 0; int n = 0; run (depth, n); std::printf ("  tremolo: %.1f flashes a second, %.1f dB deep\n", n / 3.0, depth); CHECK (n > 9 && n < 36 && depth > 8 && depth < 25, "Deluxe Reverb tremolo: %d flashes in 3 s, %.1f dB", n, depth);
+        set ("Vibrato", 0); c->applyControls(); for (int i = 0; i < (int) (5 * fs); ++i) c->process (0); run (depth, n); CHECK (n == 0 && depth < 1, "tremolo off: %d flashes, %.1f dB", n, depth);
+        // The channel switch moves the guitar: only the channel it's plugged into may pass it
+        auto level = [&] { double e = 0; for (int i = 0; i < 9600; ++i) { const double y = c->process (0.01 * std::sin (2 * pi * 1000 * i / fs)); if (i >= 4800) e += y * y; } return 10 * std::log10 (e / 4800); };
+        set ("Volume", 0); set ("Normal volume", 0.5); c->applyControls(); const double off = level(); set ("Normal channel", 1); c->applyControls(); level(); const double on = level(); CHECK (on > off + 25, "normal channel: %.1f dB on, %.1f dB off", on, off);
     }
     {   // Every part type builds with its defaults, and bad input is reported rather than simulated
         for (int t = 0; t < (int) PartType::NumTypes; ++t)

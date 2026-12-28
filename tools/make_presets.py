@@ -74,9 +74,9 @@ def tmb(s,X,v,n,knobs,out):
     s.part('POT',n[5],X+12,26,3,True,value=pb,taper='audio',mid='15',knob='Bass',order=o[1],set=5); s.wire((X+14,26),(X+14,23),(X+12,23)); s.wire((X+12,28),(X+12,32))
     s.part('POT',n[6],X+12,34,1,value=pm,taper='linear',knob='Middle',order=o[2],set=6); s.wire((X+8,34),(X+10,34)); s.wire((X+12,36),(X+12,38)); s.gnd(X+12,38)
     s.wire((X+14,16),(X+out,16))
-def ltp(s,src,rail,t,cin,r1,r2,rk,n):
+def ltp(s,src,rail,t,cin,r1,r2,rk,n,model='12AX7'):
     """long-tailed pair: grids at (17,60) and (46,60), tail node at (31,71), outputs at y=44 (first tube) and y=56 (second)"""
-    s.net(8,60,src,3); s.wire((8,60),(10,60)); s.C(n[0],12,60,cin); s.wire((14,60),(19,60)); s.part('TRIODE',t[0],22,60,model='12AX7'); s.part('TRIODE',t[1],40,60,0,True,model='12AX7')
+    s.net(8,60,src,3); s.wire((8,60),(10,60)); s.C(n[0],12,60,cin); s.wire((14,60),(19,60)); s.part('TRIODE',t[0],22,60,model=model); s.part('TRIODE',t[1],40,60,0,True,model=model)
     s.R(n[1],22,52,r1,1); s.R(n[2],40,52,r2,1); s.wire((22,50),(22,48),(40,48),(40,50)); s.net(27,48,rail); s.wire((22,54),(22,57)); s.wire((40,54),(40,57)); s.wire((22,63),(22,65),(40,65),(40,63))
     s.R(n[3],31,68,rk,1); s.wire((31,65),(31,66)); s.wire((31,70),(31,71)); s.wire((31,71),(31,73)); s.wire((17,60),(17,64)); s.R(n[4],17,66,'1M',1); s.wire((17,68),(17,71),(46,71),(46,68)); s.R(n[5],46,66,'1M',1); s.wire((43,60),(52,60),(52,68)); s.wire((46,60),(46,64))
     s.wire((22,56),(33,56),(33,44),(56,44)); s.wire((40,56),(56,56))
@@ -205,7 +205,7 @@ marshall_psu(s,'10k','47k')
 s.save('04 Marshall JCM800 2203.solder',OUT)
 
 # ---------------------------------------------------------------- Vox AC30 Top Boost
-s=S('Vox AC30 Top Boost','Four cathode-biased EL84s with no negative feedback, and the Top Boost treble/bass circuit in the Brilliant channel. Link channels sends the guitar into both channels, like jumpering the inputs.\n\nComponent values are from the Vox Sound AC30 Top Boost circuit diagram of February 1971. It gives 10 V across the shared cathode resistor at idle and 12.5 V at 30 W.\n\nThe Vib-Trem channel is left out. Not on the drawing, so estimated: transformer internals (T1, T2) and most of the speaker data beyond its published resistance and resonance.',1)
+s=S('Vox AC30 Top Boost','Four cathode-biased EL84s with no negative feedback, and the Top Boost treble/bass circuit in the Brilliant channel. Link channels sends the guitar into both channels, like jumpering the inputs.\n\nComponent values are from the Vox Sound AC30 Top Boost circuit diagram of February 1971. It gives 10 V across the shared cathode resistor at idle and 12.5 V at 30 W.\n\nThe Vib-Trem channel is left out. Not on the drawing, so estimated: transformer internals (T1, T2) and most of the speaker data beyond its published resistance and resonance.',3)
 two_channels(s,('12AX7','V1A','V1B'),'220k',('1.5k','25u','R4','C1'),dict(leak=('R3','R14'),s1=('R1','R2'),s2=('R12','R13'),rp=('R5','R6'),c=('C3','C2')),(('VR2','Brilliant',2,5),('VR1','Normal',1,3),'470k'),('500p','0.047u'),'D')
 s.wire((38,20),(45,20)); s.wire((41,20),(41,21)); s.C('C13',41,23,'100p',1); s.wire((41,25),(41,26)); s.gnd(41,26); s.wire((38,48),(42,48)); s.R('R7',44,48,'220k'); s.wire((46,48),(49,48)); s.net(49,48,'MIX',1)
 s.part('TRIODE','V11A',48,20,model='12AX7'); s.R('R74',48,12,'100k',1); s.wire((48,8),(48,10)); s.wire((48,14),(48,17)); b=cathode_rc(s,48,23,'1.5k','25u','R76','C42'); s.wire((48,b),(48,b+1)); s.gnd(48,b+1)
@@ -227,7 +227,7 @@ x1+=10; s.net(x1,64,'K'); s.wire((x1,64),(x1,68)); s.R('R24',x1,70,'47',1); s.wi
 s.save('05 Vox AC30 Top Boost.solder',OUT)
 
 # ---------------------------------------------------------------- Fender Twin 5F8-A
-s=S('Fender Twin 5F8-A','The 1958-60 "high-powered" tweed Twin: 12AY7 input, cathode-follower tone stack with a middle control, long-tailed-pair phase inverter, four 5881s, GZ34. Link channels sends the guitar into both channels, like jumpering the inputs.\n\nComponent values are from Fender\'s 5F8-A schematic. Factory test voltages: B+ 397 V, screens 395 V, phase inverter supply 355 V, preamp supply 295 V, first stage plates 145 V, second stage plate and follower 165 V, phase inverter plates 230 and 225 V, bias -41 V; Fender allows +/-20%.\n\nNot on the drawing, so estimated: transformer and choke internals and the bias tap voltage (V20). The speakers are two Jensen P12Ns in parallel, from published data.',1)
+s=S('Fender Twin 5F8-A','The 1958-60 "high-powered" tweed Twin: 12AY7 input, cathode-follower tone stack with a middle control, long-tailed-pair phase inverter, four 5881s, GZ34. Link channels sends the guitar into both channels, like jumpering the inputs.\n\nComponent values are from Fender\'s 5F8-A schematic. Factory test voltages: B+ 397 V, screens 395 V, phase inverter supply 355 V, preamp supply 295 V, first stage plates 145 V, second stage plate and follower 165 V, phase inverter plates 230 and 225 V, bias -41 V; Fender allows +/-20%.\n\nNot on the drawing, so estimated: transformer and choke internals and the bias tap voltage (V20). The speakers are two Jensen P12Ns in parallel, from published data.',3)
 two_channels(s,('12AY7','V1A','V1B'),'100k',('820','250u','R3','C1'),dict(leak=('R1','R2'),s1=('R4','R5'),s2=('R6','R7'),rp=('R8','R9'),c=('C2','C3')),(('P1','Bright',2,6),('P2','Normal',1,4),'1M'),('0.02u','0.02u'),'W')
 s.wire((36,16),(41,16)); s.C('C4',41,18,'100p',1); s.wire((38,20),(44,20)); s.R('R10',46,20,'270k'); s.wire((48,20),(55,20)); s.wire((51,20),(51,23)); s.net(51,23,'MIX',2); s.wire((38,48),(42,48)); s.R('R11',44,48,'270k'); s.wire((46,48),(49,48)); s.net(49,48,'MIX',1)
 follower(s,58,'V2A','V2B','100k','820','100k','W',('R12','R13','R14'))
@@ -270,6 +270,60 @@ quad(s,(('V4','R31','R35'),('V5','R33','R37'),('V6','R32','R36'),('V7','R34','R3
 s.wire((120,58),(120,78),(60,78))
 marshall_psu(s,'8.2k','47k'); s.net(144,94,'X',3); s.wire((144,94),(147,94)); s.R('R42',149,94,'10k'); s.wire((151,94),(155,94),(155,98)); s.wire((155,91),(155,94)); s.net(155,91,'E'); s.C('C42',155,100,'47u',1); s.wire((155,102),(155,104)); s.gnd(155,104)
 s.save('07 Marshall 1959 Slash SIR 34-36.solder',OUT)
+
+# ---------------------------------------------------------------- '65 Deluxe Reverb AB763
+s=S("Fender '65 Deluxe Reverb AB763",'The blackface Deluxe Reverb of 1963-67, the amp the \'65 reissue copies: two channels, spring reverb, two 6V6GT at about 20 W, GZ34 rectifier. The tremolo is a neon lamp shining on a light-dependent resistor, which turns the Vibrato channel down on every flash.\n\nThe guitar goes into the Vibrato channel. The Normal channel switch moves it to the other one, which has its own knobs and no reverb or tremolo.\n\nComponent values are from Fender\'s AB763 schematic. Factory test voltages: plates 415 V, screens 415 V, phase inverter supply 325 V, preamp supply 280 V, preamp plates 170 to 180 V, phase inverter plates 170 and 180 V, bias -35 V; Fender allows +/-20%. The reissue\'s parts list has the same circuit with larger supply capacitors (47 and 22 uF for 32 and 16) and 0.022 uF for 0.02.\n\nNot on the drawing, so estimated: transformer and choke internals, the bias tap voltage (V20), the bias trimmer setting (RV2, set for -35 V), the reverb tank, the lamp and resistor inside the optocoupler (OP1), and the speaker, a typical American 12-inch ceramic.',1)
+def ab763_channel(s,v1,v2,n,knob,order,on,inp):
+    """one preamp channel: input switch, gain stage, tone stack, volume, second stage. n: number of the first R, C and P"""
+    R=lambda k: f'R{n+k}'; C=lambda k: f'C{n+k}'; P=lambda k: f'P{n+k}'
+    s.net(1,20,'GTR',3); s.wire((1,20),(2,20)); s.part('SW',inp,4,20,knob='Normal channel',order=8,on=on,set='open' if on=='closed' else 'closed'); s.wire((6,20),(10,20)); s.R(R(0),8,24,'1M',1); s.wire((8,20),(8,22)); s.wire((8,26),(8,28)); s.gnd(8,28)
+    s.R(R(1),13,18,'68k'); s.R(R(2),13,22,'68k'); s.wire((10,18),(10,22)); s.wire((10,18),(11,18)); s.wire((10,22),(11,22)); s.wire((15,18),(16,18),(16,22),(15,22)); s.wire((16,20),(19,20))
+    s.part('TRIODE',v1,22,20,model='7025'); s.R(R(3),22,12,'100k',1); s.wire((22,8),(22,10)); s.wire((22,14),(22,17)); b=cathode_rc(s,22,23,'1.5k','25u',R(4),C(0)); s.wire((22,b),(22,b+1)); s.gnd(22,b+1)
+    s.wire((22,16),(32,16),(32,18)); s.wire((32,16),(32,12),(36,12)); s.C(C(1),38,12,'250p'); s.R(R(5),32,20,'100k',1); s.wire((32,22),(36,22)); s.C(C(2),38,22,'0.1u'); s.wire((32,22),(32,30),(36,30)); s.C(C(3),38,30,'0.047u')
+    s.part('POT',P(0),44,16,3,True,value='250k',taper='audio',mid='15',knob=knob('treble'),order=order+1,set=6); s.wire((40,12),(44,12),(44,14)); s.wire((44,18),(44,24)); s.wire((40,22),(44,22))
+    s.part('POT',P(1),44,26,3,True,value='250k',taper='audio',mid='15',knob=knob('bass'),order=order+2,set=4); s.wire((46,26),(46,23),(44,23)); s.wire((44,28),(44,32)); s.wire((40,30),(44,30)); s.R(R(6),44,34,'6.8k',1); s.wire((44,36),(44,38)); s.gnd(44,38)
+    s.part('POT',P(2),50,20,3,True,value='1M',taper='audio',mid='15',knob=knob('volume'),order=order,set=4); s.wire((46,16),(50,16),(50,18)); s.wire((50,22),(50,25)); s.gnd(50,25); s.wire((52,20),(57,20))
+    s.part('TRIODE',v2,60,20,model='7025'); s.R(R(7),60,12,'100k',1); s.wire((60,8),(60,10)); s.wire((60,14),(60,17)); s.wire((22,8),(60,8)); s.net(40,8,'D'); s.wire((60,16),(65,16))
+s.part('IN','J1',4,4,rs='1k'); s.wire((6,4),(9,4)); s.net(9,4,'GTR',1)
+ab763_channel(s,'V1A','V1B',1,lambda k:'Normal '+k,9,'closed','S1'); s.wire((60,23),(60,26)); s.net(60,26,'KA',2)
+s.C('C5',67,16,'0.047u'); s.wire((69,16),(71,16)); s.R('R9',73,16,'220k'); s.wire((75,16),(77,16)); s.net(77,16,'MIX',1)
+# Vibrato channel, and the stage that adds the reverb
+s.dy=42
+ab763_channel(s,'V2A','V2B',11,str.capitalize,1,'open','S2'); s.C('C15',54,18,'47p',1); s.wire((50,16),(54,16)); b=cathode_rc(s,60,23,'820','25u','R19','C16'); s.wire((60,b),(60,b+1)); s.gnd(60,b+1); s.wire((60,25),(57,25)); s.net(57,25,'KA',3)
+s.C('C17',67,16,'0.02u'); s.wire((69,16),(76,16)); s.wire((72,16),(72,20)); s.net(72,20,'DRY',2); s.R('R20',78,16,'3.3M'); s.wire((74,16),(74,13),(76,13)); s.C('C18',78,13,'10p'); s.wire((80,13),(82,13),(82,24)); s.wire((80,16),(82,16)); s.wire((82,20),(85,20)); s.R('R21',82,26,'220k',1); s.wire((82,28),(82,30)); s.gnd(82,30); s.wire((82,22),(79,22)); s.net(79,22,'WET',3)
+s.part('TRIODE','V4B',88,20,model='7025'); s.R('R22',88,12,'100k',1); s.wire((88,8),(88,10)); s.net(88,8,'D'); s.wire((88,14),(88,17)); s.wire((88,23),(88,26)); s.net(88,26,'KE',2)
+s.wire((88,16),(92,16)); s.C('C19',94,16,'0.1u'); s.wire((96,16),(101,16)); s.wire((98,16),(98,20)); s.net(98,20,'TREM',2); s.R('R23',103,16,'220k'); s.wire((105,16),(107,16)); s.net(107,16,'MIX',1)
+# Spring reverb, top right
+s.dy=0; s.dx=82; Y=20
+s.net(8,Y,'DRY',3); s.wire((8,Y),(10,Y)); s.C('C30',12,Y,'500p'); s.wire((14,Y),(23,Y)); s.R('R40',18,Y+4,'1M',1); s.wire((18,Y),(18,Y+2)); s.wire((18,Y+6),(18,Y+8)); s.gnd(18,Y+8)
+s.part('TRIODE','V3',26,Y,model='12AT7',par='2'); b=cathode_rc(s,26,Y+3,'2.2k','25u','R41','C31'); s.wire((26,b),(26,b+1)); s.gnd(26,b+1)
+s.part('XFMR','T3',36,Y-6,zp='22.8k',zs='8',lp='20',ll='100m',rp='1.2k',rs='0.8',cp='100p',watts='3.5',fsat='120')
+s.wire((26,Y-3),(26,Y-4),(34,Y-4)); s.wire((34,Y-8),(31,Y-8),(31,Y-10)); s.net(31,Y-10,'HT2'); s.wire((38,Y-8),(42,Y-8),(42,Y-7),(47,Y-7)); s.wire((38,Y-4),(42,Y-4),(42,Y-5),(47,Y-5)); s.wire((42,Y-4),(42,Y-2)); s.gnd(42,Y-2)
+s.part('SPRING','RV1',50,Y-6,zin='8',zout='2250',decay='2.2',gain='0.15'); s.wire((53,Y-5),(55,Y-5),(55,Y-2)); s.gnd(55,Y-2); s.wire((53,Y-7),(58,Y-7),(58,Y),(65,Y)); s.R('R42',61,Y+4,'220k',1); s.wire((61,Y),(61,Y+2)); s.wire((61,Y+6),(61,Y+8)); s.gnd(61,Y+8)
+s.part('TRIODE','V4A',68,Y,model='7025'); s.R('R43',68,Y-8,'100k',1); s.net(68,Y-12,'D'); s.wire((68,Y-12),(68,Y-10)); s.wire((68,Y-6),(68,Y-3)); b=cathode_rc(s,68,Y+3,'820','25u','R44','C32'); s.wire((68,b),(68,b+1)); s.gnd(68,b+1); s.wire((68,Y+5),(65,Y+5)); s.net(65,Y+5,'KE',3)
+s.wire((68,Y-4),(74,Y-4)); s.C('C33',76,Y-4,'0.003u'); s.wire((78,Y-4),(82,Y-4),(82,Y-2)); s.part('POT','P20',82,Y,3,True,value='100k',taper='linear',knob='Reverb',order=4,set=3); s.wire((82,Y+2),(82,Y+4)); s.gnd(82,Y+4); s.wire((84,Y),(88,Y)); s.R('R45',90,Y,'470k'); s.wire((92,Y),(95,Y)); s.net(95,Y,'WET',1)
+# Tremolo, below it: oscillator, lamp driver, optocoupler
+s.dx=114; s.dy=46
+s.wire((12,12),(14,12)); s.R('R50',16,12,'1M'); s.wire((18,12),(22,12)); s.wire((20,12),(20,10)); s.net(20,10,'OSC'); s.C('C40',24,12,'0.01u'); s.wire((26,12),(28,12)); s.wire((20,12),(20,15)); s.C('C41',20,17,'0.01u',1); s.wire((20,19),(20,22)); s.wire((12,12),(12,25)); s.wire((12,22),(14,22)); s.R('R51',16,22,'1M'); s.wire((18,22),(31,22))
+s.wire((12,17),(10,17)); s.part('SW','S3',8,17,knob='Vibrato',order=7,set='open'); s.wire((6,17),(4,17),(4,19)); s.gnd(4,19); s.R('R52',12,27,'2.2M',1); s.wire((12,29),(12,31)); s.net(12,31,'NEG',2)
+s.part('POT','P21',27,6,3,True,value='3M',taper='reverse audio',mid='15',knob='Speed',order=5,set=5); s.wire((27,8),(27,12)); s.wire((29,6),(29,9),(27,9)); s.wire((27,4),(27,2),(25,2)); s.R('R53',23,2,'100k'); s.wire((21,2),(18,2),(18,3)); s.gnd(18,3)
+s.C('C42',30,12,'0.02u'); s.wire((32,12),(34,12)); s.part('TRIODE','V5A',34,22,model='12AX7'); s.wire((34,10),(34,19)); s.R('R54',34,8,'220k',1); s.wire((34,4),(34,6)); s.net(34,4,'HT2'); b=cathode_rc(s,34,25,'2.7k','25u','R55','C43'); s.wire((34,b),(34,b+1)); s.gnd(34,b+1)
+s.net(45,22,'OSC',3); s.wire((45,22),(47,22)); s.part('TRIODE','V5B',50,22,model='12AX7'); b=cathode_rc(s,50,25,'100k','25u','R56','C44'); s.wire((50,b),(50,b+1)); s.gnd(50,b+1); s.wire((50,10),(50,19)); s.wire((50,14),(56,14)); s.R('R57',50,8,'10M',1); s.wire((50,6),(50,4),(56,4)); s.R('R58',56,6,'100k',1); s.wire((56,2),(56,4)); s.net(56,2,'HT2'); s.wire((56,8),(56,10))
+s.part('OPTO','OP1',58,12); s.wire((60,10),(63,10),(63,11)); s.gnd(63,11); s.wire((60,14),(66,14)); s.part('POT','P22',68,14,1,value='50k',taper='reverse audio',mid='15',knob='Intensity',order=6,set=5); s.wire((68,9),(68,12)); s.net(68,9,'TREM'); s.wire((68,16),(68,18)); s.gnd(68,18)
+# Phase inverter and output stage
+s.dx=0; s.dy=48
+ltp(s,'MIX','C',('V6A','V6B'),'0.001u','82k','100k','470',('C50','R60','R61','R62','R63','R64'),'12AT7'); s.R('R65',31,75,'22k',1); s.wire((31,77),(31,81)); s.R('R66',31,83,'47',1); s.wire((31,85),(31,87)); s.gnd(31,87); s.C('C51',52,70,'0.1u',1); s.wire((52,72),(52,79)); s.wire((31,79),(56,79)); s.R('R67',58,79,'820')
+grids(s,'0.1u',('C52','C53'),('R68','R69'),'BIAS'); s.wire((76,42),(76,44)); s.wire((76,56),(76,60))
+for v,y,g,sc in (('V7',42,'R70','R72'),('V8',60,'R71','R73')):
+    s.wire((76,y),(78,y)); s.R(g,80,y,'1.5k'); s.wire((82,y),(87,y)); s.part('PENTODE',v,90,y,model='6V6GT'); s.wire((90,y+3),(90,y+4)); s.gnd(90,y+4); s.wire((93,y),(95,y)); s.R(sc,97,y,'470'); s.wire((99,y),(102,y))
+s.wire((102,42),(102,63)); s.net(102,63,'HT2',2); s.wire((90,39),(90,38),(106,38),(106,45),(110,45)); s.wire((90,57),(90,55),(106,55),(106,51),(110,51)); s.part('OT','T2',112,48,2,True,zp='6.6k',zs='8',lp='12',ll='18m',rp='250',rs='0.5',cp='450p',watts='22',fsat='65'); s.wire((108,48),(110,48)); s.net(108,48,'HT1',3)
+s.part('SPK','LS1',126,48,2,True,re='6.4',le='0.6m',fs='95',qms='8',qes='1.1'); s.wire((114,50),(120,50),(120,49),(124,49)); s.wire((114,46),(118,46),(118,47),(124,47)); s.wire((118,46),(118,42),(121,42),(121,43)); s.gnd(121,43); s.wire((120,50),(120,58),(124,58)); s.part('OUT','OUT1',126,58,fs='28'); s.wire((120,58),(120,79),(60,79))
+# Supplies
+s.dy=90
+x=tube_psu(s,'330','75','GZ34','V9',(('C60','16u'),('C61','16u'),('C62','16u')),('L1','4','100')); x=dropper(s,x,'R80','10k','C63','16u','C'); x=dropper(s,x,'R81','10k','C64','16u','D')
+x+=22; s.net(x,64,'NEG'); s.wire((x,64),(x,66),(x,68)); s.C('C65',x,70,'25u',1); s.wire((x,72),(x,74)); s.gnd(x,74); s.wire((x-9,68),(x-9,66),(x,66),(x+3,66)); s.part('POT','RV2',x-9,70,3,True,value='10k',taper='linear',set='3.6'); s.wire((x-7,70),(x-5,70)); s.net(x-5,70,'BIAS',1); s.wire((x-9,72),(x-9,74)); s.R('R82',x-9,76,'10k',1); s.wire((x-9,78),(x-9,80)); s.gnd(x-9,80)
+s.part('D','D1',x+5,66,model='1N4007'); s.wire((x+7,66),(x+9,66)); s.R('R83',x+11,66,'470'); s.wire((x+13,66),(x+17,66),(x+17,68)); s.part('VAC','V20',x+17,70,value='44',rs='30',freq='60'); s.wire((x+17,72),(x+17,74)); s.gnd(x+17,74)
+s.save('09 Fender 65 Deluxe Reverb AB763.solder',OUT)
 
 # ---------------------------------------------------------------- Starter
 s=S('Starter: one gain stage','The smallest complete amp: input, one triode, a volume control and an output. Use it as a starting point for your own design.')

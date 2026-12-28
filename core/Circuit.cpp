@@ -352,6 +352,17 @@ std::unique_ptr<Circuit> Circuit::build (const Schematic& sch, std::vector<Diagn
                 c.springs.push_back (std::move (s));
                 break;
             }
+            case PartType::Optocoupler:
+            {
+                const double lit = val ("rlit", 1, 1e8), dark = val ("rdark", 100, 1e10), rise = val ("rise", 1e-3, 1e9), strike = val ("strike", 1, 1000), burn = val ("burn", 0.5, 1000), rl = val ("rlamp", 1, 1e6);
+                if (bad) break;
+                if (burn >= strike) { error (p, "A neon lamp has to strike at a higher voltage than it burns at."); break; }
+                if (lit >= dark) { error (p, "The LDR has to have less resistance in the light than in the dark."); break; }
+                Device d (Dev::Opto, port (nt[0], nt[1])); port (nt[2], nt[3]);
+                d.part = p.name; d.k[0] = burn; d.k[1] = 1 / rl; d.k[2] = strike; d.k[3] = 1 / lit; d.k[4] = 1 / dark; d.k[5] = 1e3 * rise; d.st[0] = d.k[4];
+                c.devices.push_back (d);
+                break;
+            }
             case PartType::Ground: case PartType::Label: case PartType::NumTypes: break;
         }
     }
@@ -468,7 +479,7 @@ void Circuit::buildMatrices (double step, double th)
     Znn.assign ((size_t) (nStride * nn), 0.0); ZnnCol = Znn; zMax.assign ((size_t) nn, 0.0);
     J.assign ((size_t) nCols, 0.0); Jv.assign ((size_t) nv, 0.0); y.assign ((size_t) stride, 0.0);
     v.resize ((size_t) nStride, 0.0); vPrev.resize ((size_t) nStride, 0.0); vPrev2.resize ((size_t) nStride, 0.0); cur.resize ((size_t) nStride, 0.0); tmpV.assign ((size_t) nStride, 0.0); vBase = tmpV; vStep = tmpV; vGood = tmpV; portWeight.assign ((size_t) nStride, 1.0);
-    for (auto& d : devices) if (d.kind == Dev::Triode || d.kind == Dev::Pentode) { portWeight[(size_t) d.port + 1] = 0.02; if (d.kind == Dev::Pentode) portWeight[(size_t) d.port + 2] = 0.1; }
+    for (auto& d : devices) if (d.kind == Dev::Opto) portWeight[(size_t) d.port] = portWeight[(size_t) d.port + 1] = 0.02; else if (d.kind == Dev::Triode || d.kind == Dev::Pentode) { portWeight[(size_t) d.port + 1] = 0.02; if (d.kind == Dev::Pentode) portWeight[(size_t) d.port + 2] = 0.1; }
     D.assign ((size_t) (nn * 3), 0.0); A.assign ((size_t) (nStride * nn), 0.0); rhs.assign ((size_t) nStride, 0.0); perm.assign ((size_t) nn, 0);
     Kv.assign ((size_t) (nv * nv * 3 + nv * (nCols + 1) + 1), 0.0);
     controlsDirty = true;
@@ -589,6 +600,7 @@ std::map<std::string, double> Circuit::electricalState() const
         const double vl = y[(size_t) (nn + i)], g = std::abs (beta[(size_t) i]) / (1 + r);
         m[states[(size_t) i].key] = states[(size_t) i].inductor ? -J[(size_t) (nn + i)] - r * g * vl : vl;
     }
+    for (auto& d : devices) if (d.kind == Dev::Opto) { m[d.part + ".light"] = d.st[0]; m[d.part + ".lit"] = d.st[1]; }
     return m;
 }
 
@@ -602,7 +614,7 @@ void Circuit::reset() noexcept
 {
     std::copy (snapJ.begin(), snapJ.end(), J.begin());
     std::fill (v.begin(), v.end(), 0.0); vPrev = v; vPrev2 = v;
-    for (auto& d : devices) { d.avgV = d.avgI = d.avgS = d.avgP = 0; if (d.kind == Dev::Core || d.kind == Dev::OpAmp) d.st[0] = d.st[1] = 0; }
+    for (auto& d : devices) { d.avgV = d.avgI = d.avgS = d.avgP = 0; if (d.kind == Dev::Core || d.kind == Dev::OpAmp) d.st[0] = d.st[1] = 0; else if (d.kind == Dev::Opto) { d.st[0] = d.k[4]; d.st[1] = 0; } }
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -722,10 +734,18 @@ void Circuit::evalDevice (Device& d, const double* pv, double* i, double* Dm, in
             i[0] = k[1] * x6 * x; Dm[0] = 7 * k[1] * x6 / k[0] * ht;
             return;
         }
+        case Dev::Opto:
+        {
+            // st[1] = how far the gas is ionised, st[0] = the LDR's conductance. Both hold still within a sample.
+            const double over = std::abs (pv[0]) - k[0], g = over > 0 ? d.st[1] * k[1] : 0;
+            i[0] = std::copysign (g * over, pv[0]) + 1e-9 * pv[0]; Dm[0] = g + 1e-9; Dm[1] = 0;
+            i[1] = d.st[0] * pv[1]; Dm[3] = 0; Dm[4] = d.st[0];
+            return;
+        }
     }
 }
 
-static SOLDER_INLINE int portsOf (int kind) noexcept { static const int n[] = { 2, 3, 1, 1, 2, 2, 2, 1 }; return n[kind]; }
+static SOLDER_INLINE int portsOf (int kind) noexcept { static const int n[] = { 2, 3, 1, 1, 2, 2, 2, 1, 2 }; return n[kind]; }
 
 // Newton-Raphson on  v = p - Znn * i(v).
 // Solved for the port currents: (I + D Z) di = -D F, dv = -F - Z di. A port whose current isn't moving (an idle grid,
@@ -834,6 +854,7 @@ bool Circuit::solve (const double* p) noexcept
             {
                 case Dev::Core:     worst = std::max (worst, d0 * (D[(size_t) (q * 3)] * zMax[(size_t) q] > 1e-5 ? 0.5 : 0.01)); break;
                 case Dev::OpAmp:    worst = std::max (worst, d0 * d.k[0] * 300); break;
+                case Dev::Opto:     if ((std::abs (v[(size_t) q]) > d.k[0]) != (std::abs (v[(size_t) q] + dv[q]) > d.k[0])) worst = std::max (worst, d0 * 20 * d.st[1]); break;      // straight lines either side of the corner
                 case Dev::VacDiode: if (v[(size_t) q] > -1 || v[(size_t) q] + dv[q] > -1) worst = std::max (worst, d0 * 20); break;
                 case Dev::Diode:    if (v[(size_t) q] > -0.5 || v[(size_t) q] + dv[q] > -0.5) worst = std::max (worst, d0 * 500); break;
                 default:
@@ -940,6 +961,15 @@ double Circuit::process (double in) noexcept
         const double* pv = yy + d.port; const double* pi_ = &cur[(size_t) d.port];
         if (d.kind == Dev::Core) d.st[0] += h * pv[0];      // st[0] = flux + (1-theta)*h*v, the known part of the next step's flux
         else if (d.kind == Dev::OpAmp) { d.st[0] = -pi_[1] / d.k[5] - d.k[3]; d.st[1] = std::tanh (d.k[0] * pv[0]); }
+        else if (d.kind == Dev::Opto)
+        {
+            // The lamp strikes at one voltage and goes out when its current has nearly stopped. The gas takes about 50 us to follow.
+            const double u = std::abs (pv[0]), to = u > d.k[2] ? 1 : (u < d.k[0] + 0.2 ? 0 : (d.st[1] > 0.5 ? 1 : 0)), amps = std::abs (pi_[0]) - 1e-9 * u;
+            d.st[1] = to + (d.st[1] - to) / (1 + h / 50e-6);
+            // Light frees carriers in the cell and they recombine in pairs: dg/dt = (goal^2 - g^2) * k. Quick in bright light, slower and slower in the dark.
+            double goal = d.k[4]; if (amps > 1e-7) goal += d.k[3] * fexp (0.7 * flog (amps * 1e3));
+            const double q = h * d.k[5]; d.st[0] = (std::sqrt (1 + 4 * q * (d.st[0] + q * goal * goal)) - 1) / (2 * q);
+        }
         else if (d.kind == Dev::Triode)  { d.avgV += avg * (pv[1] - d.avgV); d.avgI += avg * (pi_[1] - d.avgI); d.avgP += avg * (pv[1] * pi_[1] - d.avgP); }
         else if (d.kind == Dev::Pentode) { d.avgV += avg * (pv[1] - d.avgV); d.avgI += avg * (pi_[1] - d.avgI); d.avgP += avg * (pv[1] * pi_[1] - d.avgP); d.avgS += avg * (pi_[2] - d.avgS); }
     }

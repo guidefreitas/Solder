@@ -54,6 +54,8 @@ void drawPartSymbol (juce::Graphics& g, const Part& part, PF org, float u, juce:
         case PartType::Speaker: L ({ {-2,-1},{-0.9f,-1} }); L ({ {-2,1},{-0.9f,1} }); p.addRectangle (-0.9f, -1.2f, 0.8f, 2.4f); p.startNewSubPath (-0.1f, -1.0f); p.lineTo (1.4f, -2.0f); p.lineTo (1.4f, 2.0f); p.lineTo (-0.1f, 1.0f); break;
         case PartType::SpringTank: p.addRectangle (-2.4f, -1.7f, 4.8f, 3.4f); L ({ {-3,-1},{-2.4f,-1} }); L ({ {-3,1},{-2.4f,1} }); L ({ {3,-1},{2.4f,-1} }); L ({ {3,1},{2.4f,1} });
             for (float y : { -0.6f, 0.6f }) { p.startNewSubPath (-1.9f, y); for (int i = 0; i <= 16; ++i) p.lineTo (-1.5f + 3.0f * (float) i / 16.0f, y + ((i & 1) ? 0.35f : -0.35f)); p.lineTo (1.9f, y); } break;
+        case PartType::Optocoupler: p.addRoundedRectangle (-1.9f, -1.6f, 3.8f, 3.2f, 1.2f); circle (-1, 0, 0.7f); L ({ {-2,-2},{-1,-2},{-1,-0.25f} }); L ({ {-2,2},{-1,2},{-1,0.25f} }); thick.startNewSubPath (-1.4f, -0.25f); thick.lineTo (-0.6f, -0.25f); thick.startNewSubPath (-1.4f, 0.25f); thick.lineTo (-0.6f, 0.25f);
+            L ({ {2,-2},{1,-2},{1,-0.95f} }); L ({ {2,2},{1,2},{1,0.95f} }); p.addRectangle (0.65f, -0.95f, 0.7f, 1.9f); arrow ({ 0.45f, -0.3f }, { 1, 0 }, 0.4f); arrow ({ 0.45f, 0.35f }, { 1, 0 }, 0.4f); L ({ {-0.15f,-0.3f},{0.2f,-0.3f} }); L ({ {-0.15f,0.35f},{0.2f,0.35f} }); break;
         case PartType::Ground: L ({ {0,0},{0,0.6f} }); L ({ {-0.8f,0.6f},{0.8f,0.6f} }); L ({ {-0.5f,0.95f},{0.5f,0.95f} }); L ({ {-0.2f,1.3f},{0.2f,1.3f} }); break;
         case PartType::Label: L ({ {0,0},{0,-0.5f} }); circle (0, -0.75f, 0.25f); break;
         case PartType::NumTypes: break;
@@ -204,7 +206,7 @@ void SchematicView::paint (juce::Graphics& g)
             const bool leftSide = (p.type == PartType::Pot && p.pin (1).x > p.x) || power;   // keep clear of the wiper
             float x = small ? toScreen ((float) p.x, 0).x + unit * 0.95f : sb.getRight() + unit * 0.1f; float y = small ? sb.getCentreY() - fs : sb.getY() - fs * 0.25f;
             if (p.type == PartType::Triode || p.type == PartType::Pentode || p.type == PartType::Rectifier) y = sb.getY() - fs * (power ? 0.95f : 0.8f);
-            if (p.type == PartType::OutputTransformer || p.type == PartType::Transformer || p.type == PartType::PowerTransformer || p.type == PartType::Speaker || p.type == PartType::SpringTank || p.type == PartType::Input || p.type == PartType::Output) { x = sb.getX(); y = sb.getY() - fs * 2.1f; }
+            if (p.type == PartType::OutputTransformer || p.type == PartType::Transformer || p.type == PartType::PowerTransformer || p.type == PartType::Speaker || p.type == PartType::SpringTank || p.type == PartType::Optocoupler || p.type == PartType::Input || p.type == PartType::Output) { x = sb.getX(); y = sb.getY() - fs * 2.1f; }
             if (p.type == PartType::BJT || p.type == PartType::JFET) { x += unit * 0.42f; y -= fs * 0.35f; }       // clear of the circle
             if (p.type == PartType::OpAmp) { x = sb.getCentreX() - unit * 0.6f; y = sb.getBottom() + fs * 0.15f; }
             const auto just = leftSide ? juce::Justification::centredRight : juce::Justification::centredLeft;

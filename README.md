@@ -4,7 +4,7 @@ A guitar amp and pedal simulator that simulates the actual circuits. Every resis
 
 ![The amp page with panel controls, live tube readings and the input/output scope](docs/amp.png)
 
-- **Seven amps, drawn part by part** from factory schematics, and an editor for changing them or drawing your own.
+- **Eight amps, drawn part by part** from factory schematics, and an editor for changing them or drawing your own.
 - **Four pedals, simulated the same way**: Tube Screamer, SD-1, RAT and Fuzz Face, plus a starter circuit for building your own.
 - **Real circuit simulation in real time.** The whole amp, power supply included, is solved as one system with the methods SPICE uses, and matches ngspice closely (figures below).
 - **Live measurements.** Click any wire for its voltage and waveform, watch tube currents and dissipation, and compare input and output on a two-channel scope.
@@ -21,6 +21,7 @@ A guitar amp and pedal simulator that simulates the actual circuits. Every resis
 | Preset | Component values from |
 |---|---|
 | Fender Princeton AA964, Princeton Reverb AA1164 | Fender schematics |
+| Fender '65 Deluxe Reverb AB763 | Fender schematic |
 | Fender Champ 5F1 | Fender schematic |
 | Marshall JCM800 2203 | Marshall preamp and output stage drawings, 1988 |
 | Vox AC30 Top Boost | Vox Sound circuit diagram, February 1971 |
@@ -159,6 +160,7 @@ The whole amp is one system of equations, solved with the methods SPICE uses: mo
 - Transformers: turns ratio, magnetising and leakage inductance, winding resistance and capacitance, core saturation.
 - Power supply: mains sine, winding resistance, vacuum rectifier, filter capacitors, ripple.
 - Speaker: impedance from Thiele-Small data. Spring reverb: transducer coils in the circuit, springs as a dispersive delay model.
+- Optocoupler (Deluxe Reverb tremolo): a neon lamp that strikes at one voltage and goes out at a lower one, and a light-dependent resistor that reacts in milliseconds and recovers ever more slowly in the dark.
 
 ## Accuracy
 
@@ -169,13 +171,14 @@ The whole amp is one system of equations, solved with the methods SPICE uses: mo
 - Pedals against ngspice at 96 kHz: 0.05 to 0.2 % RMS error, and 0.6 to 0.7 % for the RAT and Fuzz Face at full distortion.
 - Fuzz Face bias: Q1 at -0.6 V and Q2 at -4.9 V, where the published targets are -0.5 to -0.7 V and about -4.5 V.
 - Twin 5F8-A: supplies, bias and stage voltages within 5 % of the figures on Fender's schematic.
+- '65 Deluxe Reverb AB763 against ngspice at 96 kHz: 0.01 % (Normal channel), 0.17 % (Vibrato channel), 0.5 % with the tremolo running. All 25 factory voltages checked are within the +/-20 % Fender allows: supplies, output tubes and bias within 3 %, preamp and phase inverter plates within 10 %, cathodes within 18 %.
 - Princeton AA964: all 15 factory test voltages within 7 % (Fender specifies +/-20 %).
 
 That shows the equations are solved correctly and the DC conditions are right. It has not been compared with recordings of a real amp.
 
 Known limits:
 
-- The factory drawings don't give transformer internals. Those values are estimates (usually parts T1, T2, T3), and so are the reverb tank and the Champ's HT voltage and speaker.
+- The factory drawings don't give transformer internals. Those values are estimates (usually parts T1, T2, T3), and so are the reverb tank, the Deluxe Reverb's optocoupler, bias tap and speaker, and the Champ's HT voltage and speaker.
 - Pedals don't load each other or see the amp's input impedance, except where a drawing includes the load.
 - The cabinets are models, not measurements, and haven't been compared with recordings. The speaker models are corrected by up to about 10 dB towards typical published curves, and the microphone curves are drawn by hand from memory of the makers' charts. They are not data for one speaker or microphone. A good measured IR may still sound more real.
 - The room is an empty box with flat walls, and a microphone doesn't disturb the sound around it.

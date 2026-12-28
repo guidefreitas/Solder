@@ -51,6 +51,9 @@ static std::vector<PartDef> buildDefs()
                    { {"+",-2,-1},{"-",-2,1} }, { num ("re","Voice coil resistance","ohm","6.7"), num ("le","Voice coil inductance","H","0.53m"), num ("fs","Resonance","Hz","96.6"), num ("qms","Mechanical Q","","9"), num ("qes","Electrical Q","","1.76") }, -2,-2,2,2 });
     d.push_back ({ PartType::SpringTank, "SPRING", "Spring reverb tank", "RV", "Input / output", "Two-spring tank with input and output transducer coils.",
                    { {"in+",-3,-1},{"in-",-3,1},{"out+",3,-1},{"out-",3,1} }, { num ("zin","Input impedance at 1 kHz","ohm","8"), num ("zout","Output impedance at 1 kHz","ohm","2250"), num ("decay","Decay time","s","2.2"), num ("gain","Recovery level","mV/mA","0.15") }, -3,-2,3,2 });
+    d.push_back ({ PartType::Optocoupler, "OPTO", "Optocoupler (neon and LDR)", "OP", "Semiconductors", "A neon lamp shining on a light-dependent resistor: the tremolo of the bigger blackface Fenders. The lamp strikes at one voltage and goes out at a lower one; the resistor reacts quickly to light and recovers slowly in the dark.",
+                   { {"lamp 1",-2,-2},{"lamp 2",-2,2},{"LDR 1",2,-2},{"LDR 2",2,2} }, { num ("rlit","LDR resistance at 1 mA lamp current","ohm","5k"), num ("rdark","LDR resistance in the dark","ohm","10M"), num ("rise","LDR recovery in the dark","ohm/ms","1k"),
+                     num ("strike","Lamp strikes at","V","80"), num ("burn","Lamp voltage when lit","V","58"), num ("rlamp","Lamp resistance when lit","ohm","4k") }, -2,-2,2,2 });
     d.push_back ({ PartType::Ground, "GND", "Ground", "GND", "Connections", "Circuit ground (0 V).", { {"gnd",0,0} }, {}, -1,0,1,1 });
     d.push_back ({ PartType::Label, "NET", "Net label", "NET", "Connections", "Labels with the same name are connected.", { {"net",0,0} }, { txt ("value","Net name","B+") }, -1,-1,1,0 });
     return d;
