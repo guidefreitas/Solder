@@ -1,0 +1,143 @@
+solder 1
+title "Boss SD-1 Super Overdrive"
+notes "Boss, 1981. The same idea as a Tube Screamer with one difference that matters: one diode one way and two the other, so the two halves of the wave clip at different levels.\n\nEvery value is from Boss's SD-1 drawing. It doesn't name the transistors or diodes, so 2SC1815 and 1N4148 stand in for Q5, Q6 and D4 to D6. The electronic bypass switch is left out: use the footswitch on the Pedals page.\n\nThe tone pot is a special W taper on the drawing; here it's linear."
+kind pedal
+
+part IN J1 4 20 r0 rs=1k
+part R R1 9 20 r0 value=10k
+part C C1 14 20 r0 value=0.047u
+part R R2 18 24 r1 value=470k
+part NET NET 18 27 r2 value=4.5V
+part BJT Q5 22 20 r0 model=2SC1815
+part NET NET 22 16 r0 value=9V
+part R R3 22 27 r1 value=10k
+part GND GND 22 30 r0
+part C C2 27 23 r0 value=0.018u
+part R R4 30 27 r1 value=100k
+part NET NET 30 30 r2 value=4.5V
+part OPAMP IC1A 40 22 r2m model=4558 vcc=9 vee=0
+part R R6 35 30 r1 value=4.7k
+part C C3 35 35 r1 value=0.047u
+part NET NET 35 38 r2 value=4.5V
+part R R5 38 4 r0 value=33k
+part POT VR1 43 4 r0m value=1M taper=linear mid=15 knob=Drive order=1 set=5
+part D D4 40 10 r0 model=1N4148
+part D D5 38 15 r2 model=1N4148
+part D D6 42 15 r2 model=1N4148
+part R R7 50 22 r0 value=10k
+part C C4 54 26 r1 value=0.018u
+part NET NET 54 29 r2 value=4.5V
+part OPAMP IC1B 69 21 r2m model=4558 vcc=9 vee=0
+part POT VR3 61 16 r2 value=20k taper=linear knob=Tone order=2 set=5
+part R R9 69 16 r0 value=10k
+part C C6 69 12 r0 value=0.01u
+part C C5 61 10 r1 value=0.027u
+part R R8 57 6 r0 value=470
+part GND GND 53 8 r0
+part C C7 78 21 r0 value=1u
+part R R10 84 21 r0 value=4.7k
+part POT VR2 90 24 r3m value=10k taper=linear knob=Level order=3 set=8
+part NET NET 90 28 r2 value=4.5V
+part R R11 96 24 r0 value=22k
+part C C8 102 24 r0 value=0.047u
+part R R12 107 28 r1 value=1M
+part NET NET 107 31 r2 value=4.5V
+part BJT Q6 112 24 r0 model=2SC1815
+part NET NET 112 20 r0 value=9V
+part R R15 112 31 r1 value=10k
+part GND GND 112 34 r0
+part R R16 117 27 r0 value=1k
+part C C10 122 27 r0 value=1u
+part R R17 127 31 r1 value=100k
+part GND GND 127 34 r0
+part OUT OUT1 133 27 r0 fs=2
+part NET NET 6 44 r0 value=9V
+part VDC B1 6 48 r0 value=9 rs=1
+part GND GND 6 52 r0
+part NET NET 14 44 r0 value=9V
+part R R18 14 47 r1 value=33k
+part R R19 14 53 r1 value=33k
+part GND GND 14 57 r0
+part C C11 20 53 r1 value=47u
+part GND GND 20 57 r0
+part NET NET 24 50 r1 value=4.5V
+part NET NET 33 44 r0 value=9V
+part C C17 33 48 r1 value=100u
+part GND GND 33 52 r0
+
+wire 6 20 7 20
+wire 11 20 12 20
+wire 16 20 20 20
+wire 18 20 18 22
+wire 18 26 18 27
+wire 22 18 22 16
+wire 22 22 22 23
+wire 22 23 22 25
+wire 22 29 22 30
+wire 22 23 25 23
+wire 29 23 37 23
+wire 30 23 30 25
+wire 30 29 30 30
+wire 43 22 46 22
+wire 37 21 35 21
+wire 35 21 35 28
+wire 35 32 35 33
+wire 35 37 35 38
+wire 35 21 35 4
+wire 35 4 36 4
+wire 40 4 41 4
+wire 45 4 46 4
+wire 43 6 46 6
+wire 46 4 46 22
+wire 35 10 38 10
+wire 42 10 46 10
+wire 35 15 36 15
+wire 44 15 46 15
+wire 46 22 48 22
+wire 52 22 66 22
+wire 54 22 54 24
+wire 54 28 54 29
+wire 72 21 76 21
+wire 66 20 65 20
+wire 65 20 65 16
+wire 57 22 57 16
+wire 57 16 59 16
+wire 63 16 67 16
+wire 71 16 74 16
+wire 74 16 74 21
+wire 67 16 67 12
+wire 71 12 71 16
+wire 61 14 61 12
+wire 61 8 61 6
+wire 61 6 59 6
+wire 55 6 53 6
+wire 53 6 53 8
+wire 80 21 82 21
+wire 86 21 90 21
+wire 90 21 90 22
+wire 90 26 90 28
+wire 92 24 94 24
+wire 98 24 100 24
+wire 104 24 110 24
+wire 107 24 107 26
+wire 107 30 107 31
+wire 112 22 112 20
+wire 112 26 112 27
+wire 112 27 112 29
+wire 112 33 112 34
+wire 112 27 115 27
+wire 119 27 120 27
+wire 124 27 131 27
+wire 127 27 127 29
+wire 127 33 127 34
+wire 6 44 6 46
+wire 6 50 6 52
+wire 14 44 14 45
+wire 14 49 14 51
+wire 14 55 14 57
+wire 14 50 20 50
+wire 20 50 20 51
+wire 20 55 20 57
+wire 20 50 24 50
+wire 33 44 33 46
+wire 33 50 33 52

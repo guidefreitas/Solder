@@ -1,0 +1,69 @@
+// One circuit in the signal chain, the amp or a pedal: its schematic, the engine playing it, its knobs, file and undo history.
+#pragma once
+#include <juce_audio_processors/juce_audio_processors.h>
+#include "Engine.h"
+
+/** A host parameter whose name follows whatever knob the loaded circuit puts in that slot. */
+class KnobParameter : public juce::AudioParameterFloat
+{
+public:
+    KnobParameter (const juce::String& id, const juce::String& fallback, const juce::String& pre = {})
+        : juce::AudioParameterFloat (juce::ParameterID (id, 1), fallback, juce::NormalisableRange<float> (0, 1), 0.5f,
+                                     juce::AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return juce::String (v * 10.0f, 1); })
+                                                                          .withValueFromStringFunction ([] (const juce::String& t) { return t.getFloatValue() / 10.0f; })), unused ("(unused " + fallback.toLowerCase() + ")"), prefix (pre) {}
+    juce::String getName (int maxLen) const override { const juce::ScopedLock sl (lock); return (label.isEmpty() ? unused : prefix + label).substring (0, maxLen); }
+    void setLabel (const juce::String& s) { const juce::ScopedLock sl (lock); label = s; }
+    juce::String getLabelOnly() const { const juce::ScopedLock sl (lock); return label; }
+private:
+    juce::String unused, prefix, label; juce::CriticalSection lock;
+};
+
+class CircuitSlot
+{
+public:
+    enum Edit { newAmp, sameAmp };
+    CircuitSlot (int index, std::vector<KnobParameter*> knobs, juce::AudioParameterBool* onSwitch);
+
+    const int index;                        // 0 = the amp, 1.. = pedals, in signal order
+    bool isPedal() const { return index > 0; }
+    bool loaded() const { return filled.load(); }
+    bool isOn() const { return on == nullptr || on->get(); }
+    juce::String title() const { return juce::String::fromUTF8 (sch.title.c_str()); }
+
+    // Message thread
+    const solder::Schematic& schematic() const { return sch; }
+    /** newAmp resets the knobs to the circuit's own settings; sameAmp keeps them where they are. */
+    void setSchematic (const solder::Schematic&, Edit);
+    void clear();                           // pedals only: takes it off the board
+    bool undo(); bool redo();
+    bool canUndo() const { return ! undoStack.empty(); }
+    bool canRedo() const { return ! redoStack.empty(); }
+    void clearHistory() { undoStack.clear(); redoStack.clear(); }
+    /** Stores the current knob positions into the schematic (so saved files recall them). */
+    solder::Schematic schematicWithKnobs() const;
+    static juce::Result read (const juce::File&, solder::Schematic&);
+    juce::Result load (const juce::File&);
+    juce::Result save (const juce::File&, int cabinet = -1);
+    juce::File file;                        // last opened or saved file
+    bool modified = false;
+    void keepKnobs() { useDefaults = false; }
+    int latency() const { auto r = engine.current(); return loaded() && r ? r->latencySamples() : 0; }
+
+    std::vector<KnobParameter*> knobs; juce::AudioParameterBool* on;
+    AmpEngine engine;
+    std::function<void()> onChange, onLatency, onRename; std::function<void (const solder::Schematic&)> onNew;
+
+    // Audio thread
+    void pullKnobs() noexcept { for (size_t i = 0; i < knobs.size(); ++i) engine.knobs[i].store (knobs[i]->get(), std::memory_order_relaxed); }
+    void prepare (double rate, int block, int quality);
+    /** A pedal in line: 1.0 = volts, in and out. Switched off it passes the signal straight through, delayed to match. */
+    void processPedal (float* x, int n, float volts) noexcept;
+
+private:
+    void alignKnobs (Runner&);
+    solder::Schematic sch; std::atomic<bool> filled { false };
+    std::vector<std::string> undoStack, redoStack;
+    std::vector<juce::String> slotParts;    // which part each knob slot belonged to
+    bool useDefaults = true, restoring = false;
+    std::vector<float> wet; std::array<float, 64> past {}; int pp = 0; float mix = 0, step = 0.004f;
+};

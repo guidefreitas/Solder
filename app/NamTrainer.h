@@ -13,14 +13,14 @@ public:
     {
         for (auto* c : std::initializer_list<juce::Component*> { &nameL, &whatL, &lengthL, &folderL, &name, &what, &length, &folder, &go, &reveal, &bar }) addAndMakeVisible (c);
         for (auto* l : { &nameL, &whatL, &lengthL, &folderL }) { l->setFont (theme::font (15)); l->setColour (juce::Label::textColourId, theme::chalkDim); l->setJustificationType (juce::Justification::centredRight); }
-        name.setFont (theme::font (15)); name.setTitle ("Model name"); name.setText (juce::String::fromUTF8 (proc.schematic().title.c_str()));
-        what.addItemList ({ "Amp only", "Amp and cabinet" }, 1); what.setSelectedId (1); what.setTitle ("What to capture"); what.setTooltip ("Amp only is the usual choice: load a cabinet impulse response next to the model in your NAM player.");
+        name.setFont (theme::font (15)); name.setTitle ("Model name");
+        fillCaptures(); what.setTitle ("What to capture"); what.setTooltip ("Amp only is the usual choice: load a cabinet impulse response next to the model in your NAM player.");
         length.addItemList ({ "Quick (30 rounds)", "Standard (100 rounds)", "Thorough (250 rounds)" }, 1); length.setSelectedId (2); length.setTitle ("Training length");
         dest = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("Solder Amps").getChildFile ("NAM"); folder.setButtonText (shortPath (dest)); folder.setTitle ("Folder");
         folder.onClick = [this] { chooser = std::make_unique<juce::FileChooser> ("Save NAM models in", dest); chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories, [this] (auto& c) { if (c.getResult() != juce::File()) { dest = c.getResult(); folder.setButtonText (shortPath (dest)); } }); };
         go.onClick = [this] { if (isThreadRunning()) stop(); else start(); }; reveal.onClick = [this] { result.revealToUser(); }; reveal.setVisible (false); bar.setVisible (false); bar.setPercentageDisplay (false);
-        status = toolsReady() ? "The amp and its knobs are captured as they are now." : "The first run downloads the training tools (Python, PyTorch, MLX): about 1 GB, into Library/Application Support/Solder.";
-        addChildComponent (summary); addChildComponent (listen); listen.setTooltip ("Load it next to the circuit and switch between them"); listen.onClick = [this] { if (onListen) onListen (result); }; addChildComponent (again); again.onClick = [this] { showForm(); status = "The amp and its knobs are captured as they are now."; detail.clear(); };
+        status = toolsReady() ? "The circuits and their knobs are captured as they are now." : "The first run downloads the training tools (Python, PyTorch, MLX): about 1 GB, into Library/Application Support/Solder.";
+        addChildComponent (summary); addChildComponent (listen); listen.setTooltip ("Load it next to the circuit and switch between them"); listen.onClick = [this] { if (onListen) onListen (result); }; addChildComponent (again); again.onClick = [this] { showForm(); status = "The circuits and their knobs are captured as they are now."; detail.clear(); };
         setSize (560, 372);
     }
     ~NamTrainer() override { stop(); }
@@ -35,7 +35,7 @@ public:
 
     void paint (juce::Graphics& g) override
     {
-        g.fillAll (theme::enamel); if (summary.isVisible()) return; auto r = getLocalBounds().reduced (24, 18); g.setColour (theme::chalk); g.setFont (theme::font (20, 600)); g.drawText ("Train a NAM A2 model of this amp", r.removeFromTop (26), juce::Justification::centredLeft);
+        g.fillAll (theme::enamel); if (summary.isVisible()) return; auto r = getLocalBounds().reduced (24, 18); g.setColour (theme::chalk); g.setFont (theme::font (20, 600)); g.drawText ("Train a NAM A2 model", r.removeFromTop (26), juce::Justification::centredLeft);
         g.setFont (theme::font (15)); g.setColour (failed ? juce::Colour (0xffff8f72) : theme::chalk); g.drawFittedText (status, statusArea, juce::Justification::topLeft, 3); g.setColour (theme::chalkDim); g.drawFittedText (detail, detailArea, juce::Justification::topLeft, 3);
     }
     void resized() override
@@ -49,8 +49,23 @@ public:
     }
 
 private:
+    // What can be captured depends on the pedals that are switched on. Item ids: see captureNames.
+    static const char* captureName (int id) { static const char* n[] = { "amp", "amp_cab", "pedals", "pedals_amp", "all" }; return n[juce::jlimit (1, 5, id) - 1]; }
+    juce::StringArray pedalTitles() { juce::StringArray t; for (int i = 0; i < SolderProcessor::numPedals; ++i) if (proc.pedal (i).loaded() && proc.pedal (i).isOn()) t.add (proc.pedal (i).title()); return t; }
+    void fillCaptures()
+    {
+        const auto t = pedalTitles(); if (what.getNumItems() > 0 && t == shownPedals) return; shownPedals = t; const int was = what.getSelectedId(); what.clear (juce::dontSendNotification);
+        what.addItem ("Amp only", 1); what.addItem ("Amp and cabinet", 2); if (! t.isEmpty()) { what.addItem (t.size() == 1 ? "Pedal only: " + t[0] : juce::String ("Pedals only"), 3); what.addItem (t.size() == 1 ? "Pedal and amp" : "Pedals and amp", 4); what.addItem (t.size() == 1 ? "Pedal, amp and cabinet" : "Pedals, amp and cabinet", 5); }
+        what.onChange = [this] { suggestName(); }; what.setSelectedId (was > 0 && what.indexOfItemId (was) >= 0 ? was : 1, juce::dontSendNotification); suggestName();
+    }
+    void suggestName()
+    {
+        const auto amp = proc.amp().title(), ped = pedalTitles().joinIntoString (" + "); const int id = what.getSelectedId(); const auto now = id == 3 ? ped : id >= 4 ? ped + " into " + amp : amp;
+        if (name.getText().isEmpty() || name.getText() == suggested) name.setText (now, false); suggested = now;
+    }
+    juce::StringArray shownPedals; juce::String suggested;
     std::vector<juce::Component*> form() { return { &nameL, &whatL, &lengthL, &folderL, &name, &what, &length, &folder, &go, &bar }; }
-    void showForm() { summary.setVisible (false); listen.setVisible (false); again.setVisible (false); reveal.setVisible (false); for (auto* c : form()) c->setVisible (true); bar.setVisible (false); setSize (560, 372); repaint(); }
+    void showForm() { fillCaptures(); summary.setVisible (false); listen.setVisible (false); again.setVisible (false); reveal.setVisible (false); for (auto* c : form()) c->setVisible (true); bar.setVisible (false); setSize (560, 372); repaint(); }
     static juce::File support() { auto a = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory);
        #if JUCE_MAC
         a = a.getChildFile ("Application Support");
@@ -73,8 +88,8 @@ private:
         // 0 dBFS into the model is a sine of inputVolts peak at the amp's jack: give NAM players that level in dBu
         const double dbu = 20 * std::log10 (SolderProcessor::inputVolts / std::sqrt (2.0) / 0.7745967) + trim;
         command = { "/bin/bash", runner.getFullPathName(), support().getChildFile ("nam-tools").getFullPathName(), script.getFullPathName(), "--solder", juce::File::getSpecialLocation (juce::File::currentExecutableFile).getFullPathName(),
-                    "--state", state.getFullPathName(), "--name", n, "--gear", juce::String::fromUTF8 (proc.schematic().title.c_str()), "--out", dest.getFullPathName(), "--work", work.getFullPathName(),
-                    "--cab", what.getSelectedId() == 2 ? "1" : "0", "--epochs", juce::String (rounds[juce::jlimit (0, 2, length.getSelectedId() - 1)]), "--input-dbu", juce::String (dbu, 2) };
+                    "--state", state.getFullPathName(), "--name", n, "--gear", suggested, "--out", dest.getFullPathName(), "--work", work.getFullPathName(),
+                    "--capture", captureName (what.getSelectedId()), "--output-dbu", juce::String (dbu - trim, 2), "--epochs", juce::String (rounds[juce::jlimit (0, 2, length.getSelectedId() - 1)]), "--input-dbu", juce::String (dbu, 2) };
         const auto riff = work.getChildFile ("test riff.flac"); if (riff.replaceWithData (BinaryData::demo_riff_flac, (size_t) BinaryData::demo_riff_flacSize)) command.addArray ({ "--test", riff.getFullPathName() });      // the finished model is compared with the amp on this
         log = work.getChildFile ("log.txt"); failed = finished = false; result = juce::File(); progress = -1; status = "Starting..."; detail.clear(); reveal.setVisible (false); bar.setVisible (true); enable (false); go.setButtonText ("Stop"); repaint(); startThread(); startTimerHz (5);
     }

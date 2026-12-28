@@ -8,13 +8,13 @@ WaveScope::WaveScope (SolderProcessor& p) : proc (p)
 {
     for (int i = 0; i < juce::numElementsInArray (timeSteps); ++i) time.addItem (i == 0 ? juce::String ("Auto time") : juce::String (timeSteps[i] * 1000) + " ms/div", i + 1);
     time.setSelectedId (1, juce::dontSendNotification); time.setTitle ("Time per division");
-    source.addItemList ({ "Amp output (volts)", "After cabinet (what you hear)" }, 1); source.setSelectedId (1, juce::dontSendNotification); source.setTitle ("Output trace"); source.setTooltip ("Amp output is the voltage at the circuit's output probe, usually the speaker terminals.");
+    source.addItemList ({ "Amp output (volts)", "After cabinet (what you hear)", "Amp input, after pedals (volts)" }, 1); source.setSelectedId (1, juce::dontSendNotification); source.setTitle ("Output trace"); source.setTooltip ("Amp output is the voltage at the circuit's output probe, usually the speaker terminals.");
     overlay.setTooltip ("Draw both waves on one screen, each scaled to fit"); hold.setTooltip ("Freeze the picture");
     time.onChange = source.onChange = overlay.onClick = [this] { capture(); repaint(); };
     for (auto* c : std::initializer_list<juce::Component*> { &time, &source, &overlay, &hold }) addAndMakeVisible (c);
     startTimerHz (30);
 }
-void WaveScope::resized() { auto r = getLocalBounds().reduced (10, 4).removeFromTop (24); hold.setBounds (r.removeFromRight (74)); overlay.setBounds (r.removeFromRight (90)); r.removeFromRight (6); source.setBounds (r.removeFromRight (210)); r.removeFromRight (6); time.setBounds (r.removeFromRight (110)); }
+void WaveScope::resized() { auto r = getLocalBounds().reduced (10, 4).removeFromTop (24); hold.setBounds (r.removeFromRight (74)); overlay.setBounds (r.removeFromRight (90)); r.removeFromRight (6); source.setBounds (r.removeFromRight (230)); r.removeFromRight (6); time.setBounds (r.removeFromRight (110)); }
 void WaveScope::timerCallback() { if (isShowing() && ! hold.getToggleState()) { capture(); repaint(); } }
 
 float WaveScope::at (const Trace& t, double x) const
@@ -30,14 +30,14 @@ void WaveScope::capture()
     if (sr <= 0) return;
     if (w == lastWrite) { if (++stale == 8) { in = {}; out = {}; } return; }      // audio has stopped
     lastWrite = w; stale = 0;
-    auto r = proc.engine.current(); const bool cab = source.getSelectedId() == 2; const int lat = r ? r->latencySamples() : 0; const float volts = r ? r->outputVolts() : 1.0f;
+    auto r = proc.amp().engine.current(); const int pick = source.getSelectedId(); int lat = 0; for (int i = 0; i < SolderProcessor::numPedals; ++i) lat += proc.pedal (i).latency(); if (pick != 3) lat += proc.amp().latency(); const float volts = r && pick == 1 ? r->outputVolts() : 1.0f; const size_t ch = pick == 2 ? 2 : pick == 3 ? 3 : 1;
     const int count = N - 2048;                                                    // leave room for what is being written meanwhile
     in.d.resize ((size_t) (count - lat)); out.d.resize (in.d.size());
     for (int i = 0; i < count - lat; ++i)                                          // the output is moved back by the oversampling delay, so the waves line up
     {
         const int base = w - count + i + 2 * N;
         in.d[(size_t) i] = s.data[0][(size_t) (base % N)].load (std::memory_order_relaxed);
-        out.d[(size_t) i] = s.data[cab ? 2 : 1][(size_t) ((base + lat) % N)].load (std::memory_order_relaxed) * (cab ? 1.0f : volts);
+        out.d[(size_t) i] = s.data[ch][(size_t) ((base + lat) % N)].load (std::memory_order_relaxed) * volts;
     }
     const int n = (int) in.d.size();
     auto measure = [&] (Trace& t, int from)
@@ -100,7 +100,7 @@ void WaveScope::paint (juce::Graphics& g)
     g.setFont (theme::mono (12.5f)); g.setColour (theme::chalkDim); g.drawText (juce::String (juce::roundToInt (perDiv * 1e6) / 1000.0) + " ms/div" + (freq > 0 ? "   " + (freq < 1000 ? juce::String (freq, 1) + " Hz" : juce::String (freq / 1000, 2) + " kHz") : juce::String()), head.withTrimmedRight (500), juce::Justification::centredLeft, true);
     const bool cab = source.getSelectedId() == 2; auto unit = [&] (float v, bool db) { return db ? juce::String (juce::Decibels::gainToDecibels (v), 1) + " dBFS" : juce::String (solder::formatValue (v, 3)) + "V"; };
     auto text = [&] (juce::Graphics& gg, juce::Rectangle<float> a, const juce::String& name, const Trace& t, juce::Colour c, bool db, juce::Justification j) { gg.setColour (c); gg.setFont (theme::font (13.5f, 500)); gg.drawText (t.d.empty() ? name : name + "   " + (db ? "peak " + unit (juce::jmax (std::abs (t.lo), std::abs (t.hi)), true) : unit (t.hi - t.lo, false) + " p-p") + "   " + unit (t.rms, db) + " rms   " + (db ? juce::String (t.span / 2, 2) : unit (t.span / 2, false)) + "/div", a, j, true); };
-    const juce::String oName = cab ? "Output after cabinet" : "Amp output";
+    const juce::String oName = cab ? "Output after cabinet" : source.getSelectedId() == 3 ? "Amp input" : "Amp output";
     auto area = r.toFloat(); g.setColour (screen);
     if (overlay.getToggleState())
     {

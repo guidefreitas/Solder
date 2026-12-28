@@ -1,0 +1,79 @@
+solder 1
+title "Starter pedal"
+notes "A small, complete distortion pedal to build on: input, an op-amp gain stage with a Drive knob, two clipping diodes, a Level knob and the output. The 9 V battery and its 4.5 V midpoint are at the bottom.\n\nThings to try: another diode in series on one side (uneven clipping), 1N34A germanium diodes (softer, quieter), a bigger C3 (more bass into the clipping), or moving the diodes into the op-amp's feedback, from U1's output to its minus input, for a Tube Screamer style overdrive.\n\nA pedal needs one Guitar input and one Output probe. Give a pot or switch a name and it becomes a control, up to eight."
+kind pedal
+
+part IN J1 4 20 r0 rs=1k
+part R R1 8 24 r1 value=1M
+part GND GND 8 27 r0
+part C C1 13 20 r0 value=0.047u
+part R R2 19 24 r1 value=1M
+part NET NET 19 27 r2 value=4.5V
+part OPAMP U1 27 19 r2m model=TL072 vcc=9 vee=0
+part R R4 26 9 r0 value=10k
+part POT P1 31 9 r0m value=500k taper=audio mid=15 knob=Drive order=1 set=5
+part C C2 28 14 r0 value=47p
+part R R3 23 27 r1 value=2.2k
+part C C3 23 33 r1 value=0.1u
+part GND GND 23 37 r0
+part C C4 38 19 r0 value=1u
+part R R5 43 19 r0 value=2.2k
+part D D1 48 23 r1 model=1N4148
+part GND GND 48 27 r0
+part D D2 53 23 r3 model=1N4148
+part GND GND 53 27 r0
+part C C5 58 23 r1 value=10n
+part GND GND 58 26 r0
+part POT P2 66 22 r3m value=100k taper=audio mid=15 knob=Level order=2 set=8
+part GND GND 66 26 r0
+part OUT OUT1 75 22 r0 fs=2
+part NET NET 6 42 r0 value=9V
+part VDC B1 6 46 r0 value=9 rs=1
+part GND GND 6 50 r0
+part NET NET 15 42 r0 value=9V
+part R R6 15 45 r1 value=10k
+part R R7 15 51 r1 value=10k
+part GND GND 15 55 r0
+part C C6 21 51 r1 value=47u
+part GND GND 21 55 r0
+part NET NET 25 48 r1 value=4.5V
+
+wire 6 20 11 20
+wire 8 20 8 22
+wire 8 26 8 27
+wire 15 20 24 20
+wire 19 20 19 22
+wire 19 26 19 27
+wire 30 19 36 19
+wire 24 18 23 18
+wire 23 18 23 9
+wire 23 9 24 9
+wire 28 9 29 9
+wire 33 9 34 9
+wire 31 11 34 11
+wire 34 9 34 19
+wire 23 14 26 14
+wire 30 14 34 14
+wire 23 18 23 25
+wire 23 29 23 31
+wire 23 35 23 37
+wire 40 19 41 19
+wire 45 19 66 19
+wire 66 19 66 20
+wire 48 19 48 21
+wire 48 25 48 27
+wire 53 19 53 21
+wire 53 25 53 27
+wire 58 19 58 21
+wire 58 25 58 26
+wire 66 24 66 26
+wire 68 22 73 22
+wire 6 42 6 44
+wire 6 48 6 50
+wire 15 42 15 43
+wire 15 47 15 49
+wire 15 53 15 55
+wire 15 48 21 48
+wire 21 48 21 49
+wire 21 53 21 55
+wire 21 48 25 48

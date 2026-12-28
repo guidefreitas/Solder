@@ -29,6 +29,8 @@ public:
     void match (const float* reference, const float* modelOut, int n) noexcept;
     float gain (int listen) const noexcept { return listen == difference ? (float) exact.load() : (float) loud.load(); }
 
+    enum Region { ampOnly = 0, pedals = 1, rig = 2 };
+    std::atomic<int> region { ampOnly };        // which part of the chain the model stands in for
     std::atomic<int> listen { circuit };
     std::atomic<bool> cabInside { false };      // the model includes a cabinet
     std::atomic<float> liveError { -1 };        // energy of circuit - model, relative to the circuit

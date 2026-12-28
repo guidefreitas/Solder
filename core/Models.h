@@ -17,7 +17,7 @@ enum class ModelKind { Triode, Pentode, Rectifier, Diode, BJT, JFET, OpAmp };
 // Vacuum rectifier:  I  = perv * V^1.5
 // Diode:             I  = is*(exp(V/(n*Vt))-1)
 // BJT (Ebers-Moll):  is, bf, br, n         JFET (Shichman-Hodges): beta, vto, lambda
-// Op-amp:            gain, vmax, rout
+// Op-amp:            gain, gbw, slew, drop (volts lost at each rail), rout. The part itself says what the rails are.
 struct DeviceModel
 {
     std::string name;

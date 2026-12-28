@@ -1,0 +1,162 @@
+#include "CircuitSlot.h"
+using namespace solder;
+
+CircuitSlot::CircuitSlot (int i, std::vector<KnobParameter*> k, juce::AudioParameterBool* o) : index (i), knobs (std::move (k)), on (o)
+{
+    engine.onNewRunner = [this] (Runner& r) { alignKnobs (r); };
+    engine.onBuildFinished = [this] { if (onLatency) onLatency(); if (onChange) onChange(); };
+}
+
+// Knob slots follow the parts they belong to, so adding or removing a pot doesn't scramble the others.
+static std::vector<std::pair<juce::String, float>> panelDefaults (const Schematic& s, std::vector<juce::String>& labels, size_t most)
+{
+    struct E { double order; juce::String part, label; float def; bool sw; };
+    std::vector<E> e;
+    for (auto& p : s.parts)
+        if ((p.type == PartType::Pot || p.type == PartType::Switch) && ! p.get ("knob").empty())
+        {
+            const float set = p.type == PartType::Pot ? juce::jlimit (0.0f, 1.0f, juce::String (p.get ("set")).getFloatValue() / 10.0f)
+                                                      : (((p.get ("set") == "closed") != (p.get ("on") == "open")) ? 1.0f : 0.0f);
+            e.push_back ({ juce::String (p.get ("order")).getDoubleValue(), juce::String::fromUTF8 (p.name.c_str()), juce::String::fromUTF8 (p.get ("knob").c_str()), set, p.type == PartType::Switch });
+        }
+    std::stable_sort (e.begin(), e.end(), [] (auto& a, auto& b) { return a.order < b.order; });
+    dropGanged (e);
+    if (e.size() > most) e.resize (most);
+    std::vector<std::pair<juce::String, float>> r; for (auto& x : e) { r.push_back ({ x.part, x.def }); labels.push_back (x.label); }
+    return r;
+}
+
+void CircuitSlot::alignKnobs (Runner& r)
+{
+    const size_t N = knobs.size(); std::vector<float> old (N); for (size_t i = 0; i < N; ++i) old[i] = knobs[i]->get();
+    std::vector<juce::String> parts;
+    bool renamed = juce::jmin (N, r.slots.size()) != slotParts.size();
+    for (size_t i = 0; i < 16; ++i)
+    {
+        const bool used = i < r.slots.size();
+        if (i >= N) { if (used) engine.knobs[i].store (r.slots[i].def); continue; }        // more knobs than the host sees: they stay as drawn
+        knobs[i]->setLabel (used ? r.slots[i].label : juce::String());
+        if (! used) continue;
+        parts.push_back (r.slots[i].part);
+        float v = r.slots[i].def;
+        if (! useDefaults)
+        {
+            const auto it = std::find (slotParts.begin(), slotParts.end(), r.slots[i].part);
+            if (it != slotParts.end()) v = old[(size_t) (it - slotParts.begin())];
+        }
+        if (i >= slotParts.size() || slotParts[i] != parts.back()) renamed = true;
+        if (std::abs (knobs[i]->get() - v) > 1e-6f) knobs[i]->setValueNotifyingHost (v);
+    }
+    slotParts = parts; useDefaults = false;
+    pullKnobs();
+    if (renamed && onRename) onRename();
+}
+
+void CircuitSlot::setSchematic (const Schematic& s, Edit e)
+{
+    if (! restoring && ! sch.parts.empty())
+    {
+        undoStack.push_back ((e == newAmp ? schematicWithKnobs() : sch).toText());
+        if (undoStack.size() > 200) undoStack.erase (undoStack.begin());
+        redoStack.clear();
+    }
+    sch = s; sch.pedal = isPedal(); if (isPedal()) sch.cab = -1;
+    if (e == newAmp)
+    {
+        if (onNew) onNew (s);
+        useDefaults = true;
+        std::vector<juce::String> labels; const auto d = panelDefaults (s, labels, knobs.size());
+        slotParts.clear();
+        for (size_t i = 0; i < knobs.size(); ++i) { knobs[i]->setLabel (i < labels.size() ? labels[i] : juce::String()); if (i < d.size()) { slotParts.push_back (d[i].first); knobs[i]->setValueNotifyingHost (d[i].second); } }
+        pullKnobs();
+    }
+    else modified = true;
+    filled = true;
+    engine.setSchematic (sch);
+    if (onChange) onChange();
+}
+
+void CircuitSlot::clear()
+{
+    filled = false; sch = {}; sch.title.clear(); file = juce::File(); modified = false; clearHistory(); slotParts.clear(); for (auto* k : knobs) k->setLabel ({});
+    if (onLatency) onLatency(); if (onRename) onRename(); if (onChange) onChange();
+}
+
+bool CircuitSlot::undo()
+{
+    if (undoStack.empty()) return false;
+    Schematic s; std::string err; if (! Schematic::fromText (undoStack.back(), s, err)) return false;
+    redoStack.push_back (sch.toText()); undoStack.pop_back();
+    restoring = true; setSchematic (s, sameAmp); restoring = false;
+    return true;
+}
+bool CircuitSlot::redo()
+{
+    if (redoStack.empty()) return false;
+    Schematic s; std::string err; if (! Schematic::fromText (redoStack.back(), s, err)) return false;
+    undoStack.push_back (sch.toText()); redoStack.pop_back();
+    restoring = true; setSchematic (s, sameAmp); restoring = false;
+    return true;
+}
+
+Schematic CircuitSlot::schematicWithKnobs() const
+{
+    Schematic s = sch;
+    for (size_t i = 0; i < slotParts.size() && i < knobs.size(); ++i)
+    {
+        const int k = s.findPart (slotParts[i].toStdString());
+        if (k < 0) continue;
+        const auto type = s.parts[(size_t) k].type; const auto name = s.parts[(size_t) k].get ("knob"); const float v = knobs[i]->get();
+        for (auto& p : s.parts)     // the part itself and any ganged with it
+        {
+            if (p.type != type || p.get ("knob") != name) continue;
+            if (type == PartType::Pot) p.params["set"] = juce::String (v * 10.0f, 2).toStdString();
+            else if (type == PartType::Switch) p.params["set"] = ((v > 0.5f) != (p.get ("on") == "open")) ? "closed" : "open";
+        }
+    }
+    return s;
+}
+
+juce::Result CircuitSlot::read (const juce::File& f, Schematic& s)
+{
+    if (f.getSize() > 4 * 1024 * 1024) return juce::Result::fail (f.getFileName() + " is too big to be a Solder file.");
+    std::string err;
+    if (! Schematic::fromText (f.loadFileAsString().toStdString(), s, err)) return juce::Result::fail (f.getFileName() + ": " + juce::String (err));
+    return juce::Result::ok();
+}
+juce::Result CircuitSlot::load (const juce::File& f)
+{
+    Schematic s; const auto r = read (f, s); if (r.failed()) return r;
+    if (s.pedal != isPedal()) return juce::Result::fail (f.getFileName() + (s.pedal ? " is a pedal. Open it from the Pedals page." : " is an amp. Open it from the amp's menu."));
+    setSchematic (s, newAmp); file = f; modified = false; if (onChange) onChange();
+    return juce::Result::ok();
+}
+juce::Result CircuitSlot::save (const juce::File& f, int cabinet)
+{
+    f.getParentDirectory().createDirectory();
+    auto s = schematicWithKnobs(); if (! isPedal()) s.cab = cabinet;
+    if (! f.replaceWithText (juce::String::fromUTF8 (s.toText().c_str()), false, false, "\n")) return juce::Result::fail ("Couldn't write to " + f.getFullPathName() + ".");
+    sch = s; file = f; modified = false; if (onChange) onChange();
+    return juce::Result::ok();
+}
+
+void CircuitSlot::prepare (double rate, int block, int quality)
+{
+    pullKnobs(); wet.assign ((size_t) juce::jmax (64, block), 0.0f); past.fill (0); step = (float) (1.0 / (0.006 * rate)); mix = isOn() ? 1.0f : 0.0f;
+    engine.prepare (rate, block, quality);
+}
+
+void CircuitSlot::processPedal (float* x, int n, float volts) noexcept
+{
+    if (! filled.load (std::memory_order_relaxed) || n > (int) wet.size()) { engine.cpuLoad.store (0, std::memory_order_relaxed); return; }
+    const float want = isOn() ? 1.0f : 0.0f; const bool run = want > 0 || mix > 0;
+    if (run) engine.process (x, wet.data(), n, volts); else engine.cpuLoad.store (0, std::memory_order_relaxed);
+    const auto* r = engine.live(); const int d = r != nullptr ? juce::jmin (63, r->latencySamples()) : 0; const float g = r != nullptr ? r->outputVolts() / volts : 0.0f;
+    if (r == nullptr) return;
+    for (int i = 0; i < n; ++i)
+    {
+        past[(size_t) pp] = x[i]; const float dry = past[(size_t) ((pp - d) & 63)]; pp = (pp + 1) & 63;
+        if (mix != want) mix = want > mix ? juce::jmin (want, mix + step) : juce::jmax (want, mix - step);
+        x[i] = run ? dry + mix * (wet[(size_t) i] * g - dry) : dry;
+    }
+}

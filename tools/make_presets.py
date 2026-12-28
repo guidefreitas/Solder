@@ -2,23 +2,7 @@
 import os
 OUT=os.path.join(os.path.dirname(__file__),'..','presets')
 PINS={'R':[(-2,0),(2,0)],'POT':[(-2,0),(0,2),(2,0)]}
-class S:
-    def __init__(s,title,notes,cab=0): s.t=title; s.n=notes; s.cab=cab; s.p=[]; s.w=[]; s.dy=0; s.dx=0
-    def part(s,id,name,x,y,rot=0,m=False,**k): s.p.append((id,name,x+s.dx,y+s.dy,rot,m,k))
-    def R(s,name,x,y,v,rot=0,**k): s.part('R',name,x,y,rot,value=v,**k)
-    def C(s,name,x,y,v,rot=0,**k): s.part('C',name,x,y,rot,value=v,**k)
-    def gnd(s,x,y): s.part('GND','GND',x,y)
-    def net(s,x,y,n,rot=0): s.part('NET','NET',x,y,rot,value=n)
-    def wire(s,*pts):
-        for a,b in zip(pts,pts[1:]):
-            assert a[0]==b[0] or a[1]==b[1],(a,b)
-            if a!=b: s.w.append((a[0]+s.dx,a[1]+s.dy,b[0]+s.dx,b[1]+s.dy))
-    def save(s,f):
-        q=lambda v:'"'+str(v).replace('\\','\\\\').replace('"','\\"').replace('\n','\\n')+'"' if (' ' in str(v) or str(v)=='' or '\n' in str(v) or '=' in str(v)) else str(v)
-        o=['solder 1','title '+q(s.t),'notes '+q(s.n),f'cab {s.cab}','']
-        for id,n,x,y,r,m,k in s.p: o.append(f"part {id} {q(n)} {x} {y} r{r}{'m' if m else ''}"+''.join(f' {a}={q(b)}' for a,b in k.items()))
-        o.append(''); o+=[f'wire {a} {b} {c} {d}' for a,b,c,d in s.w]
-        os.makedirs(OUT,exist_ok=True); open(os.path.join(OUT,f),'w').write('\n'.join(o)+'\n')
+from sheet import S
 
 def cathode_rc(s,x,y,r,c,rn,cn):
     """cathode pin at (x,y): R down from y+3, bypass cap 4 to the right; joined bottom at y+8. Returns bottom y."""
@@ -153,7 +137,7 @@ s.wire((60,b),(60,33)); s.R('R17',60,35,'47',1); s.wire((60,37),(60,39)); s.gnd(
 s.wire((60,16),(67,16)); s.C('C6',69,16,'0.022u'); s.wire((71,16),(72,16),(72,20),(75,20))
 s.wire((22,8),(78,8)); s.net(50,8,'B')
 output_stage(s,0,'V2B','V3','V4',76); tremolo(s,'V2A'); supply(s,'GZ34','27k','B')
-s.save('01 Fender Princeton AA964.solder')
+s.save('01 Fender Princeton AA964.solder',OUT)
 
 # ---------------------------------------------------------------- Princeton Reverb AA1164
 s=S('Fender Princeton Reverb AA1164','1964-67 blackface Princeton Reverb: a third gain stage plus tube-driven spring reverb, 5U4GB rectifier.\n\nEvery component value is from Fender\'s AA1164 schematic. Factory test voltages: B+ 420 V, screens 400 V, preamp supply 240 V, preamp plates 160 V, phase inverter plate 200 V, bias -34 V; Fender allows +/-20%.\n\nNot on Fender\'s drawing, so estimated: transformer internals (T1, T2, T3) and the reverb tank.')
@@ -175,7 +159,7 @@ s.part('SPRING','RV1',50,Y-6,zin='8',zout='2250',decay='2.2',gain='0.15'); s.wir
 s.part('TRIODE','V3A',68,Y,model='12AX7'); s.R('R43',68,Y-8,'100k',1); s.net(68,Y-12,'D'); s.wire((68,Y-12),(68,Y-10)); s.wire((68,Y-6),(68,Y-3)); b=cathode_rc(s,68,Y+3,'1.5k','25u','R44','C32'); s.wire((68,b),(68,b+1)); s.gnd(68,b+1)
 s.wire((68,Y-4),(74,Y-4)); s.C('C33',76,Y-4,'0.003u'); s.wire((78,Y-4),(82,Y-4),(82,Y-2)); s.part('POT','P6',82,Y,3,True,value='100k',taper='linear',knob='Reverb',order=3.5,set=3); s.wire((82,Y+2),(82,Y+4)); s.gnd(82,Y+4)
 s.wire((84,Y),(88,Y)); s.R('R45',90,Y,'470k'); s.wire((92,Y),(95,Y)); s.net(95,Y,'WET',1); s.net(82,24,'WET',2); s.wire((82,20),(82,24))
-s.save('02 Fender Princeton Reverb AA1164.solder')
+s.save('02 Fender Princeton Reverb AA1164.solder',OUT)
 
 # ---------------------------------------------------------------- Tweed Champ 5F1
 s=S('Fender Champ 5F1','1956-64 tweed Champ: one 12AX7, one 6V6GT in single-ended class A, 5Y3GT rectifier, one knob.\n\nComponent values are from Fender\'s 5F1 schematic. Not on the drawing, so estimated: the HT voltage and transformer internals (T1, T2) and the 8-inch speaker (LS1).')
@@ -196,7 +180,7 @@ s.part('RECT','V3',22,50,model='5Y3GT'); s.wire((22,53),(22,56),(31,56))
 for i,(x,n,c) in enumerate([(28,'B+','16u'),(38,'C','8u'),(48,'D','8u')]):
     s.C(f'C{4+i}',x,60,c,1); s.wire((x,56),(x,58)); s.wire((x,62),(x,64)); s.gnd(x,64); s.wire((x,54),(x,56)); s.net(x,54,n)
 s.R('R11',33,56,'10k'); s.wire((35,56),(41,56)); s.R('R12',43,56,'22k'); s.wire((45,56),(48,56))
-s.save('03 Fender Champ 5F1.solder')
+s.save('03 Fender Champ 5F1.solder',OUT)
 
 # ---------------------------------------------------------------- Marshall JCM800 2203
 s=S('Marshall JCM800 2203','The 100 W master volume head: three cascaded gain stages with a cold-biased second stage, a cathode follower driving the tone stack, long-tailed-pair phase inverter and four EL34s.\n\nComponent values are from Marshall\'s own 2203 drawings (preamp issue 4 and output stage issue 6, 1988). This is the High input.\n\nNot on the drawings, so estimated: transformer, choke and speaker internals, winding voltages (V20, V21), and the bias trimmer setting (RV1). The feedback comes off the 4 ohm tap, so the 16 ohm 4x12 is drawn at its 4 ohm equivalent, which loads the tubes identically.',2)
@@ -218,7 +202,7 @@ grids(s,'0.022u',('C14','C16'),('R24','R25'),'BIAS'); s.wire((62,44),(62,48)); s
 quad(s,(('V4','R31','R35'),('V5','R33','R37'),('V6','R32','R36'),('V7','R34','R38')),'EL34','5.6k','1k',dict(zp='1.7k',zs='4',lp='8.8',ll='5m',rp='32',rs='0.08',cp='1n',watts='100',fsat='55'),dict(re='3.23',le='0.3m',fs='110',qms='6',qes='1.1'),'32')
 s.wire((120,58),(120,78),(60,78))
 marshall_psu(s,'10k','47k')
-s.save('04 Marshall JCM800 2203.solder')
+s.save('04 Marshall JCM800 2203.solder',OUT)
 
 # ---------------------------------------------------------------- Vox AC30 Top Boost
 s=S('Vox AC30 Top Boost','Four cathode-biased EL84s with no negative feedback, and the Top Boost treble/bass circuit in the Brilliant channel. Link channels sends the guitar into both channels, like jumpering the inputs.\n\nComponent values are from the Vox Sound AC30 Top Boost circuit diagram of February 1971. It gives 10 V across the shared cathode resistor at idle and 12.5 V at 30 W.\n\nThe Vib-Trem channel is left out. Not on the drawing, so estimated: transformer internals (T1, T2) and most of the speaker data beyond its published resistance and resonance.',1)
@@ -240,7 +224,7 @@ x1=dropper(s,x,'R11','22k','C8','8u','P')
 for r,rv,c,cv,n in (('R75','10k','C46','32u','TB'),('R10','22k','C4','8u','D')):
     x1+=8; s.net(x1,66,'HT2',3); x1=dropper(s,x1,r,rv,c,cv,n)
 x1+=10; s.net(x1,64,'K'); s.wire((x1,64),(x1,68)); s.R('R24',x1,70,'47',1); s.wire((x1,72),(x1,74)); s.gnd(x1,74); s.wire((x1,66),(x1+5,66),(x1+5,68)); s.C('C11',x1+5,70,'250u',1); s.wire((x1+5,72),(x1+5,73),(x1,73))
-s.save('05 Vox AC30 Top Boost.solder')
+s.save('05 Vox AC30 Top Boost.solder',OUT)
 
 # ---------------------------------------------------------------- Fender Twin 5F8-A
 s=S('Fender Twin 5F8-A','The 1958-60 "high-powered" tweed Twin: 12AY7 input, cathode-follower tone stack with a middle control, long-tailed-pair phase inverter, four 5881s, GZ34. Link channels sends the guitar into both channels, like jumpering the inputs.\n\nComponent values are from Fender\'s 5F8-A schematic. Factory test voltages: B+ 397 V, screens 395 V, phase inverter supply 355 V, preamp supply 295 V, first stage plates 145 V, second stage plate and follower 165 V, phase inverter plates 230 and 225 V, bias -41 V; Fender allows +/-20%.\n\nNot on the drawing, so estimated: transformer and choke internals and the bias tap voltage (V20). The speakers are two Jensen P12Ns in parallel, from published data.',1)
@@ -260,7 +244,7 @@ x=tube_psu(s,'312','10','GZ34','V8',(('C14','20u'),('C15','20u'),('C16','20u')),
 x=dropper(s,x,'R31','4.7k','C17','20u','P'); x=dropper(s,x,'R32','10k','C18','8u','W')
 x+=9; s.net(x,64,'BIAS'); s.wire((x,64),(x,68)); s.R('R33',x,70,'56k',1); s.wire((x,72),(x,74)); s.gnd(x,74); s.wire((x,66),(x+8,66)); s.wire((x+5,66),(x+5,68)); s.C('C19',x+5,70,'8u',1); s.wire((x+5,72),(x+5,74)); s.gnd(x+5,74); s.R('R34',x+10,66,'15k'); s.wire((x+12,66),(x+18,66)); s.wire((x+15,66),(x+15,68)); s.C('C20',x+15,70,'8u',1); s.wire((x+15,72),(x+15,74)); s.gnd(x+15,74)
 s.part('D','D1',x+20,66,model='1N4007'); s.wire((x+22,66),(x+26,66),(x+26,68)); s.part('VAC','V20',x+26,70,value='38.2',rs='60',freq='60'); s.wire((x+26,72),(x+26,74)); s.gnd(x+26,74)
-s.save('06 Fender Twin 5F8-A.solder')
+s.save('06 Fender Twin 5F8-A.solder',OUT)
 
 # ---------------------------------------------------------------- Marshall 1959 with the S.I.R. #34 / #36 mods
 s=S('Marshall 1959 Slash S.I.R. #34/#36','A Super Lead (1959) with the Frank Levi mods from the Studio Instrument Rentals amps linked to Slash. The #36 stage switch picks the circuit: off is #34 (three gain stages), on is #36 (a fourth triode, V0, with its own Gain 2 knob).\n\nPower amp and tone circuit: Marshall\'s 1959 drawing of July 1970, with the supply dropper from the 1967 100 W drawing (460 / 375 / 300 / 270 V). Mod values: the published #34 instructions, which record what was measured in Slash\'s own amp: 220 pF across the first plate resistor, 2200 pF treble peaker, 0.1 uF across the 10k cathode, 0.47 uF across the 820 ohm cathode, 22k tail and 0.68 uF presence cap. Builders also report the 150k from the Gain wiper to ground.\n\n#36 has no verified schematic. People who worked on these amps disagree about the values. This follows the most common account: #34 plus one extra 10k / 0.1 uF stage, fed through 10k and 47 uF. Treat it as a starting point and edit V0, R40 and C40 to taste.\n\nThe original #34 was a JCM800 2203 and #36 a 1959; here both sit in one 1959. The mod takes over the second half of V1, so there is no Normal channel. Transformer and speaker internals are estimated.',2)
@@ -285,7 +269,7 @@ grids(s,'0.022u',('C16','C17'),('R23','R24'),'BIAS'); s.wire((62,44),(62,48)); s
 quad(s,(('V4','R31','R35'),('V5','R33','R37'),('V6','R32','R36'),('V7','R34','R38')),'EL34','5.6k','1k',dict(zp='1.7k',zs='4',lp='8.8',ll='5m',rp='32',rs='0.08',cp='1n',watts='100',fsat='55'),dict(re='3.23',le='0.3m',fs='110',qms='6',qes='1.1'),'32')
 s.wire((120,58),(120,78),(60,78))
 marshall_psu(s,'8.2k','47k'); s.net(144,94,'X',3); s.wire((144,94),(147,94)); s.R('R42',149,94,'10k'); s.wire((151,94),(155,94),(155,98)); s.wire((155,91),(155,94)); s.net(155,91,'E'); s.C('C42',155,100,'47u',1); s.wire((155,102),(155,104)); s.gnd(155,104)
-s.save('07 Marshall 1959 Slash SIR 34-36.solder')
+s.save('07 Marshall 1959 Slash SIR 34-36.solder',OUT)
 
 # ---------------------------------------------------------------- Starter
 s=S('Starter: one gain stage','The smallest complete amp: input, one triode, a volume control and an output. Use it as a starting point for your own design.')
@@ -295,4 +279,4 @@ b=cathode_rc(s,26,23,'1.5k','25u','R4','C1'); s.wire((26,b),(26,b+1)); s.gnd(26,
 s.wire((26,16),(32,16)); s.C('C2',34,16,'0.022u'); s.wire((36,16),(41,16),(41,18)); s.part('POT','P1',41,20,3,True,value='1M',taper='audio',mid='15',knob='Volume',order=1,set=7); s.wire((41,22),(41,25)); s.gnd(41,25)
 s.wire((43,20),(48,20)); s.part('OUT','OUT1',50,20,fs='60')
 s.part('VDC','V9',10,42,value='300',rs='100'); s.net(10,38,'B+'); s.wire((10,38),(10,40)); s.wire((10,44),(10,46)); s.gnd(10,46)
-s.save('08 Starter - one gain stage.solder')
+s.save('08 Starter - one gain stage.solder',OUT)

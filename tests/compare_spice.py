@@ -11,7 +11,15 @@ cases=[('AA964 clean','01 Fender Princeton AA964.solder',.05,440,['Volume=4']),
        ('JCM800','04 Marshall JCM800 2203.solder',.02,220,['Preamp=5']),
        ('AC30','05 Vox AC30 Top Boost.solder',.05,330,[]),
        ('5F8-A','06 Fender Twin 5F8-A.solder',.2,220,[]),
-       ('SIR #36','07 Marshall 1959 Slash SIR 34-36.solder',.01,220,['Gain=5','Gain 2=3'])]
+       ('SIR #36','07 Marshall 1959 Slash SIR 34-36.solder',.01,220,['Gain=5','Gain 2=3']),
+       ('TS-808','../pedals/01 Tube Screamer TS-808.solder',.1,330,['Drive=5']),
+       ('TS-808 full','../pedals/01 Tube Screamer TS-808.solder',.3,1000,['Drive=10']),
+       ('SD-1','../pedals/02 Boss SD-1 Super Overdrive.solder',.2,330,['Drive=7']),
+       ('RAT','../pedals/03 ProCo RAT.solder',.02,330,['Distortion=5']),
+       ('RAT full','../pedals/03 ProCo RAT.solder',.2,220,['Distortion=10']),
+       ('Fuzz Face','../pedals/04 Fuzz Face.solder',.02,220,['Fuzz=5']),
+       ('Fuzz Face full','../pedals/04 Fuzz Face.solder',.2,330,['Fuzz=10']),
+       ('Starter pedal','../pedals/05 Starter pedal.solder',.1,330,['Drive=6'])]
 if os.environ.get('ONLY'): cases=[c for c in cases if c[0] in os.environ['ONLY'].split(',')]
 res=[]
 for name,f,a,fr,k in cases:
@@ -23,7 +31,11 @@ for name,f,a,fr,k in cases:
         deck=deck.replace('.end\n',f'.control\nset filetype=ascii\nset wr_singlescale\nset numdgt=10\nrun\nwrdata {pre}.out {net}\nquit\n.endc\n.end\n'); open(pre+'.cir','w').write(deck)
         r=subprocess.run(['ngspice','-b',pre+'.cir'],capture_output=True,text=True)
         if not os.path.exists(pre+'.out'): print(r.stdout[-2000:],r.stderr[-2000:]); sys.exit(1)
-        s=np.loadtxt(pre+'.out'); e=np.loadtxt(pre+'.txt'); ref=np.interp(e[:,0],s[:,0],s[:,1])
+        s=np.loadtxt(pre+'.out')
+        if s[-1,0]<T*.99:                 # ngspice gave up ("timestep too small"): its other integration method gets through
+            open(pre+'.cir','w').write(deck.replace('.tran','.options method=gear\n.tran',1)); subprocess.run(['ngspice','-b',pre+'.cir'],capture_output=True); s=np.loadtxt(pre+'.out')
+            if s[-1,0]<T*.99: print(name,fs,'ngspice did not finish'); row.append(float('nan')); continue
+        e=np.loadtxt(pre+'.txt'); ref=np.interp(e[:,0],s[:,0],s[:,1])
         m=e[:,0]>.005; err=e[m,1]-ref[m]
         row.append(100*np.sqrt(np.mean(err**2)/np.mean(ref[m]**2)))
         if fs==96000: keep=(e[:,0],e[:,1],ref); tt=time.time()-t0

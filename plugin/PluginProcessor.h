@@ -1,22 +1,8 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
-#include "Engine.h"
+#include "CircuitSlot.h"
 #include "Cabinet.h"
 #include "NamPlayer.h"
-
-/** A host parameter whose name follows whatever knob the loaded amp puts in that slot. */
-class KnobParameter : public juce::AudioParameterFloat
-{
-public:
-    KnobParameter (int slot) : juce::AudioParameterFloat (juce::ParameterID ("knob" + juce::String (slot + 1), 1), "Knob " + juce::String (slot + 1),
-                               juce::NormalisableRange<float> (0, 1), 0.5f,
-                               juce::AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return juce::String (v * 10.0f, 1); })
-                                                                    .withValueFromStringFunction ([] (const juce::String& t) { return t.getFloatValue() / 10.0f; })), index (slot) {}
-    juce::String getName (int maxLen) const override { const juce::ScopedLock sl (lock); return (label.isEmpty() ? "(unused " + juce::String (index + 1) + ")" : label).substring (0, maxLen); }
-    void setLabel (const juce::String& s) { const juce::ScopedLock sl (lock); label = s; }
-private:
-    int index; juce::String label; juce::CriticalSection lock;
-};
 
 class SolderProcessor : public juce::AudioProcessor, public juce::ChangeBroadcaster, private juce::Timer
 {
@@ -46,46 +32,44 @@ public:
     void getStateInformation (juce::MemoryBlock&) override;
     void setStateInformation (const void*, int) override;
 
-    // --- Amp (message thread) ---------------------------------------------------------------------
-    const solder::Schematic& schematic() const { return sch; }
-    enum class Edit { newAmp, sameAmp };
-    /** newAmp resets the knobs to the amp's own settings; sameAmp keeps them where they are. */
-    void setSchematic (const solder::Schematic&, Edit);
-    bool undo(); bool redo();
-    bool canUndo() const { return ! undoStack.empty(); }
-    bool canRedo() const { return ! redoStack.empty(); }
+    // --- The signal chain: up to three pedals, then the amp ---------------------------------------
+    static constexpr int numPedals = 3, pedalKnobs = 8;
+    CircuitSlot& amp() { return *slots[0]; }
+    CircuitSlot& pedal (int i) { return *slots[(size_t) i + 1]; }
+    CircuitSlot& slot (int i) { return *slots[(size_t) i]; }
+    /** The circuit being edited: what the Circuit and Parts pages show. 0 = amp, 1.. = pedals. */
+    CircuitSlot& edit() { return *slots[(size_t) focus]; }
+    int focused() const { return focus; }
+    void setFocus (int);
+    void swapPedals (int a, int b);
+    bool anyPedalOn() { for (int i = 0; i < numPedals; ++i) if (pedal (i).loaded() && pedal (i).isOn()) return true; return false; }
+    bool pedalsOnly = false;                // offline capture: stop after the pedals
 
-    struct FactoryAmp { juce::String name; solder::Schematic amp; };
-    static const std::vector<FactoryAmp>& factoryAmps();
-    static juce::File userAmpFolder();
-    juce::Result loadAmpFile (const juce::File&);
-    juce::Result saveAmpFile (const juce::File&);
-    juce::File ampFile;                     // last opened or saved file
-    bool modified = false;
+    struct Factory { juce::String name; solder::Schematic amp; };
+    static const std::vector<Factory>& factoryAmps();
+    static const std::vector<Factory>& factoryPedals();
+    static juce::File userFolder (bool pedals);
+    juce::Result saveSlot (CircuitSlot& s, const juce::File& f) { return s.save (f, cab.builtInIndex()); }
+    int chainLatency();
 
-    /** Stores the current knob positions into the schematic (so saved amps recall them). */
-    solder::Schematic schematicWithKnobs() const;
-
-    AmpEngine engine;
     Cabinet cab;
     NamPlayer nam;
     std::array<KnobParameter*, 16> knobParams {};     // filled while params is constructed: keep this order
+    std::array<KnobParameter*, (size_t) (numPedals * pedalKnobs)> pedalParams {}; std::array<juce::AudioParameterBool*, (size_t) numPedals> pedalOn {};
     juce::AudioProcessorValueTreeState params;
     std::atomic<float> inPeak { 0 }, outPeak { 0 };
     WaveTap waves;
 
 private:
-    void timerCallback() override { engine.setOversampling ((int) pQuality->load()); }
-    static juce::AudioProcessorValueTreeState::ParameterLayout layout (std::array<KnobParameter*, 16>&);
-    void alignKnobs (Runner&);
-    void pullKnobs() noexcept { for (size_t i = 0; i < 16; ++i) engine.knobs[i].store (knobParams[i]->get(), std::memory_order_relaxed); }
+    void timerCallback() override { for (auto& s : slots) if (s->loaded()) s->engine.setOversampling ((int) pQuality->load()); }
+    juce::AudioProcessorValueTreeState::ParameterLayout layout();
+    static const std::vector<Factory>& library (bool pedals);
+    /** Mixes a NAM model with the part of the chain it stands in for. */
+    bool compare (const float* in, float* circuit, float* scratch, int n, int delay) noexcept;
 
-    solder::Schematic sch;
-    std::vector<std::string> undoStack, redoStack;
-    std::vector<juce::String> slotParts;    // which part each knob slot belonged to
-    bool useDefaults = true, restoring = false;
+    std::array<std::unique_ptr<CircuitSlot>, (size_t) numPedals + 1> slots; int focus = 0;
     std::atomic<float>*pIn, *pOut, *pCab, *pCabLevel, *pLow, *pHigh, *pQuality, *pBypass;
-    juce::AudioBuffer<float> work, side; float mixC = 1, mixN = 0;
+    juce::AudioBuffer<float> work, side; double hostRate = 0; int hostBlock = 0; float mixC = 1, mixN = 0;
     juce::SmoothedValue<float> inGain, outGain;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SolderProcessor)
 };

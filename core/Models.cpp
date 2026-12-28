@@ -56,13 +56,20 @@ const std::vector<DeviceModel>& modelLibrary()
         diode ("LED Red", "Red LED",                      9.3e-20, 1.70, 0),
         { "2N3904",  ModelKind::BJT, "NPN silicon, medium gain", { {"is",6.73e-15},{"bf",300},{"br",0.74},{"n",1.0},{"pnp",0} } },
         { "2N5088",  ModelKind::BJT, "NPN silicon, high gain",   { {"is",5.91e-15},{"bf",700},{"br",1.27},{"n",1.0},{"pnp",0} } },
+        { "2SC1815", ModelKind::BJT, "NPN silicon, Japanese pedals",{ {"is",2.0e-14},{"bf",400},{"br",3.4},{"n",1.0},{"pnp",0} } },
+        { "BC108C",  ModelKind::BJT, "NPN silicon, later Fuzz Faces",{ {"is",1.8e-14},{"bf",500},{"br",4.0},{"n",1.0},{"pnp",0} } },
         { "2N3906",  ModelKind::BJT, "PNP silicon",              { {"is",1.41e-15},{"bf",180},{"br",4.98},{"n",1.0},{"pnp",1} } },
         { "AC128",   ModelKind::BJT, "PNP germanium",            { {"is",1.0e-6}, {"bf",85}, {"br",5.0}, {"n",1.0},{"pnp",1} } },
         { "J201",    ModelKind::JFET, "N-channel, Vp -0.8 V",    { {"beta",1.0e-3},{"vto",-0.8},{"lambda",0.02} } },
+        { "2N5458",  ModelKind::JFET, "N-channel, Vp -3.4 V",    { {"beta",5.2e-4},{"vto",-3.4},{"lambda",0.01} } },
         { "2N5457",  ModelKind::JFET, "N-channel, Vp -1.8 V",    { {"beta",1.1e-3},{"vto",-1.8},{"lambda",0.01} } },
         { "J113",    ModelKind::JFET, "N-channel, Vp -1.5 V",    { {"beta",9.0e-3},{"vto",-1.5},{"lambda",0.02} } },
-        { "TL072",   ModelKind::OpAmp, "JFET-input op-amp, +/-15 V rails", { {"gain",2.0e4},{"vmax",13.5},{"rout",100} } },
-        { "4558",    ModelKind::OpAmp, "Bipolar op-amp, 9 V supply",       { {"gain",2.0e4},{"vmax",4.0},{"rout",100} } },
+        // Op-amps: open-loop gain, gain-bandwidth, slew rate (V/s), how close the output gets to the rails. Datasheet typicals.
+        { "TL072",   ModelKind::OpAmp, "JFET input, fast and clean",               { {"gain",2.0e5},{"gbw",3.0e6},{"slew",13.0e6},{"drop",1.5},{"rout",100} } },
+        { "4558",    ModelKind::OpAmp, "Dual bipolar, the overdrive classic",      { {"gain",1.0e5},{"gbw",3.0e6},{"slew",1.7e6},{"drop",1.2},{"rout",75} } },
+        { "LM308",   ModelKind::OpAmp, "Slow precision type, with 30 pF (RAT)",    { {"gain",3.0e5},{"gbw",1.0e6},{"slew",0.3e6},{"drop",1.0},{"rout",200} } },
+        { "OP07",    ModelKind::OpAmp, "Slow precision type (later RATs)",         { {"gain",4.0e5},{"gbw",0.6e6},{"slew",0.3e6},{"drop",1.5},{"rout",60} } },
+        { "LM741",   ModelKind::OpAmp, "General purpose, slow",                    { {"gain",2.0e5},{"gbw",1.0e6},{"slew",0.5e6},{"drop",1.2},{"rout",75} } },
     };
     return lib;
 }
@@ -73,6 +80,7 @@ const DeviceModel* findModel (const std::string& name, ModelKind kind)
     std::string n = norm (name);
     if (n == "ECC83") n = "12AX7"; else if (n == "ECC81") n = "12AT7"; else if (n == "ECC82") n = "12AU7";
     else if (n == "5AR4") n = "GZ34"; else if (n == "6V6") n = "6V6GT"; else if (n == "6L6") n = "6L6GC"; else if (n == "6BQ5") n = "EL84"; else if (n == "6CA7") n = "EL34";
+    else if (n == "1N914" || n == "MA150") n = "1N4148"; else if (n == "RC4558" || n == "JRC4558") n = "4558"; else if (n == "TL071" || n == "TL074") n = "TL072";
     else if (n == "5Y3") n = "5Y3GT"; else if (n == "5U4") n = "5U4GB";
     for (auto& m : modelLibrary())
         if (m.kind == kind && norm (m.name) == n) return &m;

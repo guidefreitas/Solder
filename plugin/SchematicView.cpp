@@ -90,7 +90,7 @@ void SchematicView::timerCallback() { if (isShowing() && showVoltages && drag ==
 
 void SchematicView::schematicChanged (bool newAmp)
 {
-    sch = proc.schematic();
+    sch = proc.edit().schematic();
     if (newAmp) { selParts.clear(); selWires.clear(); netSel = -1; wirePts.clear(); needFit = true; if (getWidth() > 0) zoomToFit(); }
     else
     {
@@ -193,7 +193,7 @@ void SchematicView::paint (juce::Graphics& g)
         if (small && ! vertical)
         {
             // name above, value beside it
-            g.setFont (fn); const float wn = juce::GlyphArrangement::getStringWidth (fn, name), wv = juce::GlyphArrangement::getStringWidth (fv, val), gap = fs * 0.35f, x0 = sb.getCentreX() - (wn + gap + wv) / 2, y = sb.getY() - fs * (p.type == PartType::Capacitor ? 1.0f : 0.85f) + unit * 0.12f;
+            g.setFont (fn); const float wn = juce::GlyphArrangement::getStringWidth (fn, name), wv = juce::GlyphArrangement::getStringWidth (fv, val), gap = fs * 0.35f, x0 = sb.getCentreX() - (wn + gap + wv) / 2, y = sb.getY() - fs * (p.type == PartType::Capacitor ? 1.0f : 0.85f) + unit * 0.12f + (p.type == PartType::Pot && p.pin (1).y < p.y ? unit * 3.2f + fs * (knob.isNotEmpty() ? 1.3f : 0.4f) : 0.0f);      // wiper on top: text underneath
             g.setColour (c.withMultipliedAlpha (0.62f)); g.drawText (name, juce::Rectangle<float> (x0, y, wn + 4, fs), juce::Justification::centredLeft, false);
             g.setFont (fv); g.setColour (c); g.drawText (val, juce::Rectangle<float> (x0 + wn + gap, y, wv + 6, fs), juce::Justification::centredLeft, false);
             if (knob.isNotEmpty()) { g.setFont (fn); g.drawText (knob, juce::Rectangle<float> (120, fs).withCentre ({ sb.getCentreX(), y - fs * 0.5f }), juce::Justification::centred, false); }
@@ -205,6 +205,8 @@ void SchematicView::paint (juce::Graphics& g)
             float x = small ? toScreen ((float) p.x, 0).x + unit * 0.95f : sb.getRight() + unit * 0.1f; float y = small ? sb.getCentreY() - fs : sb.getY() - fs * 0.25f;
             if (p.type == PartType::Triode || p.type == PartType::Pentode || p.type == PartType::Rectifier) y = sb.getY() - fs * (power ? 0.95f : 0.8f);
             if (p.type == PartType::OutputTransformer || p.type == PartType::Transformer || p.type == PartType::PowerTransformer || p.type == PartType::Speaker || p.type == PartType::SpringTank || p.type == PartType::Input || p.type == PartType::Output) { x = sb.getX(); y = sb.getY() - fs * 2.1f; }
+            if (p.type == PartType::BJT || p.type == PartType::JFET) { x += unit * 0.42f; y -= fs * 0.35f; }       // clear of the circle
+            if (p.type == PartType::OpAmp) { x = sb.getCentreX() - unit * 0.6f; y = sb.getBottom() + fs * 0.15f; }
             const auto just = leftSide ? juce::Justification::centredRight : juce::Justification::centredLeft;
             if (leftSide) x = toScreen ((float) p.x, 0).x - unit * (power ? 1.5f : 0.9f) - 140;
             int row = 0; auto put = [&] (const juce::String& t, const juce::Font& f, float a) { if (t.isEmpty()) return; g.setFont (f); g.setColour (c.withMultipliedAlpha (a)); g.drawText (t, juce::Rectangle<float> (x, y + (float) row++ * fs * 0.98f, 140, fs), just, false); };
@@ -214,7 +216,7 @@ void SchematicView::paint (juce::Graphics& g)
     }
 
     if (showVoltages && ! previewing && text)
-        if (auto r = proc.engine.current())
+        if (auto r = proc.edit().engine.current())
         {
             const float vf = juce::jlimit (6.0f, 16.0f, unit * 1.15f);
             g.setFont (theme::font (vf, 600));
@@ -268,7 +270,7 @@ void SchematicView::setTool (Tool t) { tool = t; wirePts.clear(); setMouseCursor
 void SchematicView::setWireTool (bool on) { setTool (on ? Tool::wire : Tool::select); }
 void SchematicView::selectNet (int net)
 {
-    selParts.clear(); selWires.clear(); netSel = net; proc.engine.probeNode = juce::jmax (0, net);
+    selParts.clear(); selWires.clear(); netSel = net; proc.edit().engine.probeNode = juce::jmax (0, net);
     if (onSelection) onSelection();
     repaint();
 }
@@ -276,7 +278,7 @@ void SchematicView::beginPlacing (PartType t) { placing = sch.makePart (t, 0, 0)
 
 void SchematicView::selectPart (int i, bool centre)
 {
-    selParts.clear(); selWires.clear(); netSel = -1; proc.engine.probeNode = 0;
+    selParts.clear(); selWires.clear(); netSel = -1; proc.edit().engine.probeNode = 0;
     if (i >= 0 && i < (int) sch.parts.size()) { selParts.insert (i); if (centre) { auto& p = sch.parts[(size_t) i]; const auto q = toScreen ((float) p.x, (float) p.y); if (! getLocalBounds().toFloat().reduced (30).contains (q)) off += getLocalBounds().toFloat().getCentre() - q; } }
     if (onSelection) onSelection();
     repaint();
@@ -316,7 +318,7 @@ void SchematicView::tidy (Schematic& s)
     for (size_t i = 0; i < s.wires.size(); ++i) for (size_t j = s.wires.size(); j-- > i + 1;) { auto &a = s.wires[i], &b = s.wires[j]; if ((a.x1 == b.x1 && a.y1 == b.y1 && a.x2 == b.x2 && a.y2 == b.y2) || (a.x1 == b.x2 && a.y1 == b.y2 && a.x2 == b.x1 && a.y2 == b.y1)) s.wires.erase (s.wires.begin() + (long) j); }
 }
 
-void SchematicView::commit (const Schematic& n) { Schematic s = n; tidy (s); proc.setSchematic (s, SolderProcessor::Edit::sameAmp); schematicChanged (false); if (onSelection) onSelection(); }
+void SchematicView::commit (const Schematic& n) { Schematic s = n; tidy (s); proc.edit().setSchematic (s, CircuitSlot::sameAmp); schematicChanged (false); if (onSelection) onSelection(); }
 
 void SchematicView::mouseDown (const juce::MouseEvent& e)
 {
@@ -350,14 +352,14 @@ void SchematicView::mouseDown (const juce::MouseEvent& e)
     if (p >= 0)
     {
         if (add) { if (! selParts.erase (p)) selParts.insert (p); } else if (! selParts.count (p)) { selParts = { p }; selWires.clear(); }
-        netSel = -1; proc.engine.probeNode = 0;
+        netSel = -1; proc.edit().engine.probeNode = 0;
     }
     else if (w >= 0)
     {
         if (add) { if (! selWires.erase (w)) selWires.insert (w); } else if (! selWires.count (w)) { selWires = { w }; selParts.clear(); }
-        netSel = nets.wireNet[(size_t) w]; proc.engine.probeNode = juce::jmax (0, netSel);
+        netSel = nets.wireNet[(size_t) w]; proc.edit().engine.probeNode = juce::jmax (0, netSel);
     }
-    else { if (! add) { selParts.clear(); selWires.clear(); netSel = -1; proc.engine.probeNode = 0; } drag = Drag::box; boxStart = boxEnd = e.position; }
+    else { if (! add) { selParts.clear(); selWires.clear(); netSel = -1; proc.edit().engine.probeNode = 0; } drag = Drag::box; boxStart = boxEnd = e.position; }
     if (p >= 0 || w >= 0) { drag = Drag::move; grabbed = g; lastDelta = {}; }
     if (onSelection) onSelection();
     repaint();
@@ -412,7 +414,7 @@ void SchematicView::deleteSelection()
     auto s = sch;
     for (auto it = selParts.rbegin(); it != selParts.rend(); ++it) s.parts.erase (s.parts.begin() + *it);
     for (auto it = selWires.rbegin(); it != selWires.rend(); ++it) s.wires.erase (s.wires.begin() + *it);
-    selParts.clear(); selWires.clear(); netSel = -1; proc.engine.probeNode = 0; commit (s);
+    selParts.clear(); selWires.clear(); netSel = -1; proc.edit().engine.probeNode = 0; commit (s);
 }
 void SchematicView::copySelection() { if (selParts.empty() && selWires.empty()) return; clipboard = {}; for (int i : selParts) clipboard.parts.push_back (sch.parts[(size_t) i]); for (int i : selWires) clipboard.wires.push_back (sch.wires[(size_t) i]); }
 void SchematicView::paste()
@@ -431,8 +433,8 @@ bool SchematicView::keyPressed (const juce::KeyPress& k)
     const auto m = k.getModifiers(); const int c = juce::CharacterFunctions::toLowerCase ((juce::juce_wchar) k.getKeyCode());
     if (m.isCommandDown())
     {
-        if (c == 'z') { if (m.isShiftDown() ? proc.redo() : proc.undo()) { schematicChanged (false); if (onSelection) onSelection(); } return true; }
-        if (c == 'y') { if (proc.redo()) { schematicChanged (false); if (onSelection) onSelection(); } return true; }
+        if (c == 'z') { if (m.isShiftDown() ? proc.edit().redo() : proc.edit().undo()) { schematicChanged (false); if (onSelection) onSelection(); } return true; }
+        if (c == 'y') { if (proc.edit().redo()) { schematicChanged (false); if (onSelection) onSelection(); } return true; }
         if (c == 'c') { copySelection(); return true; }
         if (c == 'x') { copySelection(); deleteSelection(); return true; }
         if (c == 'v') { paste(); return true; }

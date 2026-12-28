@@ -1,0 +1,66 @@
+solder 1
+title "Fuzz Face (germanium)"
+notes "Arbiter, 1966: two germanium transistors and eleven parts. It runs on a negative rail, because AC128s are PNP.\n\nValues are from the published parts list (ElectroSmash); the transistor gains, 72 and 120, are within the matched range it recommends and put Q2's collector near -4.5 V.\n\nIts input loads the guitar heavily, and that's part of the sound. So the drawing includes the guitar: RP and LP are the resistance and inductance of a typical single-coil pickup, and Guitar is its volume knob. Turn it down a little and the fuzz cleans up. If a buffered pedal comes first, set RP to 100 and LP to 1u.\n\nReal ones vary wildly. Try the Parts page. For a silicon version, use NPN BC108C and turn the battery around."
+kind pedal
+
+part IN J1 4 20 r0 rs=100
+part R RP 9 20 r0 value=6k
+part L LP 14 20 r0 value=2.5 r=1
+part POT GV 20 23 r3m value=250k taper=audio mid=15 knob=Guitar order=1 set=10
+part GND GND 20 27 r0
+part C C1 27 23 r0 value=2.2u
+part BJT Q1 36 23 r0 model=AC128 tweak="bf=72"
+part GND GND 36 32 r0
+part R R1 36 12 r1 value=33k
+part NET NET 36 8 r0 value=-9V
+part BJT Q2 48 18 r0 model=AC128 tweak="bf=120"
+part R R3 48 13 r1 value=8.2k
+part R R2 48 7 r1 value=470
+part NET NET 48 4 r0 value=-9V
+part R R4 42 27 r0 value=100k
+part POT P1 48 30 r3m value=1k taper=linear knob=Fuzz order=2 set=8
+part GND GND 48 34 r0
+part C C2 54 34 r1 value=20u
+part GND GND 54 37 r0
+part C C3 55 10 r0 value=10n
+part POT P2 62 14 r3m value=500k taper=audio mid=15 knob=Volume order=3 set=8
+part GND GND 62 18 r0
+part R RL 68 18 r1 value=1M
+part GND GND 68 21 r0
+part OUT OUT1 73 14 r0 fs=2
+part GND GND 12 38 r0
+part VDC B1 8 42 r0 value=9 rs=1
+part NET NET 8 46 r2 value=-9V
+
+wire 6 20 7 20
+wire 11 20 12 20
+wire 16 20 20 20
+wire 20 20 20 21
+wire 20 25 20 27
+wire 22 23 25 23
+wire 29 23 34 23
+wire 36 25 36 32
+wire 36 21 36 14
+wire 36 10 36 8
+wire 36 18 46 18
+wire 48 16 48 15
+wire 48 11 48 9
+wire 48 5 48 4
+wire 48 20 48 28
+wire 48 27 44 27
+wire 40 27 31 27
+wire 31 27 31 23
+wire 48 32 48 34
+wire 50 30 54 30
+wire 54 30 54 32
+wire 54 36 54 37
+wire 48 10 53 10
+wire 57 10 62 10
+wire 62 10 62 12
+wire 62 16 62 18
+wire 64 14 71 14
+wire 68 14 68 16
+wire 68 20 68 21
+wire 12 38 8 38
+wire 8 38 8 40
+wire 8 44 8 46

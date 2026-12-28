@@ -24,24 +24,24 @@ WearPage::WearPage (SolderProcessor& p) : proc (p)
     tol.onValueChange = [this] { if (! refreshing && ! tol.isMouseButtonDown()) tol.onDragEnd(); }; wear.onValueChange = [this] { if (! refreshing && ! wear.isMouseButtonDown()) wear.onDragEnd(); };
     roll.onClick = [this] { apply ([] (Unit& u) { if (! u.set()) u.tolerance = 5; u.on = true; u.number = juce::Random::getSystemRandom().nextInt (9999) + 1; }); };
     prev.onClick = [this] { apply ([] (Unit& u) { u.number = juce::jmax (1, u.number - 1); }); }; next.onClick = [this] { apply ([] (Unit& u) { u.number = juce::jmin (9999, u.number + 1); }); }; prev.setTitle ("Previous unit"); next.setTitle ("Next unit");
-    on.onClick = [this] { apply ([this] (Unit& u) { u.on = on.getToggleState(); }); }; on.setTooltip ("Off plays the amp exactly as drawn, so you can compare");
+    on.onClick = [this] { apply ([this] (Unit& u) { u.on = on.getToggleState(); }); }; on.setTooltip ("Off plays the circuit exactly as drawn, so you can compare");
     find.setTooltip ("Changes one part at a time and measures how much the sound moves"); find.onClick = [this] { if (work) { work->cancel = true; work = nullptr; stopTimer(); find.setButtonText ("Find what matters"); } else measure(); };
     numL.setFont (theme::font (17, 600)); numL.setJustificationType (juce::Justification::centred);
     for (auto* c : std::initializer_list<juce::Component*> { &roll, &prev, &next, &find, &on, &numL, &vp }) addAndMakeVisible (c); vp.setViewedComponent (&list, false); vp.setScrollBarsShown (true, false); refresh();
 }
 WearPage::~WearPage() { if (work) work->cancel = true; pool = nullptr; }
 
-void WearPage::apply (std::function<void (Unit&)> f) { auto s = proc.schematic(); f (s.unit); if (s.toText() != proc.schematic().toText()) proc.setSchematic (s, SolderProcessor::Edit::sameAmp); }
+void WearPage::apply (std::function<void (Unit&)> f) { auto s = proc.edit().schematic(); f (s.unit); if (s.toText() != proc.edit().schematic().toText()) proc.edit().setSchematic (s, CircuitSlot::sameAmp); }
 void WearPage::refresh()
 {
-    const auto t = proc.schematicWithKnobs().toText(); const auto& u = proc.schematic().unit; refreshing = true; tol.setValue (u.tolerance, juce::sendNotificationSync); wear.setValue (u.wear, juce::sendNotificationSync); refreshing = false; on.setToggleState (u.on, juce::dontSendNotification); on.setEnabled (u.set()); find.setEnabled (u.set()); numL.setText ("Unit " + juce::String (u.number), juce::dontSendNotification);
+    const auto t = proc.edit().schematicWithKnobs().toText(); const auto& u = proc.edit().schematic().unit; refreshing = true; tol.setValue (u.tolerance, juce::sendNotificationSync); wear.setValue (u.wear, juce::sendNotificationSync); refreshing = false; on.setToggleState (u.on, juce::dontSendNotification); on.setEnabled (u.set()); find.setEnabled (u.set()); numL.setText ("Unit " + juce::String (u.number), juce::dontSendNotification);
     if (t == shown) return; shown = t; if (work) { work->cancel = true; work = nullptr; stopTimer(); find.setButtonText ("Find what matters"); } overall.esr = -1; rebuildRows(); repaint();
 }
-void WearPage::rebuildRows() { auto s = proc.schematic(); s.unit.on = true; std::vector<Change> c; applyUnit (s, &c); rows.clear(); for (auto& x : c) rows.push_back ({ x, -1, 0 }); sortRows(); }
+void WearPage::rebuildRows() { auto s = proc.edit().schematic(); s.unit.on = true; std::vector<Change> c; applyUnit (s, &c); rows.clear(); for (auto& x : c) rows.push_back ({ x, -1, 0 }); sortRows(); }
 void WearPage::sortRows() { std::stable_sort (rows.begin(), rows.end(), [] (auto& a, auto& b) { if (a.esr != b.esr) return a.esr > b.esr; return std::abs (a.c.percent) > std::abs (b.c.percent); }); list.setSize (juce::jmax (100, vp.getMaximumVisibleWidth()), juce::jmax (vp.getHeight(), 24 * (int) rows.size())); list.repaint(); }
 void WearPage::measure()
 {
-    auto s = proc.schematicWithKnobs(); s.unit.on = true; auto plain = s; plain.unit = {}; work = std::make_shared<Work>(); work->total = (int) rows.size() + 1; find.setButtonText ("Stop"); if (! pool) pool = std::make_unique<juce::ThreadPool> (juce::ThreadPoolOptions().withNumberOfThreads (juce::jlimit (1, 6, juce::SystemStats::getNumPhysicalCpus() - 2)).withDesiredThreadPriority (juce::Thread::Priority::low));
+    auto s = proc.edit().schematicWithKnobs(); s.unit.on = true; auto plain = s; plain.unit = {}; work = std::make_shared<Work>(); work->total = (int) rows.size() + 1; find.setButtonText ("Stop"); if (! pool) pool = std::make_unique<juce::ThreadPool> (juce::ThreadPoolOptions().withNumberOfThreads (juce::jlimit (1, 6, juce::SystemStats::getNumPhysicalCpus() - 2)).withDesiredThreadPriority (juce::Thread::Priority::low));
     pool->addJob ([w = work, pool = pool.get(), plain, s, list = rows] { w->reference = testPhrase (plain); if (w->reference.empty()) w->cancel = true; pool->addJob (new Job (w, s, {}), true); for (auto& r : list) pool->addJob (new Job (w, s, r.c.part), true); });
     startTimerHz (8);
 }
@@ -56,14 +56,14 @@ void WearPage::timerCallback()
 void WearPage::resized()
 {
     auto r = getLocalBounds().reduced (24, 20); auto left = r.removeFromLeft (300); r.removeFromLeft (20); card = r; auto in = r.reduced (16, 12); in.removeFromTop (52); vp.setBounds (in); sortRows();
-    left.removeFromTop (30); auto k = left.removeFromTop (juce::jmin (170, left.getHeight() / 3)); auto a = k.removeFromLeft (k.getWidth() / 2); tolL.setBounds (a.removeFromBottom (22)); wearL.setBounds (k.removeFromBottom (22)); const int d = juce::jmin (a.getWidth(), a.getHeight()); tol.setBounds (a.withSizeKeepingCentre (d, d)); wear.setBounds (k.withSizeKeepingCentre (d, d));
+    left.removeFromTop (62); auto k = left.removeFromTop (juce::jmin (170, left.getHeight() / 3)); auto a = k.removeFromLeft (k.getWidth() / 2); tolL.setBounds (a.removeFromBottom (22)); wearL.setBounds (k.removeFromBottom (22)); const int d = juce::jmin (a.getWidth(), a.getHeight()); tol.setBounds (a.withSizeKeepingCentre (d, d)); wear.setBounds (k.withSizeKeepingCentre (d, d));
     left.removeFromTop (12); auto n = left.removeFromTop (30); prev.setBounds (n.removeFromLeft (34)); next.setBounds (n.removeFromRight (34)); numL.setBounds (n); left.removeFromTop (8); roll.setBounds (left.removeFromTop (32)); left.removeFromTop (8); find.setBounds (left.removeFromTop (32)); left.removeFromTop (8); on.setBounds (left.removeFromTop (28)); left.removeFromTop (12); text = left;
 }
 static juce::String pctText (double esr) { const double p = 100 * esr; return p < 0.01 ? juce::String ("none") : juce::String (p, p < 1 ? 2 : 1) + "%"; }
 void WearPage::paint (juce::Graphics& g)
 {
-    g.fillAll (theme::enamel); g.setColour (theme::chalk); g.setFont (theme::font (20, 600)); g.drawText ("One particular amp", 24, 16, 300, 26, juce::Justification::centredLeft);
-    const auto& u = proc.schematic().unit; juce::String t = ! u.set() ? "No two amps are the same: parts are only made to within 5 to 20 percent, and they change with age. Roll a unit to hear one, or turn the knobs." : "Every part has a fixed value for this unit number, so you can always come back to it. It's saved with the amp.";
+    g.fillAll (theme::enamel); g.setColour (theme::chalk); g.setFont (theme::font (20, 600)); g.drawText (proc.edit().isPedal() ? "One particular pedal" : "One particular amp", 24, 46, 300, 26, juce::Justification::centredLeft);
+    const auto& u = proc.edit().schematic().unit; juce::String t = ! u.set() ? "No two are the same: parts are only made to within 5 to 20 percent, and they change with age. Roll a unit to hear one, or turn the knobs." : "Every part has a fixed value for this unit number, so you can always come back to it. It's saved with the circuit.";
     if (overall.esr >= 0) t = "Played side by side, this unit differs from the drawing by " + pctText (overall.esr) + ", and is " + (std::abs (overall.levelDb) < 0.1 ? juce::String ("as loud") : juce::String (std::abs (overall.levelDb), 1) + " dB " + (overall.levelDb > 0 ? "louder" : "quieter")) + ".\n\n" + t;
     g.setColour (theme::chalkDim); g.setFont (theme::font (14.5f)); g.drawFittedText (t, text, juce::Justification::topLeft, 12);
     g.setColour (theme::paper); g.fillRect (card); auto h = card.reduced (16, 12); g.setColour (theme::ink); g.setFont (theme::font (16, 600)); g.drawText (rows.empty() ? "Every part is exactly as drawn" : "Parts in this unit", h.removeFromTop (24), juce::Justification::centredLeft);

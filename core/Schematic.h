@@ -71,6 +71,7 @@ struct Schematic
 {
     std::string title = "Untitled amp", notes;
     int cab = -1;                // suggested built-in cabinet, -1 = none
+    bool pedal = false;          // a stompbox: goes in front of the amp
     Unit unit;
     std::vector<Part> parts;
     std::vector<Wire> wires;

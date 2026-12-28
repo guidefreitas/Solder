@@ -96,7 +96,7 @@ private:
     std::vector<Spring> springs;
     std::vector<ControlInfo> controlInfos;
     std::vector<double> controlValues;
-    bool controlsDirty = true;
+    bool controlsDirty = true, hasOpAmp = false;
     int outNode = 0; double fullScale = 20;
 
     int nNodes = 0, nTotal = 0, nn = 0, ns = 0, nu = 0, nv = 0, no = 0, nRows = 0, nCols = 0, stride = 0, nStride = 0;

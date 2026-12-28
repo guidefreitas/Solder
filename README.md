@@ -1,16 +1,17 @@
 # Solder
 
-A guitar amp simulator that simulates the actual circuit. Every resistor, capacitor, tube, transformer and the power supply is a component you can see, edit and replace. AU and VST3 plugins, plus a standalone app, for macOS.
+A guitar amp and pedal simulator that simulates the actual circuits. Every resistor, capacitor, tube, transformer and the power supply is a component you can see, edit and replace. AU and VST3 plugins, plus a standalone app, for macOS.
 
 ![The amp page with panel controls, live tube readings and the input/output scope](docs/amp.png)
 
 - **Seven amps, drawn part by part** from factory schematics, and an editor for changing them or drawing your own.
+- **Four pedals, simulated the same way**: Tube Screamer, SD-1, RAT and Fuzz Face, plus a starter circuit for building your own.
 - **Real circuit simulation in real time.** The whole amp, power supply included, is solved as one system with the methods SPICE uses, and matches ngspice closely (figures below).
 - **Live measurements.** Click any wire for its voltage and waveform, watch tube currents and dissipation, and compare input and output on a two-channel scope.
 - **Cabinet impulse responses**, with three built-in cabs to start from.
 - **Standalone app** with three sources: your audio interface, an audio file, or a signal generator.
 - **Tolerance and wear.** Real amps of the same model differ. Give every part a value within its tolerance, age it, and see which parts matter.
-- **NAM training.** Make a Neural Amp Modeler A2 file of any amp, at any knob settings, from inside the app, with a report of how far it is from the circuit.
+- **NAM training.** Make a Neural Amp Modeler A2 file of any amp, pedal or both, at any knob settings, from inside the app, with a report of how far it is from the circuit.
 - **NAM playback.** Load a `.nam` file, flip between it and the live circuit at matched volume, or listen to only the difference.
 
 ![The circuit page showing the Marshall 1959 S.I.R. schematic with live voltages](docs/circuit.png)
@@ -27,6 +28,24 @@ A guitar amp simulator that simulates the actual circuit. Every resistor, capaci
 | Marshall 1959 Slash S.I.R. #34/#36 | Marshall 1959 drawing (July 1970), published #34 mod instructions, and builders' accounts of #36, which has no verified schematic |
 
 Each amp's notes list what isn't on the drawings and had to be estimated.
+
+## Pedals
+
+![The Pedals page with a Tube Screamer and a RAT in front of the amp](docs/pedals.png)
+
+| Pedal | Component values from |
+|---|---|
+| Tube Screamer TS-808 | Original drawing MP-D01201A |
+| Boss SD-1 Super Overdrive | Boss schematic |
+| ProCo RAT (LM308) | Parts lists published by [ElectroSmash](https://electrosmash.com/proco-rat) and Tonepad |
+| Fuzz Face (AC128 germanium) | Parts list published by [ElectroSmash](https://electrosmash.com/fuzz-face) |
+| Starter pedal | A small op-amp distortion to build on |
+
+The Pedals page holds up to three, played left to right into the amp. Click a pedal's name to change it, the footswitch to turn it on or off, and **Circuit** to open its schematic.
+
+**Making your own:** click a pedal's name (or Add a pedal) and choose *New pedal from the starter circuit*. It opens on the Circuit page as a complete working pedal: input, op-amp gain stage with a Drive knob, clipping diodes, Level, output, and a 9 V supply with its 4.5 V midpoint. Its notes suggest first changes. Give a pot or switch a name and it becomes a knob on the pedal, up to eight, and a host-automatable parameter. Pedals save as text files in `Documents/Solder Pedals`.
+
+The electronic bypass switches of the TS-808 and SD-1 aren't drawn; the footswitch switches the whole pedal out, like true bypass. The Fuzz Face drawing includes a pickup and the guitar's volume knob, because the way it loads the guitar is part of its sound.
 
 ## Install on a Mac
 
@@ -50,7 +69,7 @@ On Linux or Windows: `cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --
 
 ## Using it
 
-**Amp** has the panel controls of the loaded circuit and live tube readings. **Circuit** is the schematic. **Parts** and **NAM** are described below. **Cabinet** loads impulse responses (WAV, AIFF, FLAC; drag and drop works).
+**Pedals** is the pedalboard. **Amp** has the panel controls of the loaded amp and live tube readings. **Circuit** is the schematic; the menu at its top right picks the amp or one of the pedals, on the Parts page too. **Parts** and **NAM** are described below. **Cabinet** loads impulse responses (WAV, AIFF, FLAC; drag and drop works).
 
 Editing a circuit:
 
@@ -62,13 +81,13 @@ Editing a circuit:
 - New amps: amp name menu > New empty amp, or start from "Starter: one gain stage". A circuit needs one Guitar input and one Output probe. Amps save as readable text files in `Documents/Solder Amps`.
 - Export SPICE netlist (same menu) writes a deck for ngspice with the same device equations.
 
-**Scope** shows the input and output waves on one time base, on any page. Output can be the amp's speaker terminals in volts or the sound after the cabinet.
+**Scope** shows the input and output waves on one time base, on any page. Output can be the amp's speaker terminals in volts, the sound after the cabinet, or the amp's input after the pedals.
 
 The standalone adds, along the top: Guitar in, Audio file or Generator as the source, input channel, Audio settings (interface, sample rate, buffer size) and Render to WAV. If the input looks like a built-in microphone it starts switched off, so it can't howl. The generator makes sine, triangle, square, saw, pulse, sigmoid and noise signals, 20 Hz to 20 kHz, 1 mV to 2 V peak at the amp's input.
 
 Input level: at 0 dB trim, a signal peaking at 0 dBFS reaches the amp as 2 V. If the amp breaks up too early or late compared with the real thing, adjust Input.
 
-Command line: `Solder --render in.wav out.wav "AA964" Volume=7 ir=cab.wav`
+Command line: `Solder --render in.wav out.wav "AA964" Volume=7 pedal="Tube Screamer" Drive=3 ir=cab.wav`. Knobs belong to the amp, or to the last pedal named before them.
 
 ## Tolerance and wear
 
@@ -93,7 +112,7 @@ It plays every architecture NeuralAmpModelerCore supports, A1 and A2, with a cho
 
 ## Training NAM models
 
-**Train NAM** in the standalone app turns the current amp, with its knobs as they are, into a [Neural Amp Modeler](https://github.com/sdatkinson/neural-amp-modeler) A2 file. The one `.nam` file holds both the full and the lite network. The app keeps playing while it trains.
+**Train NAM** in the standalone app turns the current amp, pedals, or both, with their knobs as they are, into a [Neural Amp Modeler](https://github.com/sdatkinson/neural-amp-modeler) A2 file. The one `.nam` file holds both the full and the lite network. The app keeps playing while it trains.
 
 1. It makes a three-minute training signal (sweeps, noise at several levels, and synthesised guitar playing from a whisper to full scale) and plays it through the amp offline.
 2. It fits both networks with the official A2 recipe: same networks, loss and optimiser. The learning rate follows a cosine curve instead of a slow exponential decay.
@@ -103,7 +122,7 @@ When it finishes, a report shows how far each network is from the circuit on a r
 
 On Apple silicon the training loop runs on MLX, Apple's array framework: the data stays in unified memory and each step is compiled into one GPU graph. The trainer times two ways of computing the dilated convolutions and keeps the faster one. Elsewhere it uses PyTorch (CUDA or CPU). `nam/train_nam.py` has both.
 
-The first run downloads its tools (a private Python 3.12, neural-amp-modeler, PyTorch, MLX), about 1 GB, to `~/Library/Application Support/Solder/nam-tools`. Delete that folder to remove them. "Amp only" leaves out the cabinet, which is the usual way to use NAM with an impulse response.
+The first run downloads its tools (a private Python 3.12, neural-amp-modeler, PyTorch, MLX), about 1 GB, to `~/Library/Application Support/Solder/nam-tools`. Delete that folder to remove them. **Capture** chooses what goes into the model: the amp, amp and cabinet, the pedals alone, pedals and amp, or everything. "Amp only" is the usual way to use NAM with an impulse response. The file records which one it is, so players can tell.
 
 It also runs without the app window:
 
@@ -114,7 +133,9 @@ It also runs without the app window:
 
 The whole amp is one system of equations, solved with the methods SPICE uses: modified nodal analysis, trapezoidal-family integration, Newton-Raphson at every sample (about 96 kHz by default). To make that real time, the linear part of the circuit is reduced in advance to a small matrix seen from the nonlinear devices, and only the devices that are conducting take part in each solve. Turning a knob is a low-rank update of that matrix. Because nothing is split into blocks, effects such as supply sag, grid blocking, feedback, speaker loading and bias-shift tremolo come out of the circuit itself.
 
+- Pedals run the same way, each as its own system, and hand their output voltage to the next.
 - Tubes: Koren-type equations fitted to datasheet operating points, with grid current, screen current and interelectrode capacitance.
+- Op-amps: gain-bandwidth, slew rate and output swing from datasheets. The RAT's LM308 is as slow as the real one (1 MHz, 0.3 V/us). Transistors: Ebers-Moll; JFETs: square law.
 - Transformers: turns ratio, magnetising and leakage inductance, winding resistance and capacitance, core saturation.
 - Power supply: mains sine, winding resistance, vacuum rectifier, filter capacitors, ripple.
 - Speaker: impedance from Thiele-Small data. Spring reverb: transducer coils in the circuit, springs as a dispersive delay model.
@@ -125,6 +146,8 @@ The whole amp is one system of equations, solved with the methods SPICE uses: mo
 
 - Against ngspice at 96 kHz: 0.004 to 0.02 % RMS error for 110 to 440 Hz tones, clean to fully driven; 0.85 % for a 3 kHz tone in heavy overdrive (0.19 % at 192 kHz).
 - JCM800, AC30, 5F8-A and S.I.R. amps against ngspice at 96 kHz: 0.001 to 0.07 % RMS error (220 or 330 Hz tones).
+- Pedals against ngspice at 96 kHz: 0.05 to 0.2 % RMS error, and 0.6 to 0.7 % for the RAT and Fuzz Face at full distortion.
+- Fuzz Face bias: Q1 at -0.6 V and Q2 at -4.9 V, where the published targets are -0.5 to -0.7 V and about -4.5 V.
 - Twin 5F8-A: supplies, bias and stage voltages within 5 % of the figures on Fender's schematic.
 - Princeton AA964: all 15 factory test voltages within 7 % (Fender specifies +/-20 %).
 
@@ -133,15 +156,16 @@ That shows the equations are solved correctly and the DC conditions are right. I
 Known limits:
 
 - The factory drawings don't give transformer internals. Those values are estimates (usually parts T1, T2, T3), and so are the reverb tank and the Champ's HT voltage and speaker.
+- Pedals don't load each other or see the amp's input impedance, except where a drawing includes the load.
 - The built-in cabinets are synthesised curves, not measurements. Load a real IR for the best result.
 - Not modelled: heater warm-up, transformer hysteresis, tube noise, speaker breakup.
 
 ## Files
 
-`core/` simulation engine (no dependencies) | `plugin/` plugin and UI | `app/` standalone and signal generator | `presets/` amps | `nam/` NAM trainer | `tools/` scripts that made the presets, tube fits and demo riff | `tests/`
+`core/` simulation engine (no dependencies) | `plugin/` plugin and UI | `app/` standalone and signal generator | `presets/` amps | `pedals/` pedals | `nam/` NAM trainer | `tools/` scripts that made the presets and pedals, tube fits and demo riff | `tests/`
 
 ## Licences
 
 This project's own code has no licence yet, so all rights are reserved until one is added.
 
-NAM export uses [neural-amp-modeler](https://github.com/sdatkinson/neural-amp-modeler) by Steven Atkinson (MIT), downloaded at first use. NAM playback uses his [NeuralAmpModelerCore](https://github.com/sdatkinson/NeuralAmpModelerCore) (MIT) with [Eigen](https://eigen.tuxfamily.org) (MPL 2.0) and [JSON for Modern C++](https://github.com/nlohmann/json) (MIT). Built on [JUCE](https://juce.com) 9, which is dual-licensed: AGPLv3 or a commercial licence. Personal use is fine; if you distribute builds, one of those applies. Fonts: Barlow and IBM Plex Mono (SIL Open Font License, texts in `assets/`). Fender, Princeton, Champ, Twin, Marshall, JCM800, Vox and AC30 are trademarks of their owners, and Slash is the guitarist's name; all are used only to identify the circuits being modelled. This project isn't affiliated with or endorsed by any of them.
+NAM export uses [neural-amp-modeler](https://github.com/sdatkinson/neural-amp-modeler) by Steven Atkinson (MIT), downloaded at first use. NAM playback uses his [NeuralAmpModelerCore](https://github.com/sdatkinson/NeuralAmpModelerCore) (MIT) with [Eigen](https://eigen.tuxfamily.org) (MPL 2.0) and [JSON for Modern C++](https://github.com/nlohmann/json) (MIT). Built on [JUCE](https://juce.com) 9, which is dual-licensed: AGPLv3 or a commercial licence. Personal use is fine; if you distribute builds, one of those applies. Fonts: Barlow and IBM Plex Mono (SIL Open Font License, texts in `assets/`). Fender, Princeton, Champ, Twin, Marshall, JCM800, Vox, AC30, Ibanez, Tube Screamer, Boss, ProCo, RAT and Fuzz Face are trademarks of their owners, and Slash is the guitarist's name; all are used only to identify the circuits being modelled. This project isn't affiliated with or endorsed by any of them.

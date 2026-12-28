@@ -79,7 +79,7 @@ void Inspector::addChoice (const juce::String& label, const std::string& key, co
 
 void Inspector::applyField (const std::string& key, const juce::String& text)
 {
-    auto s = proc.schematic(); const int i = view.selectedPart(); const auto t = text.trim().toStdString();
+    auto s = proc.edit().schematic(); const int i = view.selectedPart(); const auto t = text.trim().toStdString();
     if (key == "@title") { if (s.title == t) return; s.title = t; }
     else if (key == "@notes") { if (s.notes == t) return; s.notes = t; }
     else if (i >= 0 && i < (int) s.parts.size())
@@ -94,7 +94,7 @@ void Inspector::applyField (const std::string& key, const juce::String& text)
 
 void Inspector::refresh()
 {
-    const int i = view.selectedPart(); auto& s = proc.schematic();
+    const int i = view.selectedPart(); auto& s = proc.edit().schematic();
     std::string k = i >= 0 && i < (int) s.parts.size() ? "p" + std::to_string (i) : (view.selectedNet() > 0 ? "n" + std::to_string (view.selectedNet()) : "a");
     std::string state = k + s.title; if (k[0] == 'p') { auto& p = s.parts[(size_t) i]; state += p.name + partDef (p.type).id; for (auto& q : p.params) state += q.first + "=" + q.second + ";"; }
     if (state == shownKey) { timerCallback(); return; }
@@ -117,7 +117,7 @@ void Inspector::refresh()
     else if (k[0] == 'n') { heading = view.netlist().netNames[(size_t) view.selectedNet()]; if (heading.startsWithChar ('n') && heading.substring (1).containsOnly ("0123456789")) heading = "Wire"; sub = "Scope is showing this point"; }
     else
     {
-        heading = "Amp"; sub = juce::String ((int) std::count_if (s.parts.begin(), s.parts.end(), [] (auto& p) { return p.type != PartType::Ground && p.type != PartType::Label; })) + " parts";
+        heading = proc.edit().isPedal() ? "Pedal" : "Amp"; sub = juce::String ((int) std::count_if (s.parts.begin(), s.parts.end(), [] (auto& p) { return p.type != PartType::Ground && p.type != PartType::Label; })) + " parts";
         addText ("Title", "@title", juce::String::fromUTF8 (s.title.c_str()), ""); addText ("Notes", "@notes", juce::String::fromUTF8 (s.notes.c_str()), "", 230, true);
         help = "Click a part to edit it. Click a wire to see its voltage and waveform.\n\nDrag to move, W draws a wire, R rotates, F flips. Scroll to pan, pinch or Cmd/Ctrl-scroll to zoom, 0 fits the drawing.";
     }
@@ -126,7 +126,7 @@ void Inspector::refresh()
 
 void Inspector::timerCallback()
 {
-    readings.clear(); meter = -1; auto r = proc.engine.current(); auto& s = proc.schematic(); const int i = view.selectedPart();
+    readings.clear(); meter = -1; auto r = proc.edit().engine.current(); auto& s = proc.edit().schematic(); const int i = view.selectedPart();
     if (r != nullptr && r->nodeVolts.size() == view.netlist().netNames.size())
     {
         if (i >= 0 && i < (int) s.parts.size())
@@ -193,7 +193,7 @@ PartsTable::PartsTable (SolderProcessor& p, SchematicView& v) : proc (p), view (
 PartsTable::~PartsTable() { table.setModel (nullptr); }
 void PartsTable::refresh()
 {
-    auto& s = proc.schematic(); order.clear(); for (size_t i = 0; i < s.parts.size(); ++i) if (s.parts[i].type != PartType::Ground && s.parts[i].type != PartType::Label) order.push_back ((int) i);
+    auto& s = proc.edit().schematic(); order.clear(); for (size_t i = 0; i < s.parts.size(); ++i) if (s.parts[i].type != PartType::Ground && s.parts[i].type != PartType::Label) order.push_back ((int) i);
     std::stable_sort (order.begin(), order.end(), [&] (int a, int b) { return juce::String (s.parts[(size_t) a].name).compareNatural (juce::String (s.parts[(size_t) b].name)) < 0; });
     internal = true; table.updateContent(); const int sel = view.selectedPart(); const auto it = std::find (order.begin(), order.end(), sel); if (it != order.end()) table.selectRow ((int) (it - order.begin())); else table.deselectAllRows(); internal = false; table.repaint();
 }
@@ -202,20 +202,20 @@ static const char* mainKey (PartType t) { for (auto& p : partDef (t).params) { c
 void PartsTable::paintRowBackground (juce::Graphics& g, int row, int, int, bool sel) { g.fillAll (sel ? theme::blue : (row & 1 ? theme::enamel : theme::enamelLo)); }
 void PartsTable::paintCell (juce::Graphics& g, int row, int col, int w, int h, bool)
 {
-    auto& s = proc.schematic(); if (row >= (int) order.size() || order[(size_t) row] >= (int) s.parts.size()) return; auto& p = s.parts[(size_t) order[(size_t) row]];
+    auto& s = proc.edit().schematic(); if (row >= (int) order.size() || order[(size_t) row] >= (int) s.parts.size()) return; auto& p = s.parts[(size_t) order[(size_t) row]];
     g.setColour (col == 1 ? theme::chalk : theme::chalkDim); g.setFont (theme::font (14, col == 1 ? 600 : 400)); g.drawText (col == 1 ? juce::String::fromUTF8 (p.name.c_str()) : juce::String (partDef (p.type).title), 6, 0, w - 8, h, juce::Justification::centredLeft, true);
 }
 juce::Component* PartsTable::refreshComponentForCell (int row, int col, bool, juce::Component* c)
 {
     if (col != 3) { delete c; return nullptr; }
     auto* v = dynamic_cast<ValueCell*> (c); if (v == nullptr) { delete c; v = new ValueCell (*this); }
-    v->row = row; auto& s = proc.schematic(); if (row < (int) order.size() && order[(size_t) row] < (int) s.parts.size()) { auto& p = s.parts[(size_t) order[(size_t) row]]; v->setText (juce::String (p.get (mainKey (p.type))), juce::dontSendNotification); }
+    v->row = row; auto& s = proc.edit().schematic(); if (row < (int) order.size() && order[(size_t) row] < (int) s.parts.size()) { auto& p = s.parts[(size_t) order[(size_t) row]]; v->setText (juce::String (p.get (mainKey (p.type))), juce::dontSendNotification); }
     return v;
 }
 void PartsTable::selectedRowsChanged (int row) { if (! internal && row >= 0 && row < (int) order.size()) view.selectPart (order[(size_t) row], true); }
 void PartsTable::setValue (int row, const juce::String& t)
 {
-    auto s = proc.schematic(); if (row >= (int) order.size()) return; auto& p = s.parts[(size_t) order[(size_t) row]]; const std::string k = mainKey (p.type); if (k.empty() || p.get (k) == t.trim().toStdString()) return;
+    auto s = proc.edit().schematic(); if (row >= (int) order.size()) return; auto& p = s.parts[(size_t) order[(size_t) row]]; const std::string k = mainKey (p.type); if (k.empty() || p.get (k) == t.trim().toStdString()) return;
     p.params[k] = t.trim().toStdString(); juce::MessageManager::callAsync ([v = juce::Component::SafePointer<SchematicView> (&view), s] { if (v) v->commit (s); });
 }
 
@@ -227,7 +227,7 @@ void ScopeView::paint (juce::Graphics& g)
     g.setColour (juce::Colour (0xff274036)); for (int i = 0; i <= 10; ++i) g.drawVerticalLine ((int) (plot.getX() + plot.getWidth() * (float) i / 10), plot.getY(), plot.getBottom()); for (int i = 0; i <= 4; ++i) g.drawHorizontalLine ((int) (plot.getY() + plot.getHeight() * (float) i / 4), plot.getX(), plot.getRight());
     const auto green = juce::Colour (0xff9fe8b5); g.setFont (theme::font (14));
     if (view.selectedNet() <= 0) { g.setColour (green.withAlpha (0.75f)); g.drawText ("Click a wire to put the scope probe on it.", r, juce::Justification::centred); return; }
-    auto& sc = proc.engine.scope; const int N = ScopeBuffer::size, show = juce::jmin (N / 2 - 1, (int) (proc.getSampleRate() * 0.02)), w = sc.write.load();
+    auto& sc = proc.edit().engine.scope; const int N = ScopeBuffer::size, show = juce::jmin (N / 2 - 1, (int) (proc.getSampleRate() * 0.02)), w = sc.write.load();
     if (show < 16) return;
     auto at = [&] (int back) { return sc.data[(size_t) ((w - 1 - back + 2 * N) % N)].load (std::memory_order_relaxed); };
     double mean = 0; float lo = 1e9f, hi = -1e9f; for (int i = 0; i < show * 2; ++i) { const float v = at (i); mean += v; lo = juce::jmin (lo, v); hi = juce::jmax (hi, v); } mean /= show * 2;
@@ -245,7 +245,7 @@ void AmpPage::timerCallback() { if (isShowing()) repaint (cloth); }
 void AmpPage::rebuild()
 {
     struct E { double order; juce::String part, label; bool sw; }; std::vector<E> e; juce::String sig;
-    for (auto& q : proc.schematic().parts) if ((q.type == PartType::Pot || q.type == PartType::Switch) && ! q.get ("knob").empty()) e.push_back ({ juce::String (q.get ("order")).getDoubleValue(), juce::String (q.name), juce::String::fromUTF8 (q.get ("knob").c_str()), q.type == PartType::Switch });
+    for (auto& q : proc.amp().schematic().parts) if ((q.type == PartType::Pot || q.type == PartType::Switch) && ! q.get ("knob").empty()) e.push_back ({ juce::String (q.get ("order")).getDoubleValue(), juce::String (q.name), juce::String::fromUTF8 (q.get ("knob").c_str()), q.type == PartType::Switch });
     std::stable_sort (e.begin(), e.end(), [] (auto& a, auto& b) { return a.order < b.order; }); dropGanged (e); if (e.size() > 16) e.resize (16); for (auto& x : e) sig << x.part << x.label << (int) x.sw << ";";
     repaint(); if (sig == signature && ! controls.empty()) return; signature = sig; controls.clear();
     for (size_t i = 0; i < e.size(); ++i)
@@ -283,7 +283,7 @@ void AmpPage::paint (juce::Graphics& g)
     g.fillAll (theme::enamel);
     {   // control panel
         auto p = panel.toFloat(); g.setGradientFill ({ juce::Colour (0xff101214), p.getTopLeft(), juce::Colour (0xff1b1e21), p.getBottomLeft(), false }); g.fillRoundedRectangle (p, 4); g.setColour (juce::Colour (0xff8d9296)); g.drawRoundedRectangle (p.reduced (1), 4, 1.4f);
-        g.setColour (theme::chalk); g.setFont (theme::font (22, 600)); g.drawText (juce::String::fromUTF8 (proc.schematic().title.c_str()), panel.withTrimmedLeft (22).withTrimmedTop (12).withHeight (26).withTrimmedRight (60), juce::Justification::centredLeft, true);
+        g.setColour (theme::chalk); g.setFont (theme::font (22, 600)); g.drawText (juce::String::fromUTF8 (proc.amp().schematic().title.c_str()), panel.withTrimmedLeft (22).withTrimmedTop (12).withHeight (26).withTrimmedRight (60), juce::Justification::centredLeft, true);
         const juce::Point<float> j (p.getRight() - 30, p.getY() + 25); g.setGradientFill ({ juce::Colour (0xffffb494), j.x - 3, j.y - 4, theme::jewel.darker (0.3f), j.x + 6, j.y + 8, true }); g.fillEllipse (j.x - 8, j.y - 8, 16, 16); g.setColour (juce::Colour (0xffb9bec2)); g.drawEllipse (j.x - 9, j.y - 9, 18, 18, 2);
         g.setFont (theme::font (16, 600)); g.setColour (theme::chalk);
         for (auto& c : controls) { auto b = (c.knob ? c.knob->getBounds() : c.toggle->getBounds()); auto t = juce::Rectangle<int> (150, 20).withCentre ({ b.getCentreX(), 0 }); const int base = controls.size() > 8 ? b.getBottom() + 11 : panel.getBottom() - 25; g.drawText (c.name, t.withCentre ({ b.getCentreX(), base }), juce::Justification::centred, true); }
@@ -299,11 +299,11 @@ void AmpPage::paint (juce::Graphics& g)
     }
     g.drawImageAt (clothTexture, cloth.getX(), cloth.getY()); g.setColour (juce::Colours::black.withAlpha (0.6f)); g.drawRect (cloth, 2);
     // service tag with live tube readings, taped to the cloth
-    auto run = proc.engine.current();
+    auto run = proc.amp().engine.current();
     if (run == nullptr) { return; }
     const int n = (int) run->tubes.size(); if (n == 0) return;
     const int colsN = n > 6 ? 2 : 1, rows = (n + colsN - 1) / colsN, colW = 330, rh = 22; auto card = juce::Rectangle<int> (colW * colsN + 30, rows * rh + 62).constrainedWithin (cloth.reduced (10)).withCentre (cloth.getCentre()).getIntersection (cloth.reduced (6));
-    const juce::String notes = juce::String::fromUTF8 (proc.schematic().notes.c_str());
+    const juce::String notes = juce::String::fromUTF8 (proc.amp().schematic().notes.c_str());
     if (notes.isNotEmpty() && cloth.getWidth() - card.getWidth() > 340)
     {
         const int nw = juce::jmin (400, cloth.getWidth() - card.getWidth() - 60), gap = 24, x0 = cloth.getCentreX() - (card.getWidth() + gap + nw) / 2; card.setX (x0);
@@ -317,7 +317,7 @@ void AmpPage::paint (juce::Graphics& g)
     for (int c = 0; c < colsN; ++c) { const int x = in.getX() + c * colW; g.setFont (theme::font (12.5f, 500)); g.setColour (theme::inkSoft); int q = 0; for (auto* h : { "P-K volts", "mA", "watts" }) g.drawText (h, x + 98 + 66 * q++, top, 58, 18, juce::Justification::centredRight); }
     for (int i = 0; i < n; ++i)
     {
-        auto& t = *run->tubes[(size_t) i]; const int c = i / rows, x = in.getX() + c * colW, y = in.getY() + (i % rows) * rh; if (y + rh > card.getBottom()) break; juce::String model; for (auto& p : proc.schematic().parts) if (t.part == juce::String::fromUTF8 (p.name.c_str())) model = p.get ("model");
+        auto& t = *run->tubes[(size_t) i]; const int c = i / rows, x = in.getX() + c * colW, y = in.getY() + (i % rows) * rh; if (y + rh > card.getBottom()) break; juce::String model; for (auto& p : proc.amp().schematic().parts) if (t.part == juce::String::fromUTF8 (p.name.c_str())) model = p.get ("model");
         g.setColour (theme::ink); g.setFont (theme::font (15, 600)); g.drawText (t.part, x, y, 42, rh, juce::Justification::centredLeft); g.setFont (theme::font (14)); g.drawText (model, x + 42, y, 62, rh, juce::Justification::centredLeft);
         g.setFont (theme::mono (13.5f)); g.setColour (theme::pencil); g.drawText (juce::String (juce::roundToInt (t.volts.load())), x + 98, y, 58, rh, juce::Justification::centredRight); g.drawText (juce::String (t.amps.load() * 1000, 2), x + 164, y, 58, rh, juce::Justification::centredRight); g.drawText (juce::String (t.watts.load(), t.maxWatts > 5 ? 1 : 2), x + 230, y, 58, rh, juce::Justification::centredRight);
         const float f = juce::jlimit (0.0f, 1.0f, t.watts.load() / t.maxWatts); juce::Rectangle<float> m ((float) x + 296, (float) y + 5, 7, (float) rh - 10); g.setColour (theme::grid); g.fillRect (m); g.setColour (f > 0.99f ? theme::pencil : (f > 0.85f ? theme::amber : theme::ok.darker (0.3f))); g.fillRect (m.withTop (m.getBottom() - m.getHeight() * f));

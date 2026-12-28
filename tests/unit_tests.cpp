@@ -12,7 +12,8 @@
 using namespace solder;
 static int fails = 0, checks = 0;
 #define CHECK(c, ...) do { ++checks; if (! (c)) { ++fails; std::printf ("FAIL line %d: ", __LINE__); std::printf (__VA_ARGS__); std::puts (""); } } while (0)
-static Schematic load (const char* f) { std::ifstream i (std::string (PRESET_DIR) + "/" + f); std::stringstream ss; ss << i.rdbuf(); Schematic s; std::string e; const bool ok = Schematic::fromText (ss.str(), s, e); CHECK (ok, "%s: %s", f, e.c_str()); return s; }
+static Schematic loadFrom (const char* dir, const char* f) { std::ifstream i (std::string (dir) + "/" + f); std::stringstream ss; ss << i.rdbuf(); Schematic s; std::string e; const bool ok = Schematic::fromText (ss.str(), s, e); CHECK (ok, "%s: %s", f, e.c_str()); return s; }
+static Schematic load (const char* f) { return loadFrom (PRESET_DIR, f); }
 static std::map<std::string, double> dc (Circuit& c, double secs = 0.5) { std::vector<double> v ((size_t) c.numNodes()), a (v.size(), 0.0); const int N = (int) (96000 * secs); for (int i = 0; i < N; ++i) { c.process (0); c.nodeVoltages (v.data()); for (size_t k = 0; k < v.size(); ++k) a[k] += v[k] / N; } std::map<std::string, double> m; for (size_t k = 0; k < v.size(); ++k) m[std::to_string (k)] = a[k]; return m; }
 int main()
 {
@@ -91,6 +92,39 @@ int main()
         for (int i = 0; i < 96000 * 4; ++i) { thrash (i); const double y = c->process (20 * (2 * u (r) - 1)); finite = finite && std::isfinite (y); pk = std::max (pk, std::abs (y)); }
         CHECK (finite && pk < 200, "%s torture peak %f", f, pk); CHECK (c->failedSamples() - before < 400, "%s: %ld unsolved torture samples", f, c->failedSamples() - before);
         std::printf ("%-46s hot input: peak %5.1f V, %.2f Newton steps/sample | torture: peak %5.1f V, %ld of 384000 samples unsolved\n", f, hot, hotIt, pk, c->failedSamples() - before);
+    }
+    {   // The op-amp: closed-loop bandwidth, slew rate and rails follow the datasheet numbers it's given
+        auto build = [&] (const char* model, const char* rf, const char* rg)
+        {
+            const std::string t = std::string ("solder 1\ntitle t\npart IN J1 0 0 r0 rs=1\npart OPAMP U1 5 1 r0 vcc=9 vee=-9 model=") + model + "\npart R RF 5 6 r0 value=" + rf + "\npart R RG 2 8 r1 value=" + rg + "\npart GND GND 2 10 r0\npart OUT OUT1 12 1 r0 fs=1\nwire 2 2 2 6\nwire 2 6 3 6\nwire 7 6 8 6\nwire 8 6 8 1\nwire 8 1 10 1\n";
+            Schematic s; std::string e; CHECK (Schematic::fromText (t, s, e), "%s", e.c_str()); std::vector<Diagnostic> d; auto c = Circuit::build (s, d); CHECK (c != nullptr, "op-amp test circuit"); for (auto& x : d) std::printf ("   %s %s\n", x.part.c_str(), x.message.c_str()); return c;
+        };
+        auto gainAt = [] (Circuit& c, double f, double fs) { const double a = 1e-4; double re = 0, im = 0; const int n = (int) (fs * 0.05); for (int i = 0; i < 2 * n; ++i) { const double w = 6.283185307179586 * f * i / fs, y = c.process (a * std::sin (w)); if (i >= n) { re += y * std::sin (w); im += y * std::cos (w); } } return 2 * std::sqrt (re * re + im * im) / n / a; };
+        struct { const char* m; double gbw, slew; } amps[] = { { "LM308", 1.0e6, 0.3e6 }, { "4558", 3.0e6, 1.7e6 } };
+        for (auto& a : amps)
+        {
+            const double fs = 384000; auto c = build (a.m, "99k", "1k"); if (! c) continue; c->prepare (fs); c->warmUp (0.5);
+            const double low = gainAt (*c, 200, fs), corner = a.gbw / 100, at = gainAt (*c, corner, fs); CHECK (std::abs (low / 100 - 1) < 0.01, "%s: gain %g instead of 100", a.m, low); CHECK (std::abs (at / low / 0.7071 - 1) < 0.08, "%s: %.3f of its gain at %.0f Hz, expected 0.707", a.m, at / low, corner);
+            c = build (a.m, "1", "1e9"); if (! c) continue; const double fh = 3072000; c->prepare (fh); c->warmUp (0.5); double y0 = 0, steepest = 0, top = 0; for (int i = 0; i < 6000; ++i) { const double y = c->process (i < 3000 ? 3 : -3); steepest = std::max (steepest, std::abs (y - y0) * fh); y0 = y; }
+            for (int i = 0; i < 60000; ++i) top = std::max (top, c->process (12)); CHECK (std::abs (steepest / a.slew - 1) < 0.05, "%s: slews at %g V/s instead of %g", a.m, steepest, a.slew); CHECK (top > 7 && top < 8.6, "%s: %g V on a 9 V rail", a.m, top);
+            std::printf ("  %-6s gain 100: %.3f at %.1f kHz | slew %.2f V/us | swings to %.2f V of 9\n", a.m, at / low, corner / 1000, steepest / 1e6, top);
+        }
+    }
+    for (auto* f : { "01 Tube Screamer TS-808.solder", "02 Boss SD-1 Super Overdrive.solder", "03 ProCo RAT.solder", "04 Fuzz Face.solder", "05 Starter pedal.solder" })
+    {
+        auto s = loadFrom (PEDAL_DIR, f); CHECK (s.pedal, "%s isn't marked as a pedal", f); Schematic t; std::string e; CHECK (Schematic::fromText (s.toText(), t, e) && t.toText() == s.toText() && t.pedal, "round trip %s", f);
+        std::vector<Diagnostic> d; auto c = Circuit::build (s, d); CHECK (c != nullptr, "build %s", f); for (auto& x : d) CHECK (false, "%s %s: %s", f, x.part.c_str(), x.message.c_str()); if (! c) continue; CHECK (c->controls().size() <= 8, "%s has too many knobs", f);
+        c->prepare (96000); c->warmUp(); std::mt19937 r (3); std::uniform_real_distribution<double> u (0, 1); double pk = 0, z = 0; bool finite = true;
+        auto thrash = [&] (int i) { if (i % 256 == 0) { c->setControl ((int) (u (r) * (double) c->controls().size()), u (r) < 0.2 ? 0 : (u (r) > 0.8 ? 1 : u (r))); c->applyControls(); } };
+        for (int i = 0; i < 96000 * 4; ++i) { thrash (i); const double a = (i / 24000) % 2 == 0 ? 3 : 0.05; z += 0.7 * (a * (std::sin (i * 0.02) + 0.5 * (2 * u (r) - 1)) - z); const double y = c->process (z); finite &= std::isfinite (y); if (i > 9600) pk = std::max (pk, std::abs (y)); }
+        CHECK (finite && c->failedSamples() == 0 && pk > 0.05 && pk < 9, "%s: peak %g, %ld unsolved", f, pk, c->failedSamples()); const long before = c->failedSamples();
+        for (int i = 0; i < 96000 * 2; ++i) { thrash (i); finite &= std::isfinite (c->process (12 * (2 * u (r) - 1))); } CHECK (finite && c->failedSamples() - before < 200, "%s torture: %ld unsolved", f, c->failedSamples() - before);
+        std::printf ("%-46s hot input: peak %.2f V, %.2f Newton steps/sample | torture: %ld unsolved\n", f, pk, c->averageIterations(), c->failedSamples() - before);
+        for (int n = 1; n <= 6; ++n) { auto q = s; q.unit = { n, 10, 10, true }; d.clear(); auto w = Circuit::build (applyUnit (q), d); CHECK (w != nullptr, "%s worn unit", f); if (! w) continue; w->prepare (96000); w->warmUp(); bool ok = true; for (int i = 0; i < 9600; ++i) ok &= std::isfinite (w->process (0.2 * std::sin (i * 0.02))); CHECK (ok && w->failedSamples() == 0, "%s unit %d: %ld unsolved", f, n, w->failedSamples()); }
+    }
+    {   // Fuzz Face bias: published targets are -0.5 to -0.7 V on Q1's collector and about -4.5 V on Q2's
+        auto s = loadFrom (PEDAL_DIR, "04 Fuzz Face.solder"); std::vector<Diagnostic> d; auto c = Circuit::build (s, d); c->prepare (96000); c->warmUp(); auto v = dc (*c); auto at = [&] (const char* p) { return v[std::to_string (c->netlist().pinNet[(size_t) s.findPart (p)][0])]; };
+        std::printf ("  Fuzz Face bias: Q1 %.2f V, Q2 %.2f V\n", at ("Q1"), at ("Q2")); CHECK (at ("Q1") < -0.5 && at ("Q1") > -0.75, "Q1 bias %g", at ("Q1")); CHECK (std::abs (at ("Q2") + 4.5) < 0.6, "Q2 bias %g", at ("Q2"));
     }
     {   // Fender's AA964 chart: values are specified +/-20 %; hold the model to 12 %
         auto s = load (files[0]); std::vector<Diagnostic> d; auto c = Circuit::build (s, d); c->prepare (96000); c->warmUp(); auto v = dc (*c);

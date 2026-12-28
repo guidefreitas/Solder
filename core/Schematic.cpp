@@ -36,7 +36,7 @@ static std::vector<PartDef> buildDefs()
     d.push_back ({ PartType::Diode, "D", "Diode", "D", "Semiconductors", "Current flows from anode to cathode.", { {"anode",-2,0},{"cathode",2,0} }, { mod ("1N4007", ModelKind::Diode), tweak }, -2,-1,2,1 });
     d.push_back ({ PartType::BJT, "BJT", "Transistor (BJT)", "Q", "Semiconductors", "Bipolar transistor (Ebers-Moll).", { {"collector",0,-2},{"base",-2,0},{"emitter",0,2} }, { mod ("2N3904", ModelKind::BJT), tweak }, -1,-1,1,1 });
     d.push_back ({ PartType::JFET, "JFET", "JFET", "Q", "Semiconductors", "N-channel JFET.", { {"drain",0,-2},{"gate",-2,0},{"source",0,2} }, { mod ("J201", ModelKind::JFET), tweak }, -1,-1,1,1 });
-    d.push_back ({ PartType::OpAmp, "OPAMP", "Op-amp", "U", "Semiconductors", "Op-amp with output clipping at the rails.", { {"+",-3,-1},{"-",-3,1},{"out",3,0} }, { mod ("TL072", ModelKind::OpAmp), tweak }, -2,-2,2,2 });
+    d.push_back ({ PartType::OpAmp, "OPAMP", "Op-amp", "U", "Semiconductors", "Op-amp with limited bandwidth, slew rate and output swing. Its supply pins aren't drawn: set the rails here.", { {"+",-3,-1},{"-",-3,1},{"out",3,0} }, { mod ("TL072", ModelKind::OpAmp), num ("vcc","Positive rail","V","9"), num ("vee","Negative rail","V","0"), tweak }, -2,-2,2,2 });
     d.push_back ({ PartType::OutputTransformer, "OT", "Push-pull output transformer", "T", "Transformers", "Centre-tapped primary, with core saturation, leakage, winding resistance and capacitance.",
                    { {"P1",-2,-3},{"B+",-2,0},{"P2",-2,3},{"S1",2,-2},{"S2",2,2} },
                    { num ("zp","Primary impedance (plate-plate)","ohm","7k"), num ("zs","Secondary impedance","ohm","8"), num ("lp","Primary inductance","H","8"), num ("ll","Leakage inductance","H","20m"),
@@ -167,7 +167,7 @@ static std::vector<std::string> tokens (const std::string& line)
 std::string Schematic::toText() const
 {
     std::ostringstream o;
-    o << "solder 1\ntitle " << quote (title) << "\nnotes " << quote (notes) << "\n"; if (cab >= 0) o << "cab " << cab << "\n"; if (unit.set()) o << "unit " << unit.number << " " << formatValue (unit.tolerance, 4) << " " << formatValue (unit.wear, 4) << (unit.on ? "" : " off") << "\n"; o << "\n";
+    o << "solder 1\ntitle " << quote (title) << "\nnotes " << quote (notes) << "\n"; if (pedal) o << "kind pedal\n"; if (cab >= 0) o << "cab " << cab << "\n"; if (unit.set()) o << "unit " << unit.number << " " << formatValue (unit.tolerance, 4) << " " << formatValue (unit.wear, 4) << (unit.on ? "" : " off") << "\n"; o << "\n";
     for (auto& p : parts)
     {
         o << "part " << partDef (p.type).id << " " << quote (p.name) << " " << p.x << " " << p.y << " r" << (p.rot & 3) << (p.mirror ? "m" : "");
@@ -199,6 +199,7 @@ bool Schematic::fromText (const std::string& text, Schematic& out, std::string& 
         if (t[0] == "title") s.title = t.size() > 1 ? t[1] : "";
         else if (t[0] == "notes") s.notes = t.size() > 1 ? t[1] : "";
         else if (t[0] == "cab") { if (t.size() != 2 || ! toInt (t[1], s.cab) || s.cab < 0) return fail ("bad cabinet number"); }
+        else if (t[0] == "kind") { if (t.size() != 2 || (t[1] != "pedal" && t[1] != "amp")) return fail ("the kind has to be amp or pedal"); s.pedal = t[1] == "pedal"; }
         else if (t[0] == "unit") { if (t.size() < 4 || t.size() > 5 || ! toInt (t[1], s.unit.number) || ! parseValue (t[2], s.unit.tolerance) || ! parseValue (t[3], s.unit.wear) || s.unit.tolerance < 0 || s.unit.tolerance > 10 || s.unit.wear < 0 || s.unit.wear > 10) return fail ("bad unit setting"); s.unit.on = t.size() == 4 || t[4] != "off"; }
         else if (t[0] == "wire")
         {

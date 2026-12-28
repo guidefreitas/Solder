@@ -266,7 +266,8 @@ def export(net, scale, a, esr):
     from nam.data import Dataset
     from nam.models.metadata import GearType, UserMetadata
     net.eval(); net.sample_rate = SR; net.export_model_dict_post_hooks = [Dataset._ScaleOutputHook(1 / scale)]
-    meta = UserMetadata(name=a.name, modeled_by=a.by or None, gear_type=GearType.AMP_CAB if a.cab else GearType.AMP, gear_model=a.gear or a.name, input_level_dbu=round(a.input_dbu, 2))
+    meta = UserMetadata(name=a.name, modeled_by=a.by or None, gear_type=GearType(dict(amp='amp', amp_cab='amp_cab', pedals='pedal', pedals_amp='pedal_amp', all='amp_pedal_cab')[a.capture]), gear_model=a.gear or a.name, input_level_dbu=round(a.input_dbu, 2),
+                        output_level_dbu=round(a.output_dbu, 2) if a.capture == 'pedals' and a.output_dbu is not None else None)
     out = Path(a.out).expanduser(); out.mkdir(parents=True, exist_ok=True); base = ''.join(c if c.isalnum() or c in ' -_.()' else '-' for c in a.name).strip() or 'model'
     final = base; k = 2
     while (out / f'{final}.nam').exists(): final = f'{base} {k}'; k += 1
@@ -274,8 +275,8 @@ def export(net, scale, a, esr):
 
 def main():
     p = argparse.ArgumentParser(); add = p.add_argument
-    add('--solder', help='Solder executable, used to play the training signal through the amp'); add('--state', help='amp settings saved by the app'); add('--amp', help='instead of --state: a factory amp name or a .solder file'); add('--set', nargs='*', default=[], metavar='Knob=0-10', help='knob positions, with --amp'); add('--input', help='training signal to use instead of the built-in one (48 kHz mono WAV)'); add('--output', help='recording of --input through an amp, instead of --solder')
-    add('--name', default='Solder amp'); add('--gear', default=''); add('--by', default=''); add('--out', default='.'); add('--cab', type=int, default=0); add('--input-dbu', type=float, default=5.23)
+    add('--solder', help='Solder executable, used to play the training signal through the amp'); add('--state', help='amp settings saved by the app'); add('--amp', help='instead of --state: a factory amp name or a .solder file'); add('--set', nargs='*', default=[], metavar='Knob=0-10', help='knob positions, with --amp; pedal="Tube Screamer" adds a pedal, and knobs after it are the pedal\'s'); add('--input', help='training signal to use instead of the built-in one (48 kHz mono WAV)'); add('--output', help='recording of --input through an amp, instead of --solder')
+    add('--name', default='Solder amp'); add('--gear', default=''); add('--by', default=''); add('--out', default='.'); add('--capture', default='amp', choices=['amp', 'amp_cab', 'pedals', 'pedals_amp', 'all'], help='which part of the signal chain to model'); add('--output-dbu', type=float); add('--input-dbu', type=float, default=5.23)
     add('--epochs', type=int, default=100); add('--seconds', type=float, default=180); add('--ny', type=int, default=8192); add('--batch', type=int, default=16); add('--schedule', default='cosine'); add('--backend', default='auto', choices=['auto', 'mlx', 'torch']); add('--device'); add('--seed', type=int, default=0); add('--work', default=''); add('--test', default='', help='recording to compare the finished model with the amp on; never trained on'); add('--max-seconds', type=float, default=0)
     a = p.parse_args(); work = Path(a.work or os.path.join(a.out, '.solder-nam')).expanduser(); work.mkdir(parents=True, exist_ok=True)
     from scipy.io import wavfile
@@ -294,12 +295,12 @@ def main():
             t, sr = soundfile.read(a.test, dtype='float32'); t = t if t.ndim == 1 else t.mean(1)
             if sr == SR: riff = (len(x) + SR // 2, len(t)); x = np.concatenate([x, np.zeros(SR // 2, np.float32), t])
         wavfile.write(src, SR, x); say(stage='render')
-        r = subprocess.run([a.solder, '--render', str(src), str(dst), *([f'state={a.state}'] if a.state else [a.amp or '', *a.set]), f'cab={a.cab}', 'tail=0', 'exact=1'], capture_output=True, text=True)
-        if r.returncode or not dst.exists(): raise RuntimeError('Could not play the training signal through the amp. ' + (r.stdout + r.stderr)[-300:])
+        r = subprocess.run([a.solder, '--render', str(src), str(dst), *([f'state={a.state}'] if a.state else [a.amp or '', *a.set]), f'capture={a.capture}', 'tail=0', 'exact=1'], capture_output=True, text=True)
+        if r.returncode or not dst.exists(): raise RuntimeError('Could not play the training signal through the circuit. ' + (r.stdout + r.stderr)[-300:])
         y = read(dst)
     n = min(len(x), len(y)); x, y = x[:n], y[:n]; clips = []
     if riff: s, k = riff; clips.append(('Guitar riff', x[s:s + k], y[s:s + k])); n = s - SR // 2; x, y = x[:n], y[:n]
-    if not np.isfinite(y).all() or np.sqrt(np.mean(y ** 2)) < 1e-6: raise RuntimeError('The amp is silent with these settings, so there is nothing to learn. Turn the volume up.')
+    if not np.isfinite(y).all() or np.sqrt(np.mean(y ** 2)) < 1e-6: raise RuntimeError('The circuit is silent with these settings, so there is nothing to learn. Turn the volume up.')
     cut = n - int(val * SR); say(stage='load'); net, scale, esr, info = fit(a, x[:cut], y[:cut], x[cut:], y[cut:])
     say(stage='export'); f = export(net, scale, a, esr); say(stage='compare'); clips.append(('Synthesised playing', x[cut:], y[cut:]))
     rep = report(f, clips, a, info); (work / 'report.json').write_text(json.dumps(rep, allow_nan=False)); m = rep['models']

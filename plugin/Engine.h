@@ -14,11 +14,11 @@ struct ScopeBuffer
     void push (float x) noexcept { const int w = write.load (std::memory_order_relaxed); data[(size_t) w].store (x, std::memory_order_relaxed); write.store ((w + 1) % size, std::memory_order_release); }
 };
 
-/** What the two-channel scope shows: amp input in volts, amp output and final output in units of full scale, sample-aligned. */
+/** What the two-channel scope shows: amp input in volts, amp output and final output in units of full scale, and the amp's input after the pedals in volts. */
 struct WaveTap
 {
     static constexpr int size = 16384;
-    std::array<std::array<std::atomic<float>, size>, 3> data {};
+    std::array<std::array<std::atomic<float>, size>, 4> data {};
     std::atomic<int> write { 0 };
     void put (int ch, int offset, float x) noexcept { data[(size_t) ch][(size_t) ((write.load (std::memory_order_relaxed) + offset) % size)].store (x, std::memory_order_relaxed); }
     void advance (int n) noexcept { write.store ((write.load (std::memory_order_relaxed) + n) % size, std::memory_order_release); }

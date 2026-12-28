@@ -14,5 +14,5 @@ public:
     std::function<void()> onChange;
 private:
     void timerCallback() override;
-    SolderProcessor& proc; juce::TextButton open { "Load NAM file..." }, remove { "Remove" }, which[3]; juce::ToggleButton lite { "Use the lite network" }; std::unique_ptr<juce::FileChooser> chooser; juce::String error; juce::Rectangle<int> infoArea, liveArea; bool over = false; float shownError = -1;
+    SolderProcessor& proc; juce::TextButton open { "Load NAM file..." }, remove { "Remove" }, which[3]; juce::ComboBox part; juce::ToggleButton lite { "Use the lite network" }; std::unique_ptr<juce::FileChooser> chooser; juce::String error; juce::Rectangle<int> infoArea, liveArea; bool over = false; float shownError = -1;
 };

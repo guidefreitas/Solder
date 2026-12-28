@@ -176,7 +176,7 @@ public:
 private:
     void load (std::unique_ptr<juce::AudioFormatReader> r, const juce::String& n, const juce::File& f) { const auto res = host.openFile (std::move (r), n, f); if (res.failed()) juce::AlertWindow::showAsync (juce::MessageBoxOptions().withTitle ("Can't open that file").withMessage (res.getErrorMessage()).withButton ("OK", 0).withAssociatedComponent (this), nullptr); update(); }
     void choose() { chooser = std::make_unique<juce::FileChooser> ("Choose an audio file to play through the amp", juce::File(), host.formats.getWildcardForAllFormats()); chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [this] (auto& c) { if (c.getResult().existsAsFile()) loadFile (c.getResult()); }); }
-    void doRender() { chooser = std::make_unique<juce::FileChooser> ("Render to", juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile (juce::File (host.fileName).getFileNameWithoutExtension() + " - " + juce::File::createLegalFileName (juce::String::fromUTF8 (host.processor.schematic().title.c_str())) + ".wav"), "*.wav"); chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting, [this] (auto& c) { if (c.getResult() != juce::File()) (new RenderJob (host, c.getResult().withFileExtension ("wav"), this))->launchThread(); }); }
+    void doRender() { chooser = std::make_unique<juce::FileChooser> ("Render to", juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile (juce::File (host.fileName).getFileNameWithoutExtension() + " - " + juce::File::createLegalFileName (host.processor.amp().title()) + ".wav"), "*.wav"); chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting, [this] (auto& c) { if (c.getResult() != juce::File()) (new RenderJob (host, c.getResult().withFileExtension ("wav"), this))->launchThread(); }); }
     void changeListenerCallback (juce::ChangeBroadcaster*) override { refreshDevice(); }
     void refreshDevice()
     {
@@ -199,7 +199,7 @@ private:
 class MainComponent : public juce::Component
 {
 public:
-    explicit MainComponent (AudioHost& h) : bar (h), editor (h.processor) { addAndMakeVisible (bar); addAndMakeVisible (editor); editor.setResizable (false, false); editor.showScope (true); bar.onListenToNam = [this] (juce::File f) { editor.namPage().load (f); editor.showPage (4); if (auto* t = getTopLevelComponent()) t->toFront (true); }; const auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay(); setSize (1220, juce::jlimit (640, 940, d != nullptr ? (int) d->userBounds.getHeight() - 60 : 800)); }
+    explicit MainComponent (AudioHost& h) : bar (h), editor (h.processor) { addAndMakeVisible (bar); addAndMakeVisible (editor); editor.setResizable (false, false); editor.showScope (true); bar.onListenToNam = [this] (juce::File f) { editor.namPage().load (f); editor.showPage (SolderEditor::namPageIndex); if (auto* t = getTopLevelComponent()) t->toFront (true); }; const auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay(); setSize (1220, juce::jlimit (640, 940, d != nullptr ? (int) d->userBounds.getHeight() - 60 : 800)); }
     void resized() override { auto r = getLocalBounds(); bar.setBounds (r.removeFromTop (46)); editor.setBounds (r); }
     TransportBar bar; SolderEditor editor;
 };
@@ -237,31 +237,44 @@ private:
         explicit Window (AudioHost& h) : DocumentWindow ("Solder", theme::enamel, DocumentWindow::allButtons) { setUsingNativeTitleBar (true); setContentOwned (new MainComponent (h), true); setResizable (true, true); setResizeLimits (940, 620, 3000, 2000); centreWithSize (getWidth(), getHeight()); setVisible (true); }
         void closeButtonPressed() override { juce::JUCEApplication::getInstance()->systemRequestedQuit(); }
     };
-    void open (const juce::File& f) { auto* m = dynamic_cast<MainComponent*> (window->getContentComponent()); if (f.hasFileExtension ("solder")) { host->processor.loadAmpFile (f); m->editor.schematicView().schematicChanged (true); } else if (f.hasFileExtension ("nam")) { m->editor.namPage().load (f); m->editor.showPage (4); } else m->bar.loadFile (f); }
+    void open (const juce::File& f) { auto* m = dynamic_cast<MainComponent*> (window->getContentComponent()); if (f.hasFileExtension ("solder")) m->editor.openFile (f); else if (f.hasFileExtension ("nam")) { m->editor.namPage().load (f); m->editor.showPage (SolderEditor::namPageIndex); } else m->bar.loadFile (f); }
 
     // Solder --render in.wav out.wav [amp.solder | amp title] [Volume=7 Reverb=3 input=0 ir=cab.wav ...]
     int commandLineRender()
     {
         auto a = getCommandLineParameterArray(); a.remove (a.indexOf ("--render")); auto say = [] (const juce::String& t) { std::cout << t << std::endl; return 1; };
-        if (a.size() < 2) return say ("usage: Solder --render in.wav out.wav [amp.solder or amp title] [Knob=0-10] [input=dB] [output=dB] [cab=0/1] [ir=file.wav] [state=app-state] [tail=seconds] [exact=1] [nam=model.nam] [listen=0/1/2] [lite=1]");
+        if (a.size() < 2) return say ("usage: Solder --render in.wav out.wav [amp.solder or amp title] [Knob=0-10] [pedal=name or file.solder, then its knobs] [capture=amp/amp_cab/pedals/pedals_amp/all] [input=dB] [output=dB] [cab=0/1] [ir=file.wav] [state=app-state] [tail=seconds] [exact=1] [nam=model.nam] [listen=0/1/2] [lite=1]");
         auto path = [] (const juce::String& t) { return juce::File::getCurrentWorkingDirectory().getChildFile (t); };
         std::unique_ptr<juce::AudioFormatReader> r (a[0] == "demo" ? host->formats.createReaderFor (std::make_unique<juce::MemoryInputStream> (BinaryData::demo_riff_flac, (size_t) BinaryData::demo_riff_flacSize, false)) : host->formats.createReaderFor (path (a[0]))); if (r == nullptr) return say ("Can't read " + a[0]);
-        auto& p = host->processor; double tail = 1; bool exact = false;
+        auto& p = host->processor; double tail = 1; bool exact = false; int current = 0, used = 0; juce::String capture;      // current: the circuit that knob settings go to, the amp until a pedal is added
         for (int i = 2; i < a.size(); ++i)
         {
             const auto k = a[i].upToFirstOccurrenceOf ("=", false, false), v = a[i].fromFirstOccurrenceOf ("=", false, false);
-            if (! a[i].contains ("=")) { bool ok = false; for (auto& f : SolderProcessor::factoryAmps()) if (f.name.containsIgnoreCase (a[i])) { p.setSchematic (f.amp, SolderProcessor::Edit::newAmp); ok = true; break; } if (! ok) { const auto res = p.loadAmpFile (path (a[i])); if (res.failed()) return say (res.getErrorMessage()); } }
+            if (! a[i].contains ("=")) { bool ok = false; for (auto& f : SolderProcessor::factoryAmps()) if (f.name.containsIgnoreCase (a[i])) { p.amp().setSchematic (f.amp, CircuitSlot::newAmp); ok = true; break; } if (! ok) { const auto res = p.amp().load (path (a[i])); if (res.failed()) return say (res.getErrorMessage()); } }
             else if (k == "state") { juce::MemoryBlock mb; if (! path (v).loadFileAsData (mb)) return say ("Can't read " + v); p.setStateInformation (mb.getData(), (int) mb.getSize()); }      // everything the app had set
+            else if (k == "pedal")
+            {
+                if (used >= SolderProcessor::numPedals) return say ("There's room for three pedals."); auto& d = p.pedal (used++); current = used; bool ok = false; d.on->setValueNotifyingHost (1.0f);
+                for (auto& f : SolderProcessor::factoryPedals()) if (f.name.containsIgnoreCase (v)) { d.setSchematic (f.amp, CircuitSlot::newAmp); ok = true; break; } if (! ok) { const auto res = d.load (path (v)); if (res.failed()) return say (res.getErrorMessage()); }
+            }
+            else if (k == "capture") capture = v;              // amp, amp_cab, pedals, pedals_amp or all: the part of the chain to record
             else if (k == "nam") { const auto res = p.nam.load (path (v)); if (res.failed()) return say (res.getErrorMessage()); p.nam.listen = 1; }
             else if (k == "listen") p.nam.listen = juce::jlimit (0, 2, v.getIntValue());        // 0 circuit, 1 NAM, 2 difference
             else if (k == "lite") p.nam.setLite (v.getIntValue() != 0);
+            else if (k == "savestate") { juce::MemoryBlock mb; p.getStateInformation (mb); path (v).replaceWithData (mb.getData(), mb.getSize()); }      // for state= later
             else if (k == "exact") exact = v.getIntValue() != 0;                // mono 32-bit float with the processing delay removed, for NAM
             else if (k == "tail") tail = v.getDoubleValue();
             else if (k == "ir") { const auto res = p.cab.loadFile (path (v)); if (res.failed()) return say (res.getErrorMessage()); }
             else if (auto* q = p.params.getParameter (k)) q->setValueNotifyingHost (q->convertTo0to1 (v.getFloatValue()));
-            else { bool ok = false; for (auto* q : p.knobParams) if (q->getName (100).equalsIgnoreCase (k)) { q->setValueNotifyingHost (v.getFloatValue() / 10.0f); ok = true; } if (! ok) return say ("This amp has no control called " + k); }
+            else { bool ok = false; for (auto* q : p.slot (current).knobs) if (q->getLabelOnly().equalsIgnoreCase (k)) { q->setValueNotifyingHost (v.getFloatValue() / 10.0f); ok = true; } if (! ok) return say (p.slot (current).title() + " has no control called " + k); }
         }
-        constexpr int B = 512; const double sr = r->sampleRate; p.setNonRealtime (true); p.setRateAndBufferSizeDetails (sr, B); p.prepareToPlay (sr, B); if (p.engine.diagnostics().size() > 0) for (auto& d : p.engine.diagnostics()) say (d.message);
+        if (capture.isNotEmpty())
+        {
+            if (! juce::StringArray { "amp", "amp_cab", "pedals", "pedals_amp", "all" }.contains (capture)) return say ("capture has to be amp, amp_cab, pedals, pedals_amp or all");
+            if (! capture.startsWith ("p") && capture != "all") for (int i = 0; i < SolderProcessor::numPedals; ++i) p.pedal (i).clear(); else if (! p.anyPedalOn()) return say ("No pedal is switched on.");
+            p.pedalsOnly = capture == "pedals"; p.params.getParameter ("cab")->setValueNotifyingHost (capture == "amp_cab" || capture == "all" ? 1.0f : 0.0f);
+        }
+        constexpr int B = 512; const double sr = r->sampleRate; p.setNonRealtime (true); p.setRateAndBufferSizeDetails (sr, B); p.prepareToPlay (sr, B); for (int i = 0; i <= SolderProcessor::numPedals; ++i) if (p.slot (i).loaded()) for (auto& d : p.slot (i).engine.diagnostics()) say (p.slot (i).title() + ": " + juce::String::fromUTF8 (d.message.c_str()));
         const auto f = path (a[1]); f.deleteFile(); std::unique_ptr<juce::OutputStream> os = f.createOutputStream(); if (os == nullptr) return say ("Can't write " + a[1]); juce::WavAudioFormat wav; auto w = wav.createWriterFor (os, juce::AudioFormatWriterOptions().withSampleRate (sr).withNumChannels (exact ? 1 : 2).withBitsPerSample (exact ? 32 : 24)); if (w == nullptr) return say ("Can't write " + a[1]);
         juce::AudioBuffer<float> b (2, B); juce::MidiBuffer m; const auto t0 = juce::Time::getMillisecondCounterHiRes(); const int skip = exact ? juce::jmax (0, p.getLatencySamples() - 1) : 0;        // one sample kept as a margin, so the very start of the response is never cut off
         const auto total = r->lengthInSamples + (juce::int64) (sr * tail) + skip;
@@ -279,14 +292,14 @@ private:
         *run = [=, this]
         {
             auto& e = main->editor; auto& v = e.schematicView(); const int s = (*step)++;
-            auto load = [&] (size_t i) { host->processor.setSchematic (SolderProcessor::factoryAmps()[i].amp, SolderProcessor::Edit::newAmp); host->processor.modified = false; v.schematicChanged (true); };
+            auto load = [&] (size_t i) { host->processor.amp().setSchematic (SolderProcessor::factoryAmps()[i].amp, CircuitSlot::newAmp); host->processor.amp().modified = false; v.schematicChanged (true); };
             if (s == 0) feed();
             else if (s == 1) shot ("1-amp");
-            else if (s == 2) { e.showPage (1); v.zoomToFit(); feed(); }
-            else if (s == 3) { shot ("2-circuit"); const auto& q = host->processor.schematic(); v.selectNet (v.netlist().pinNet[(size_t) q.findPart ("V2B")][0]); v.zoomBy (2.0f, { 560, 150 }); feed(); feed(); }
-            else if (s == 4) { shot ("3-scope"); v.zoomToFit(); v.selectPart (host->processor.schematic().findPart ("V3"), true); feed(); shot ("3-part"); e.showPage (3); }
-            else if (s == 5) { shot ("4-cab"); load (1); e.showPage (0); main->bar.setSource (Source::file); }
-            else if (s == 7) { feed(); shot ("5-reverb-amp"); e.showPage (1); v.zoomToFit(); }
+            else if (s == 2) { e.showPage (SolderEditor::circuitPage); v.zoomToFit(); feed(); }
+            else if (s == 3) { shot ("2-circuit"); const auto& q = host->processor.amp().schematic(); v.selectNet (v.netlist().pinNet[(size_t) q.findPart ("V2B")][0]); v.zoomBy (2.0f, { 560, 150 }); feed(); feed(); }
+            else if (s == 4) { shot ("3-scope"); v.zoomToFit(); v.selectPart (host->processor.amp().schematic().findPart ("V3"), true); feed(); shot ("3-part"); e.showPage (SolderEditor::cabPage); }
+            else if (s == 5) { shot ("4-cab"); load (1); e.showPage (SolderEditor::ampPage); main->bar.setSource (Source::file); }
+            else if (s == 7) { feed(); shot ("5-reverb-amp"); e.showPage (SolderEditor::circuitPage); v.zoomToFit(); }
             else if (s == 8) { feed(); shot ("6-reverb-circuit"); load (2); }
             else if (s >= 9)     // the remaining factory amps: panel, then circuit
             {
@@ -295,7 +308,7 @@ private:
                 {
                     static int q = 0; const int stage = q++;
                     auto gen = [this, main] (int wave, float hz, float pk) { auto& g = host->generator; g.prepare (48000); g.wave = wave; g.frequency = hz; g.peak = pk; g.running = true; juce::AudioBuffer<float> b (2, 512); juce::MidiBuffer m; for (int c = 0; c < 200; ++c) { b.clear(); g.process (b.getWritePointer (0), 512); host->processor.processBlock (b, m); } main->editor.scopeView().capture(); };
-                    if (stage == 0) { load (3); e.showPage (0); main->bar.setSource (Source::generator); }
+                    if (stage == 0) { load (3); e.showPage (SolderEditor::ampPage); main->bar.setSource (Source::generator); }
                     else if (stage == 1) gen (SignalGenerator::sine, 220, 0.05f);
                     else if (stage == 2) { shot ("gen-sine"); gen (SignalGenerator::square, 1000, 0.05f); }
                     else if (stage == 3) { shot ("gen-square"); gen (SignalGenerator::sigmoid, 82, 0.01f); }
@@ -303,16 +316,29 @@ private:
                     else if (stage == 5) { shot ("gen-saw"); NamTrainer t (host->processor); auto im = t.createComponentSnapshot (t.getLocalBounds(), true, 1.5f); juce::PNGImageFormat png; juce::FileOutputStream os (out.getChildFile ("nam.png")); png.writeImageToStream (im, os); if (const juce::File rep (juce::SystemStats::getEnvironmentVariable ("NAM_REPORT", {})); rep.existsAsFile()) { t.showSummary (juce::JSON::parse (rep)); auto i2 = t.createComponentSnapshot (t.getLocalBounds(), true, 1.5f); juce::FileOutputStream o2 (out.getChildFile ("nam-summary.png")); png.writeImageToStream (i2, o2); } }
                     else if (stage == 6)      // one particular amp, then a NAM model next to it
                     {
-                        auto sc = host->processor.schematic(); sc.unit = { 37, 6, 4, true }; host->processor.setSchematic (sc, SolderProcessor::Edit::sameAmp); e.showPage (2); e.wearPage().refresh(); e.wearPage().measureNow(); shot ("wear");
-                        if (const juce::File nf (juce::SystemStats::getEnvironmentVariable ("NAM_FILE", {})); nf.existsAsFile()) { load (2); e.namPage().load (nf); e.showPage (4); }
+                        auto sc = host->processor.amp().schematic(); sc.unit = { 37, 6, 4, true }; host->processor.amp().setSchematic (sc, CircuitSlot::sameAmp); e.showPage (SolderEditor::partsPage); e.wearPage().refresh(); e.wearPage().measureNow(); shot ("wear");
+                        if (const juce::File nf (juce::SystemStats::getEnvironmentVariable ("NAM_FILE", {})); nf.existsAsFile()) { load (2); e.namPage().load (nf); e.showPage (SolderEditor::namPageIndex); }
                     }
                     else if (stage == 7) { host->generator.wave = 0; gen (SignalGenerator::saw, 110, 0.05f); e.namPage().setListen (1); gen (SignalGenerator::saw, 110, 0.05f); shot ("nam-page"); }
+                    else if (stage < 8 + (int) SolderProcessor::factoryPedals().size())
+                    {
+                        const int k = stage - 8; auto& all = SolderProcessor::factoryPedals();
+                        if (k == 0) { host->processor.nam.clear(); for (int i = 0; i < 2; ++i) e.loadPedal (i, all[(size_t) (i * 2)].amp, false); host->processor.pedal (1).on->setValueNotifyingHost (0.0f); e.showPage (SolderEditor::pedalsPage); gen (SignalGenerator::sine, 220, 0.05f); shot ("pedals"); }
+                        e.loadPedal (2, all[(size_t) k].amp, false); e.focusOn (3); e.showPage (SolderEditor::circuitPage); e.showScope (false); v.zoomToFit();
+                        juce::Timer::callAfterDelay (700, [=, this]
+                        {
+                            feed(); main->editor.schematicView().zoomToFit(); shot ("pedal-" + juce::String (k + 1));
+                            if (k == 0) { NamTrainer t (host->processor); auto im = t.createComponentSnapshot (t.getLocalBounds(), true, 1.5f); juce::PNGImageFormat png; auto f = out.getChildFile ("nam-pedal.png"); f.deleteFile(); juce::FileOutputStream os (f); png.writeImageToStream (im, os); }
+                            (*run)();
+                        });
+                        return;
+                    }
                     else { quit(); return; }
                     juce::Timer::callAfterDelay (stage == 0 || stage == 6 ? 1500 : 110, *run); return;
                 }
                 const juce::String id ((int) i + 5);
-                if (k == 0) { load (i); e.showPage (0); }
-                else if (k == 1) { feed(); shot (id + "-panel"); e.showPage (1); v.zoomToFit(); }
+                if (k == 0) { load (i); e.showPage (SolderEditor::ampPage); }
+                else if (k == 1) { feed(); shot (id + "-panel"); e.showPage (SolderEditor::circuitPage); v.zoomToFit(); }
                 else { feed(); shot (id + "-circuit"); }
             }
             juce::Timer::callAfterDelay (450, *run);

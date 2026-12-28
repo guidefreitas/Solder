@@ -1,0 +1,144 @@
+solder 1
+title "Tube Screamer TS-808"
+notes "Ibanez's first green overdrive, 1979. An op-amp with a pair of diodes in its feedback loop: the diodes round off the peaks while the clean signal stays mixed in underneath. Bass below about 720 Hz isn't boosted, which is why it tightens up a loud amp.\n\nEvery value and part number is from the original TS-808 drawing (MP-D01201A). The electronic bypass switch is left out: use the footswitch on the Pedals page. For a TS9, set R114 to 470 and R115 to 100k.\n\nThe tone pot is a special G taper on the drawing; here it's linear."
+kind pedal
+
+part IN J1 4 20 r0 rs=1k
+part C C101 9 20 r0 value=0.02u
+part R R101 14 20 r0 value=1k
+part R R102 18 24 r1 value=510k
+part NET NET 18 27 r2 value=4.5V
+part BJT Q101 22 20 r0 model=2SC1815
+part NET NET 22 16 r0 value=9V
+part R R103 22 27 r1 value=10k
+part GND GND 22 30 r0
+part C C102 27 23 r0 value=1u
+part R R105 30 27 r1 value=10k
+part NET NET 30 30 r2 value=4.5V
+part OPAMP IC101A 40 22 r2m model=4558 vcc=9 vee=0
+part R R104 35 30 r1 value=4.7k
+part C C103 35 35 r1 value=0.047u
+part NET NET 35 38 r2 value=4.5V
+part R R106 38 4 r0 value=51k
+part POT VR1 43 4 r0m value=500k taper=audio mid=15 knob=Drive order=1 set=5
+part D D102 40 10 r0 model=1N4148
+part D D101 40 14 r2 model=1N4148
+part C C104 40 18 r0 value=51p
+part R R107 50 22 r0 value=1k
+part C C105 54 26 r1 value=0.22u
+part GND GND 54 29 r0
+part R R109 60 26 r1 value=10k
+part NET NET 60 29 r2 value=4.5V
+part OPAMP IC101B 69 21 r2m model=4558 vcc=9 vee=0
+part POT VR2 61 16 r2 value=20k taper=linear knob=Tone order=2 set=5
+part R R110 69 16 r0 value=1k
+part C C106 61 10 r1 value=0.22u
+part R R108 57 6 r0 value=220
+part GND GND 53 8 r0
+part C C107 78 21 r0 value=1u
+part R R111 84 21 r0 value=1k
+part POT VR3 90 24 r3m value=100k taper=linear knob=Level order=3 set=8
+part NET NET 90 28 r2 value=4.5V
+part C C108 96 24 r0 value=0.1u
+part R R112 101 28 r1 value=510k
+part NET NET 101 31 r2 value=4.5V
+part BJT Q103 106 24 r0 model=2SC1815
+part NET NET 106 20 r0 value=9V
+part R R113 106 31 r1 value=10k
+part GND GND 106 34 r0
+part R R114 111 27 r0 value=100
+part C C109 116 27 r0 value=10u
+part R R115 121 31 r1 value=10k
+part GND GND 121 34 r0
+part OUT OUT1 127 27 r0 fs=2
+part NET NET 6 44 r0 value=9V
+part VDC B1 6 48 r0 value=9 rs=1
+part GND GND 6 52 r0
+part NET NET 14 44 r0 value=9V
+part R R133 14 47 r1 value=10k
+part R R132 14 53 r1 value=10k
+part GND GND 14 57 r0
+part C C116 20 53 r1 value=47u
+part GND GND 20 57 r0
+part NET NET 24 50 r1 value=4.5V
+part NET NET 33 44 r0 value=9V
+part C C117 33 48 r1 value=100u
+part GND GND 33 52 r0
+
+wire 6 20 7 20
+wire 11 20 12 20
+wire 16 20 20 20
+wire 18 20 18 22
+wire 18 26 18 27
+wire 22 18 22 16
+wire 22 22 22 23
+wire 22 23 22 25
+wire 22 29 22 30
+wire 22 23 25 23
+wire 29 23 37 23
+wire 30 23 30 25
+wire 30 29 30 30
+wire 43 22 46 22
+wire 37 21 35 21
+wire 35 21 35 28
+wire 35 32 35 33
+wire 35 37 35 38
+wire 35 21 35 4
+wire 35 4 36 4
+wire 40 4 41 4
+wire 45 4 46 4
+wire 43 6 46 6
+wire 46 4 46 22
+wire 35 10 38 10
+wire 42 10 46 10
+wire 35 14 38 14
+wire 42 14 46 14
+wire 35 18 38 18
+wire 42 18 46 18
+wire 46 22 48 22
+wire 52 22 66 22
+wire 54 22 54 24
+wire 54 28 54 29
+wire 60 22 60 24
+wire 60 28 60 29
+wire 72 21 76 21
+wire 66 20 65 20
+wire 65 20 65 16
+wire 57 22 57 16
+wire 57 16 59 16
+wire 63 16 67 16
+wire 71 16 74 16
+wire 74 16 74 21
+wire 61 14 61 12
+wire 61 8 61 6
+wire 61 6 59 6
+wire 55 6 53 6
+wire 53 6 53 8
+wire 80 21 82 21
+wire 86 21 90 21
+wire 90 21 90 22
+wire 90 26 90 28
+wire 92 24 94 24
+wire 98 24 104 24
+wire 101 24 101 26
+wire 101 30 101 31
+wire 106 22 106 20
+wire 106 26 106 27
+wire 106 27 106 29
+wire 106 33 106 34
+wire 106 27 109 27
+wire 113 27 114 27
+wire 118 27 125 27
+wire 121 27 121 29
+wire 121 33 121 34
+wire 6 44 6 46
+wire 6 50 6 52
+wire 14 44 14 45
+wire 14 49 14 51
+wire 14 55 14 57
+wire 14 50 20 50
+wire 20 50 20 51
+wire 20 55 20 57
+wire 20 50 24 50
+wire 33 44 33 46
+wire 33 50 33 52

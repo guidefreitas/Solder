@@ -318,9 +318,12 @@ std::unique_ptr<Circuit> Circuit::build (const Schematic& sch, std::vector<Diagn
             case PartType::OpAmp:
             {
                 DeviceModel m; model (ModelKind::OpAmp, m); if (bad) break;
-                Device d (Dev::OpAmp, port (nt[0], nt[1])); port (nt[2], 0);
-                d.part = p.name; d.k[0] = m.get ("gain") / m.get ("vmax"); d.k[1] = m.get ("vmax") / m.get ("rout");
-                R (nt[2], 0, m.get ("rout"));
+                const double vcc = val ("vcc", -100, 100), vee = val ("vee", -100, 100), swing = (vcc - vee) / 2 - m.get ("drop"), rout = std::max (0.1, m.get ("rout"));
+                if (bad) break;
+                if (swing < 0.1) { error (p, "The rails are too close together: the output has no room to move."); break; }
+                c.hasOpAmp = true; Device d (Dev::OpAmp, port (nt[0], nt[1])); port (nt[2], 0);
+                d.part = p.name; d.k[0] = 2 * pi * m.get ("gbw") / m.get ("slew"); d.k[1] = m.get ("slew"); d.k[2] = 2 * pi * m.get ("gbw") / m.get ("gain"); d.k[3] = (vcc + vee) / 2; d.k[4] = swing; d.k[5] = 1 / rout;
+                R (nt[2], 0, rout);
                 c.devices.push_back (d);
                 break;
             }
@@ -599,7 +602,7 @@ void Circuit::reset() noexcept
 {
     std::copy (snapJ.begin(), snapJ.end(), J.begin());
     std::fill (v.begin(), v.end(), 0.0); vPrev = v; vPrev2 = v;
-    for (auto& d : devices) { d.avgV = d.avgI = d.avgS = d.avgP = 0; if (d.kind == Dev::Core) d.st[0] = d.st[1] = 0; }
+    for (auto& d : devices) { d.avgV = d.avgI = d.avgS = d.avgP = 0; if (d.kind == Dev::Core || d.kind == Dev::OpAmp) d.st[0] = d.st[1] = 0; }
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -623,6 +626,7 @@ SOLDER_INLINE void gridCurrent (double vg, double gg, double cg, double xi, doub
     di = i * xi * sg / q;
 }
 
+static constexpr double opW = 0.6;       // weight of the new sample in the op-amp's integrator: near the trapezoidal rule's accuracy, but damped
 void Circuit::evalDevice (Device& d, const double* pv, double* i, double* Dm, int) noexcept
 {
     const double* k = d.k;
@@ -704,9 +708,12 @@ void Circuit::evalDevice (Device& d, const double* pv, double* i, double* Dm, in
         }
         case Dev::OpAmp:
         {
-            const double t = std::tanh (k[0] * pv[0]);
+            // Input pair -> compensation capacitor -> output. The capacitor's voltage (st[0], relative to mid-supply) moves at
+            // most at the slew rate, and stops softly at the rails. st[1] = the previous drive.
+            const double t = std::tanh (k[0] * pv[0]), lossy = 1 / (1 + h * k[2]), u = (d.st[0] + h * k[1] * (opW * t + (1 - opW) * d.st[1])) * lossy, a = std::abs (u), w = std::min (0.25, 0.1 * k[4]), knee = k[4] - w;
+            double x = u, s = 1; if (a > knee) { const double q = std::tanh ((a - knee) / w); x = std::copysign (knee + w * q, u); s = 1 - q * q; }
             i[0] = 0; Dm[0] = 0; Dm[1] = 0;
-            i[1] = -k[1] * t; Dm[3] = -k[1] * k[0] * (1 - t * t); Dm[4] = 0;
+            i[1] = -k[5] * (x + k[3]); Dm[3] = -k[5] * s * lossy * h * opW * k[1] * k[0] * (1 - t * t); Dm[4] = 0;
             return;
         }
         case Dev::Core:
@@ -826,7 +833,7 @@ bool Circuit::solve (const double* p) noexcept
             switch (d.kind)
             {
                 case Dev::Core:     worst = std::max (worst, d0 * (D[(size_t) (q * 3)] * zMax[(size_t) q] > 1e-5 ? 0.5 : 0.01)); break;
-                case Dev::OpAmp:    worst = std::max (worst, d0 * d.k[0] * 50); break;
+                case Dev::OpAmp:    worst = std::max (worst, d0 * d.k[0] * 300); break;
                 case Dev::VacDiode: if (v[(size_t) q] > -1 || v[(size_t) q] + dv[q] > -1) worst = std::max (worst, d0 * 20); break;
                 case Dev::Diode:    if (v[(size_t) q] > -0.5 || v[(size_t) q] + dv[q] > -0.5) worst = std::max (worst, d0 * 500); break;
                 default:
@@ -844,6 +851,17 @@ bool Circuit::solve (const double* p) noexcept
             for (int r = 0; r < n; ++r) v[(size_t) r] += dv[r];
             for (int c = 0; c < na; ++c) cur[(size_t) act[c]] += di[c];
             return true;
+        }
+        if (it < lineSearchFrom)
+        {
+            // Diodes inside an op-amp's feedback: a full step can throw a junction or the op-amp's input far up its curve, where the
+            // slope says nothing about the way back. Take the step in the exponent instead, as SPICE does.
+            for (auto& d : devices)
+            {
+                double& x = dv[d.port]; const double old = v[(size_t) d.port], to = old + x;
+                if (d.kind == Dev::Diode && hasOpAmp) { const double vt = 1 / d.k[1]; if (to > 10 * vt && std::abs (x) > 2 * vt) x = (old > 0 ? (1 + x / vt > 0 ? vt * std::log (1 + x / vt) : -0.5 * old) : vt * std::log (to / vt) - old); }
+                else if (d.kind == Dev::OpAmp) { const double lim = 0.5 / d.k[0]; if (old * to < 0 && std::abs (old) > 0.02 * lim) x = -old; else if (std::abs (x) > lim) x = std::copysign (lim * (1 + std::log (std::abs (x) / lim)), x); }      // it overshot: stop in the middle, where the op-amp is steepest
+            }
         }
         for (int r = 0; r < n; ++r) { vBase[(size_t) r] = v[(size_t) r]; vStep[(size_t) r] = dv[r]; v[(size_t) r] += dv[r]; }
     }
@@ -879,6 +897,7 @@ double Circuit::process (double in) noexcept
     gemv (yy, Z.data() + nn * stride, stride, nCols - nn, &J[(size_t) nn]);
     // Predict, then solve the nonlinear ports
     for (int r = 0; r < nn; ++r) { const double t = v[(size_t) r]; vPrev2[(size_t) r] = vPrev[(size_t) r]; vPrev[(size_t) r] = t; v[(size_t) r] = 2 * t - vPrev2[(size_t) r]; }
+    if (hasOpAmp) for (auto& d : devices) if (d.kind == Dev::OpAmp || d.kind == Dev::Diode) v[(size_t) d.port] = vPrev[(size_t) d.port];      // these jump about: don't extrapolate them
     bool good = solve (yy);
     if (! good)
     {
@@ -920,6 +939,7 @@ double Circuit::process (double in) noexcept
     {
         const double* pv = yy + d.port; const double* pi_ = &cur[(size_t) d.port];
         if (d.kind == Dev::Core) d.st[0] += h * pv[0];      // st[0] = flux + (1-theta)*h*v, the known part of the next step's flux
+        else if (d.kind == Dev::OpAmp) { d.st[0] = -pi_[1] / d.k[5] - d.k[3]; d.st[1] = std::tanh (d.k[0] * pv[0]); }
         else if (d.kind == Dev::Triode)  { d.avgV += avg * (pv[1] - d.avgV); d.avgI += avg * (pi_[1] - d.avgI); d.avgP += avg * (pv[1] * pi_[1] - d.avgP); }
         else if (d.kind == Dev::Pentode) { d.avgV += avg * (pv[1] - d.avgV); d.avgI += avg * (pi_[1] - d.avgI); d.avgP += avg * (pv[1] * pi_[1] - d.avgP); d.avgS += avg * (pi_[2] - d.avgS); }
     }

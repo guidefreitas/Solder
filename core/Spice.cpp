@@ -103,7 +103,13 @@ std::string exportSpice (const Schematic& s, const SpiceOptions& opt)
             case PartType::Diode: { const auto m = model (ModelKind::Diode); if (done.insert ("D" + id).second) sub << ".model D" << id << " D(IS=" << m.get ("is") << " N=" << m.get ("n") << ")\n"; o << "D" << id << " " << n[0] << " " << n[1] << " D" << id << "\n"; R (p.name + "_leak", n[0], n[1], 1e8); C (p.name + ".cj", n[0], n[1], m.get ("cj")); break; }
             case PartType::BJT:   { const auto m = model (ModelKind::BJT); sub << ".model Q" << id << (m.get ("pnp") > 0.5 ? " PNP" : " NPN") << "(IS=" << m.get ("is") << " BF=" << m.get ("bf") << " BR=" << m.get ("br") << ")\n"; o << "Q" << id << " " << n[0] << " " << n[1] << " " << n[2] << " Q" << id << "\n"; break; }
             case PartType::JFET:  { const auto m = model (ModelKind::JFET); sub << ".model J" << id << " NJF(BETA=" << m.get ("beta") << " VTO=" << m.get ("vto") << " LAMBDA=" << m.get ("lambda") << ")\n"; o << "J" << id << " " << n[0] << " " << n[1] << " " << n[2] << " J" << id << "\n"; break; }
-            case PartType::OpAmp: { const auto m = model (ModelKind::OpAmp); auto a = fresh(); o << "B" << id << " " << a << " 0 V = " << m.get ("vmax") << "*tanh(" << m.get ("gain") / m.get ("vmax") << "*V(" << n[0] << "," << n[1] << "))\n"; R (p.name + "_ro", a, n[2], m.get ("rout")); break; }
+            case PartType::OpAmp:
+            {
+                // Input pair into a compensation capacitor of 1 nF, held at the rails by a stiff clamp, then the output resistance
+                const auto m = model (ModelKind::OpAmp); const auto x = fresh(), y = fresh(); const double gm = 2 * pi * m.get ("gbw") * 1e-9, im = m.get ("slew") * 1e-9, mid = (val ("vcc") + val ("vee")) / 2, sw = (val ("vcc") - val ("vee")) / 2 - m.get ("drop");
+                o << "B" << id << " 0 " << x << " I = " << im << "*tanh(" << gm / im << "*V(" << n[0] << "," << n[1] << ")) - 1*max(V(" << x << ")-" << sw << ",0) + 1*max(-V(" << x << ")-" << sw << ",0)\n";
+                C (p.name + ".comp", x, "0", 1e-9); R (p.name + "_gain", x, "0", m.get ("gain") / gm); o << "Bo" << id << " " << y << " 0 V = V(" << x << ") + " << mid << "\n"; R (p.name + "_ro", y, n[2], m.get ("rout")); break;
+            }
             case PartType::OutputTransformer: case PartType::Transformer:
             {
                 const bool pp = p.type == PartType::OutputTransformer;
