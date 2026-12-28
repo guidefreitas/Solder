@@ -52,7 +52,7 @@ void SolderEditor::changeListenerCallback (juce::ChangeBroadcaster*)
 }
 void SolderEditor::timerCallback()
 {
-    auto fall = [] (float& l, std::atomic<float>& p) { l = juce::jmax (l * 0.86f, p.exchange (0.0f)); }; fall (inLevel, proc.inPeak); fall (outLevel, proc.outPeak); repaint (meterIn); repaint (meterOut); repaint (statusArea);
+    auto fall = [] (float& l, std::atomic<float>& p) { l = juce::jmax (l * 0.86f, p.exchange (0.0f)); }; const float in = proc.inPeak.load(); fall (inLevel, proc.inPeak); fall (outLevel, proc.outPeak); if (pedals.isShowing()) pedals.setGuitar (in * SolderProcessor::inputVolts); repaint (meterIn); repaint (meterOut); repaint (statusArea);
     if (statusTicks > 0 && --statusTicks == 0) status.clear();
 }
 bool SolderEditor::keyPressed (const juce::KeyPress& k)

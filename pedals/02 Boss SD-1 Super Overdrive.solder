@@ -20,7 +20,7 @@ part R R6 35 30 r1 value=4.7k
 part C C3 35 35 r1 value=0.047u
 part NET NET 35 38 r2 value=4.5V
 part R R5 38 4 r0 value=33k
-part POT VR1 43 4 r0m value=1M taper=linear mid=15 knob=Drive order=1 set=5
+part POT VR1 43 4 r0m value=1M taper=linear mid=15 knob=Drive order=1 set=3
 part D D4 40 10 r0 model=1N4148
 part D D5 38 15 r2 model=1N4148
 part D D6 42 15 r2 model=1N4148
@@ -36,7 +36,7 @@ part R R8 57 6 r0 value=470
 part GND GND 53 8 r0
 part C C7 78 21 r0 value=1u
 part R R10 84 21 r0 value=4.7k
-part POT VR2 90 24 r3m value=10k taper=linear knob=Level order=3 set=8
+part POT VR2 90 24 r3m value=10k taper=linear knob=Level order=3 set=5
 part NET NET 90 28 r2 value=4.5V
 part R R11 96 24 r0 value=22k
 part C C8 102 24 r0 value=0.047u

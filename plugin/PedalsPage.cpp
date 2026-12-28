@@ -59,7 +59,7 @@ PedalsPage::PedalsPage (SolderProcessor& p) : proc (p) { for (int i = 0; i < Sol
 void PedalsPage::refresh() { for (auto& b : boxes) b->refresh(); repaint(); }
 void PedalsPage::resized()
 {
-    auto r = getLocalBounds().reduced (70, 22); const int gap = 44, w = juce::jmin (290, (r.getWidth() - 2 * gap) / 3), h = juce::jmin (470, r.getHeight()); r = r.withSizeKeepingCentre (3 * w + 2 * gap, h); for (auto& b : boxes) { b->setBounds (r.removeFromLeft (w)); r.removeFromLeft (gap); }
+    auto r = getLocalBounds().reduced (70, 14); levelArea = r.removeFromBottom (22).expanded (60, 0); r.removeFromBottom (6); const int gap = 44, w = juce::jmin (290, (r.getWidth() - 2 * gap) / 3), h = juce::jmin (470, r.getHeight()); r = r.withSizeKeepingCentre (3 * w + 2 * gap, h); for (auto& b : boxes) { b->setBounds (r.removeFromLeft (w)); r.removeFromLeft (gap); }
 }
 void PedalsPage::paint (juce::Graphics& g)
 {
@@ -67,4 +67,12 @@ void PedalsPage::paint (juce::Graphics& g)
     auto cable = [&] (int x0, int x1) { g.fillRect ((float) x0, y - 1.5f, (float) (x1 - x0), 3.0f); juce::Path p; const float x = (float) (x0 + x1) / 2 + 5; p.addTriangle (x - 9, y - 6, x - 9, y + 6, x + 2, y); g.fillPath (p); };
     cable (a.getX() - 44, a.getX()); for (size_t i = 0; i + 1 < boxes.size(); ++i) cable (boxes[i]->getRight(), boxes[i + 1]->getX()); cable (z.getRight(), z.getRight() + 44);
     g.setFont (theme::font (14)); g.drawText ("Guitar", a.getX() - 66, (int) y - 28, 60, 18, juce::Justification::centredRight); g.drawText ("Amp", z.getRight() + 6, (int) y - 28, 60, 18, juce::Justification::centredLeft);
+    g.drawText (level, levelArea, juce::Justification::centred, true);
+}
+void PedalsPage::setGuitar (float v)
+{
+    if (v >= peak || ++held > 60) { peak = v; held = 0; }          // holds a peak for about 3 s
+    const auto size = peak < 0.9995f ? juce::String (juce::roundToInt (peak * 100) * 10) + " mV" : juce::String (peak, 1) + " V";
+    const auto now = peak < 0.002f ? juce::String ("Play to see how strong your guitar's signal is.") : "Guitar: " + size + " peak. " + (peak > 1.1f ? "That's hotter than most pickups. If the pedals distort too much, turn Input down." : peak < 0.06f ? "That's weak for a guitar. If the pedals barely distort, turn Input up." : "A real guitar peaks at roughly 0.1 to 1 V, so the pedals should react as they would to one.");
+    if (now != level) { level = now; repaint (levelArea); }
 }

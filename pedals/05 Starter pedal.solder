@@ -11,7 +11,7 @@ part R R2 19 24 r1 value=1M
 part NET NET 19 27 r2 value=4.5V
 part OPAMP U1 27 19 r2m model=TL072 vcc=9 vee=0
 part R R4 26 9 r0 value=10k
-part POT P1 31 9 r0m value=500k taper=audio mid=15 knob=Drive order=1 set=5
+part POT P1 31 9 r0m value=500k taper=audio mid=15 knob=Drive order=1 set=3
 part C C2 28 14 r0 value=47p
 part R R3 23 27 r1 value=2.2k
 part C C3 23 33 r1 value=0.1u
@@ -24,7 +24,7 @@ part D D2 53 23 r3 model=1N4148
 part GND GND 53 27 r0
 part C C5 58 23 r1 value=10n
 part GND GND 58 26 r0
-part POT P2 66 22 r3m value=100k taper=audio mid=15 knob=Level order=2 set=8
+part POT P2 66 22 r3m value=100k taper=audio mid=15 knob=Level order=2 set=7
 part GND GND 66 26 r0
 part OUT OUT1 75 22 r0 fs=2
 part NET NET 6 42 r0 value=9V

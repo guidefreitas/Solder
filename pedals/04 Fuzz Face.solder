@@ -18,12 +18,12 @@ part R R3 48 13 r1 value=8.2k
 part R R2 48 7 r1 value=470
 part NET NET 48 4 r0 value=-9V
 part R R4 42 27 r0 value=100k
-part POT P1 48 30 r3m value=1k taper=linear knob=Fuzz order=2 set=8
+part POT P1 48 30 r3m value=1k taper=linear knob=Fuzz order=2 set=6
 part GND GND 48 34 r0
 part C C2 54 34 r1 value=20u
 part GND GND 54 37 r0
 part C C3 55 10 r0 value=10n
-part POT P2 62 14 r3m value=500k taper=audio mid=15 knob=Volume order=3 set=8
+part POT P2 62 14 r3m value=500k taper=audio mid=15 knob=Volume order=3 set=9.5
 part GND GND 62 18 r0
 part R RL 68 18 r1 value=1M
 part GND GND 68 21 r0

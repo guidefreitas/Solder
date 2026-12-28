@@ -43,6 +43,8 @@ Each amp's notes list what isn't on the drawings and had to be estimated.
 
 The Pedals page holds up to three, played left to right into the amp. Click a pedal's name to change it, the footswitch to turn it on or off, and **Circuit** to open its schematic.
 
+The pedals start at about the same loudness as with them switched off. If they distort more than you expect, look at the guitar level at the bottom of the page: an interface set too hot makes every pedal and amp clip early. Turn Input down until it reads what a guitar gives, roughly 0.1 to 1 V peak.
+
 **Making your own:** click a pedal's name (or Add a pedal) and choose *New pedal from the starter circuit*. It opens on the Circuit page as a complete working pedal: input, op-amp gain stage with a Drive knob, clipping diodes, Level, output, and a 9 V supply with its 4.5 V midpoint. Its notes suggest first changes. Give a pot or switch a name and it becomes a knob on the pedal, up to eight, and a host-automatable parameter. Pedals save as text files in `Documents/Solder Pedals`.
 
 The electronic bypass switches of the TS-808 and SD-1 aren't drawn; the footswitch switches the whole pedal out, like true bypass. The Fuzz Face drawing includes a pickup and the guitar's volume knob, because the way it loads the guitar is part of its sound.

@@ -28,7 +28,9 @@ class PedalsPage : public juce::Component
 public:
     explicit PedalsPage (SolderProcessor&);
     void refresh(); void paint (juce::Graphics&) override; void resized() override;
+    /** Loudest recent guitar peak at the first pedal, in volts. */
+    void setGuitar (float volts);
     PedalBox& box (int i) { return *boxes[(size_t) i]; }
 private:
-    SolderProcessor& proc; std::array<std::unique_ptr<PedalBox>, (size_t) SolderProcessor::numPedals> boxes;
+    SolderProcessor& proc; std::array<std::unique_ptr<PedalBox>, (size_t) SolderProcessor::numPedals> boxes; float peak = 0; int held = 0; juce::String level; juce::Rectangle<int> levelArea;
 };

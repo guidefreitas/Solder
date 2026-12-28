@@ -323,7 +323,7 @@ private:
                     else if (stage < 8 + (int) SolderProcessor::factoryPedals().size())
                     {
                         const int k = stage - 8; auto& all = SolderProcessor::factoryPedals();
-                        if (k == 0) { host->processor.nam.clear(); for (int i = 0; i < 2; ++i) e.loadPedal (i, all[(size_t) (i * 2)].amp, false); host->processor.pedal (1).on->setValueNotifyingHost (0.0f); e.showPage (SolderEditor::pedalsPage); gen (SignalGenerator::sine, 220, 0.05f); shot ("pedals"); }
+                        if (k == 0) { host->processor.nam.clear(); for (int i = 0; i < 2; ++i) e.loadPedal (i, all[(size_t) (i * 2)].amp, false); host->processor.pedal (1).on->setValueNotifyingHost (0.0f); e.showPage (SolderEditor::pedalsPage); gen (SignalGenerator::sine, 220, 0.05f); e.pedalPage().setGuitar (host->processor.inPeak.load() * SolderProcessor::inputVolts); shot ("pedals"); }
                         e.loadPedal (2, all[(size_t) k].amp, false); e.focusOn (3); e.showPage (SolderEditor::circuitPage); e.showScope (false); v.zoomToFit();
                         juce::Timer::callAfterDelay (700, [=, this]
                         {
