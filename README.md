@@ -179,7 +179,7 @@ The whole amp is one system of equations, solved with the methods SPICE uses: mo
 - Mark IIC+ against ngspice at 96 kHz: 0.02 % RMS error on the rhythm channel, 0.03 % on the lead channel. It is the heaviest amp to run, about a quarter more work than the S.I.R. Marshall.
 - Bassman 5F6-A, JTM45, 1987, DR103 and OR120 against ngspice at 96 kHz: 0.01 to 0.08 % RMS error.
 - Bassman 5F6-A and JTM45: supplies, plates and bias within 10 % of the voltages on their drawings, leaving out two readings: the Bassman's phase inverter cathode, 26 % higher than drawn, and a JTM45 bias figure of 10.5 V, too low for KT66s at these voltages.
-- Hiwatt DR103: bias within 1 %, second stage plate 14 % and first stage plates 31 % above the drawing's figures. The 1987 and OR120 drawings give no voltages to check.
+- Hiwatt DR103: second stage plate 19 % and first stage plates 38 % above the drawing's figures. The bias is set to -42 V on purpose, not the drawing's -38 V, at which the modelled output tubes idle above their rating. The 1987 and OR120 drawings give no voltages to check.
 - Pedals against ngspice at 96 kHz: 0.05 to 0.2 % RMS error, and 0.6 to 0.7 % for the RAT and Fuzz Face at full distortion.
 - Fuzz Face bias: Q1 at -0.6 V and Q2 at -4.9 V, where the published targets are -0.5 to -0.7 V and about -4.5 V.
 - Twin 5F8-A: supplies, bias and stage voltages within 5 % of the figures on Fender's schematic.
