@@ -4,6 +4,7 @@
 #include "Cabinet.h"
 #include "NamPlayer.h"
 #include "AutoLevel.h"
+#include "Equalizer.h"
 
 class SolderProcessor : public juce::AudioProcessor, public juce::ChangeBroadcaster, private juce::Timer
 {
@@ -66,6 +67,14 @@ public:
     void set (const juce::String& id, float value);            // a parameter, in its own units
     float get (const juce::String& id) const { return params.getRawParameterValue (id)->load(); }
 
+    // --- Equalizer: after the cabinet, and over a NAM model just the same --------------------------------
+    static juce::String eqId (int band, const char* what) { return "eq" + juce::String (band + 1) + what; }        // what: type, on, freq, gain, q or slope
+    Equalizer::Bands eqBands() const noexcept;
+    bool eqOn() const noexcept { return pEq->load() > 0.5f; }
+    /** Uses the first free point and returns its number, or -1 when all ten are taken. */
+    int addEqBand (int type, double hz, double gain);
+    WaveTap eqWaves;                                           // left and right before the equalizer, then left and right after it
+
     Cabinet cab;
     NamPlayer nam;
     std::array<KnobParameter*, 16> knobParams {};     // filled while params is constructed: keep this order
@@ -96,14 +105,14 @@ private:
     struct Step { bool split = false; int amp = 0, pedals = 0; float cost = 1; };        // cost: relative to the step after it
     std::vector<Step> steps() const;                          // from the project's own settings down to the lightest
     juce::SharedResourcePointer<QualityMode> modes; AutoQuality autoQuality; Dropouts drops; std::array<float, 90> recent {}; size_t recentPos = 0; int lastDevice = -1, playedWith = 0; juce::uint32 lastTick = 0; std::atomic<juce::uint32> preparedAt { 0 }; std::atomic<float> playing { 0 }; bool offline = false;
-    juce::AudioProcessorValueTreeState::ParameterLayout layout(); static void addCabinetParameters (juce::AudioProcessorValueTreeState::ParameterLayout&);
+    juce::AudioProcessorValueTreeState::ParameterLayout layout(); static void addCabinetParameters (juce::AudioProcessorValueTreeState::ParameterLayout&); static void addEqParameters (juce::AudioProcessorValueTreeState::ParameterLayout&);
     static const std::vector<Factory>& library (bool pedals);
     /** Mixes a NAM model with the part of the chain it stands in for. */
     bool compare (const float* in, float* circuit, float* scratch, int n, int delay) noexcept;
 
     void splitMics(); void joinMics(); std::vector<float> beforeSplit;       // the close microphones as they were before a stereo amp got one per side
     std::array<std::unique_ptr<CircuitSlot>, (size_t) numPedals + 1> slots; int focus = 0;
-    std::atomic<float>*pIn, *pOut, *pCab, *pCabLevel, *pLow, *pHigh, *pQuality, *pBypass, *pSplit, *pAuto;
+    std::atomic<float>*pIn, *pOut, *pCab, *pCabLevel, *pLow, *pHigh, *pQuality, *pBypass, *pSplit, *pAuto, *pEq, *pEqLevel; struct EqPointers { std::atomic<float> *type, *on, *freq, *gain, *q, *slope; }; std::array<EqPointers, Equalizer::numBands> pe {}; Equalizer eq;
     struct CabPointers { std::atomic<float> *speaker, *count, *width, *height, *depth, *open, *align; struct Mic { std::atomic<float> *type, *x, *y, *dist, *angle; } mic[2]; struct Strip { std::atomic<float> *on, *level, *pan, *solo, *invert; } strip[Cabinet::numStrips];
         std::atomic<float> *rw, *rl, *rh, *floor, *walls, *ceiling, *panels, *thickness, *traps, *diffusers, *cabX, *cabY, *micX, *micY, *micH, *mic3, *stereo; } pc {}; Cabinet::Mix mix() const noexcept;
     juce::AudioBuffer<float> work, side; double hostRate = 0; int hostBlock = 0; float mixC = 1, mixN = 0;

@@ -5,6 +5,7 @@
 #include "NamPage.h"
 #include "PedalsPage.h"
 #include "CabPage.h"
+#include "EqPage.h"
 
 /** How close the slowest recent audio block came to its deadline, and how often the sound dropped out. Click to start counting again. */
 class LoadView : public juce::Component, public juce::SettableTooltipClient
@@ -25,20 +26,20 @@ public:
     bool keyPressed (const juce::KeyPress&) override;
     bool isInterestedInFileDrag (const juce::StringArray& f) override { return f.size() == 1 && f[0].endsWithIgnoreCase (".solder"); }
     void filesDropped (const juce::StringArray& f, int, int) override { openFile (juce::File (f[0])); }
-    enum Page { pedalsPage, ampPage, circuitPage, partsPage, cabPage, namPageIndex, numPages };
+    enum Page { pedalsPage, ampPage, circuitPage, partsPage, cabPage, eqPage, namPageIndex, numPages };
     void showPage (int);
     void openFile (const juce::File&);      // amp or pedal: goes where it belongs
     void loadPedal (int number, const solder::Schematic&, bool isNew);
     void focusOn (int slot);                // which circuit the Circuit and Parts pages show
     SchematicView& schematicView() { return view; }
-    WaveScope& scopeView() { return waveScope; } WearPage& wearPage() { return wear; } NamPage& namPage() { return nam; } PedalsPage& pedalPage() { return pedals; } CabPage& cabPageView() { return cab; }
+    WaveScope& scopeView() { return waveScope; } WearPage& wearPage() { return wear; } NamPage& namPage() { return nam; } PedalsPage& pedalPage() { return pedals; } CabPage& cabPageView() { return cab; } EqPage& eqPageView() { return equalizer; }
     void showScope (bool);                  // input/output scope along the bottom, on every page
 private:
     void changeListenerCallback (juce::ChangeBroadcaster*) override; void timerCallback() override; void open (CircuitSlot&, const juce::File&); void put (CircuitSlot&, const solder::Schematic&, bool isNew); void step (int); void menu (CircuitSlot&, juce::Component*); void save (CircuitSlot&, bool as); CircuitSlot& target(); void message (const juce::String&, bool isError); void exportSpiceFile (CircuitSlot&); void confirmDiscard (CircuitSlot&, std::function<void()>); void refreshFocus();
     theme::Look look; SolderProcessor& proc; juce::TooltipWindow tips { this, 600 };
-    juce::TextButton tabs[6], listenB[3], scopeButton { "Scope" }, ampButton, saveButton { "Save" }, prev { "<" }, next { ">" };
+    juce::TextButton tabs[numPages], listenB[3], scopeButton { "Scope" }, ampButton, saveButton { "Save" }, prev { "<" }, next { ">" };
     juce::Slider inK, outK; juce::Label inL, outL; juce::AudioProcessorValueTreeState::SliderAttachment inA, outA; juce::ComboBox quality, mode; LoadView load; std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> qA;
-    AmpPage amp; juce::Component circuit; SchematicView view; Palette palette; Inspector inspector; PartsTable parts; ScopeView scope; CabPage cab; WaveScope waveScope; WearPage wear; NamPage nam; PedalsPage pedals; juce::ComboBox focusC, focusP; juce::Component parts2;
+    AmpPage amp; juce::Component circuit; SchematicView view; Palette palette; Inspector inspector; PartsTable parts; ScopeView scope; CabPage cab; EqPage equalizer; WaveScope waveScope; WearPage wear; NamPage nam; PedalsPage pedals; juce::ComboBox focusC, focusP; juce::Component parts2;
     juce::TextButton tBack { "< Amp" }, tWire { "Wire" }, tUndo { "Undo" }, tRedo { "Redo" }, tFit { "Fit" }, tVolts { "Voltages" }, sideTabs[2]; juce::TextEditor problems;
     int page = 1, lastFocus = 0, side = 0; juce::String status; bool statusError = false; int statusTicks = 0; float inLevel = 0, outLevel = 0; std::unique_ptr<juce::FileChooser> chooser; std::string lastTitle; juce::Rectangle<int> meterIn, meterOut, statusArea; bool wasBuilding = false;
 };

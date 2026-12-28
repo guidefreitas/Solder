@@ -329,6 +329,69 @@ static void changingQualityWhilePlaying()
     }
 }
 
+static double toneOf (const juce::AudioBuffer<float>& b, int ch, double hz, double rate)       // amplitude of one frequency in the second half
+{
+    const int n0 = b.getNumSamples() / 2, n = b.getNumSamples() - n0; std::complex<double> sum = 0; double all = 0; for (int i = 0; i < n; ++i) { const double w = 1 - std::cos (juce::MathConstants<double>::twoPi * i / n); sum += w * b.getSample (ch, n0 + i) * std::polar (1.0, -juce::MathConstants<double>::twoPi * hz * i / rate); all += w; } return 2 * std::abs (sum) / all;
+}
+
+static void equalizerFilters()
+{
+    auto band = [] (int type, double hz, double gain, double q, int slope = 0) { EqBand b; b.type = type; b.hz = hz; b.gain = gain; b.q = q; b.slope = slope; return b; };
+    auto near = [] (double v, double want, double tol, const juce::String& what) { check (std::abs (v - want) < tol, what + ": " + juce::String (v, 3) + ", expected " + juce::String (want, 3)); };
+    // Landmarks every textbook gives
+    const double sr = 48000; auto at = [&] (const EqBand& b, double f) { return Equalizer::responseDb (b, f, sr); };
+    near (at (band (EqBand::peak, 1000, 9, 2), 1000), 9, 0.01, "peak at its centre"); near (at (band (EqBand::peak, 1000, 9, 2), 20), 0, 0.02, "peak far away"); near (at (band (EqBand::lowShelf, 200, -12, 0.71), 10), -12, 0.1, "low shelf below"); near (at (band (EqBand::lowShelf, 200, -12, 0.71), 200), -6, 0.05, "low shelf at its corner"); near (at (band (EqBand::lowShelf, 200, -12, 0.71), 8000), 0, 0.05, "low shelf above");
+    near (at (band (EqBand::highShelf, 3000, 6, 0.71), 3000), 3, 0.05, "high shelf at its corner"); near (at (band (EqBand::highShelf, 3000, 6, 0.71), 20000), 6, 0.1, "high shelf above"); near (at (band (EqBand::highShelf, 3000, 6, 0.71), 100), 0, 0.02, "high shelf below"); near (at (band (EqBand::bandPass, 1000, 0, 2), 1000), 0, 0.01, "band pass at its centre"); check (at (band (EqBand::notch, 1000, 0, 4), 1000) < -100, "notch at its centre");
+    for (int s = 0; s < 3; ++s) { const double fall = 12 << s; near (at (band (EqBand::highPass, 400, 0, 0.70710678, s), 400), -3.01, 0.02, "high pass corner"); near (at (band (EqBand::highPass, 400, 0, 0.70710678, s), 100) - at (band (EqBand::highPass, 400, 0, 0.70710678, s), 50), fall, 0.3, "high pass slope"); near (at (band (EqBand::lowPass, 200, 0, 0.70710678, s), 200), -3.01, 0.02, "low pass corner"); near (at (band (EqBand::lowPass, 200, 0, 0.70710678, s), 800) - at (band (EqBand::lowPass, 200, 0, 0.70710678, s), 1600), fall, 0.3, "low pass slope"); }
+    // What is played is what is drawn, for ten points at once
+    for (double rate : { 44100.0, 96000.0 })
+    {
+        Equalizer::Bands all { band (EqBand::highPass, 60, 0, 0.71, 1), band (EqBand::lowShelf, 150, 5, 0.6), band (EqBand::peak, 300, -7, 1.5), band (EqBand::peak, 700, 4, 3), band (EqBand::peak, 1500, -3, 0.5), band (EqBand::notch, 2500, 0, 5), band (EqBand::peak, 3300, 8, 2), band (EqBand::highShelf, 5000, -4, 0.71), band (EqBand::peak, 9000, 3, 1), band (EqBand::lowPass, 12000, 0, 0.71, 2) };
+        for (double f : { 41.0, 100.0, 310.0, 1000.0, 3100.0, 9000.0, 15000.0 })
+        {
+            Equalizer e; e.prepare (rate); const int n = (int) rate; juce::AudioBuffer<float> b (2, n); for (int i = 0; i < n; ++i) { b.setSample (0, i, 0.5f * (float) std::sin (juce::MathConstants<double>::twoPi * f * i / rate)); b.setSample (1, i, -0.25f * b.getSample (0, i)); }
+            for (int pos = 0; pos < n; pos += 100) e.process (b.getWritePointer (0) + pos, b.getWritePointer (1) + pos, juce::jmin (100, n - pos), all, true, 2.0); double want = 2; for (auto& q : all) want += Equalizer::responseDb (q, f, rate);
+            near (20 * std::log10 (toneOf (b, 0, f, rate) / 0.5), want, 0.05, juce::String (f) + " Hz at " + juce::String (rate)); near (toneOf (b, 1, f, rate) / toneOf (b, 0, f, rate), 0.25, 1e-3, "right channel");
+        }
+    }
+    // Moving, switching and retyping points while a low tone plays: no clicks, nothing runs away
+    Equalizer e; e.prepare (sr); Equalizer::Bands w; juce::Random rnd (11); float last = 0, step = 0, prior = 0, top = 0; bool on = true; double level = 0; const int N = 256;
+    for (int k = 0; k < 6000; ++k)
+    {
+        if (k % 20 == 0) { auto& b = w[(size_t) rnd.nextInt (3)]; const int what = rnd.nextInt (6); if (what == 0) b.type = rnd.nextInt (EqBand::numTypes); else if (what == 1) b.hz = 20 * std::pow (1000.0, rnd.nextDouble()); else if (what == 2) b.gain = -9 + 18 * rnd.nextDouble(); else if (what == 3) b.q = 0.3 + 2 * rnd.nextDouble(); else if (what == 4) b.slope = rnd.nextInt (3); else b.on = ! b.on; if (rnd.nextInt (8) == 0) on = ! on; if (rnd.nextInt (8) == 0) level = 6 * rnd.nextDouble() - 3; }
+        float l[N], r[N]; for (int i = 0; i < N; ++i) l[i] = r[i] = 0.1f * (float) std::sin (juce::MathConstants<double>::twoPi * 110 * (k * N + i) / sr); e.process (l, r, N, w, on, level); for (float x : l) { step = juce::jmax (step, std::abs (x - last - prior)); prior = x - last; last = x; top = juce::jmax (top, std::abs (x)); }
+    }
+    check (std::isfinite (top) && top < 6, "stays bounded (peak " + juce::String (top, 2) + ")"); check (step < 0.03f, "no clicks (kink of " + juce::String (step, 4) + ")");
+}
+
+static void equalizerInTheChain()
+{
+    Rig r; r.prepare(); r.settle(); auto& p = *r.p; auto level = [&] (double hz) { return 20 * std::log10 (toneOf (r.play (0.5), 0, hz, r.rate)); }; r.play (1); const double plain = level (220), second = level (440);
+    ui ([&] { check (p.addEqBand (EqBand::peak, 220, 10) == 0, "the first point"); }); r.play (0.2); const auto b = p.eqBands(); check (std::abs (level (220) - plain - Equalizer::responseDb (b[0], 220, r.rate)) < 0.1 && std::abs (level (440) - second - Equalizer::responseDb (b[0], 440, r.rate)) < 0.2, "a peak is heard as drawn");
+    ui ([&] { p.set ("eq", 0); }); r.play (0.2); check (std::abs (level (220) - plain) < 0.05, "switched off, the sound is as before");
+    // Off, or on without points: the very same samples. The amps start from the same state
+    auto fresh = [] (std::function<void (SolderProcessor&)> f) { Rig q; ui ([&] { f (*q.p); }); q.prepare(); q.settle(); return q.play (0.3); }; const auto x = fresh ([] (auto&) {}), y = fresh ([] (auto& q) { q.addEqBand (EqBand::highPass, 500, 0); q.set ("eq", 0); }), z = fresh ([] (auto& q) { q.addEqBand (EqBand::highPass, 500, 0); });
+    float off = 0, far = 0; for (int i = 0; i < x.getNumSamples(); ++i) { off = juce::jmax (off, std::abs (x.getSample (0, i) - y.getSample (0, i))); far = juce::jmax (far, std::abs (x.getSample (0, i) - z.getSample (0, i))); } check (off == 0, "off is untouched"); check (far > 1e-3f, "on isn't");
+    // Ten points and no more, saved and restored
+    ui ([&] { for (int i = 1; i < 10; ++i) check (p.addEqBand (1 + i % 7, 100 * i, -i) == i, "point " + juce::String (i + 1)); check (p.addEqBand (EqBand::peak, 100, 0) == -1, "no eleventh"); p.set (SolderProcessor::eqId (4, "on"), 0); }); Rig q; q.restore (r.state()); const auto c = p.eqBands(), d = q.p->eqBands(); bool same = q.p->eqOn() == p.eqOn(); for (size_t i = 0; i < c.size(); ++i) same = same && c[i].type == d[i].type && c[i].on == d[i].on && std::abs (c[i].hz / d[i].hz - 1) < 1e-4 && std::abs (c[i].gain - d[i].gain) < 1e-4 && std::abs (c[i].q - d[i].q) < 1e-4 && c[i].slope == d[i].slope; check (same, "all ten come back with the session");
+    // A session from before the equalizer
+    auto t = p.params.copyState(); for (int i = t.getNumChildren(); --i >= 0;) if (t.getChild (i)["id"].toString().startsWith ("eq")) t.removeChild (i, nullptr); juce::MemoryBlock old; ui ([&] { if (auto xml = t.createXml()) juce::AudioProcessor::copyXmlToBinary (*xml, old); }); q.restore (old); int used = 0; for (auto& k : q.p->eqBands()) used += k.type != EqBand::unused; check (used == 0, "an older session opens without points (" + juce::String (used) + ")");
+}
+
+static void equalizerPage()
+{
+    Rig r; r.prepare(); r.settle(); r.open(); auto& p = *r.p; auto& page = r.e->eqPageView(); ui ([&] { r.e->showPage (SolderEditor::eqPage); page.add (EqBand::peak, 220, -12); }); r.play (1);
+    auto watch = [&] { for (int i = 0; i < 30; ++i) { r.play (0.03); ui ([&] { page.curve().analyse(); }); } }; watch();        // it follows the sound, as on screen
+    ui ([&] { const float a = page.curve().levelAt (false, 220), b = page.curve().levelAt (true, 220); check (a > -60 && std::abs (a - b - 12) < 0.7f, "the spectra differ by what the EQ does (" + juce::String (a, 1) + ", " + juce::String (b, 1) + " dB)"); });
+    const auto all = r.play (0.5); double mean = 0; watch(); ui ([&] { mean = page.curve().levelAt (true, 220); }); const double heard = 10 * std::log10 (0.5 * (juce::square (toneOf (all, 0, 220, r.rate)) + juce::square (toneOf (all, 1, 220, r.rate)))) + 6; check (std::abs (mean - heard) < 1, "and are true levels (" + juce::String (mean, 1) + ", heard " + juce::String (heard, 1) + ")");        // the output stage takes off 6 dB
+    ui ([&]
+    {
+        auto& g = page.curve(); g.setSize (800, 400); check (g.keyPressed (juce::KeyPress (juce::KeyPress::upKey)) && std::abs (p.eqBands()[0].gain + 11.5) < 0.01, "arrow keys move the point"); page.add (EqBand::lowPass); page.add (EqBand::lowPass); const auto b = p.eqBands(); check (b[1].type == EqBand::lowPass && std::abs (std::log2 (b[1].hz / b[2].hz)) > 0.3, "two of a kind don't cover each other");
+        check (g.selected == 2, "a new point is selected"); g.keyPressed (juce::KeyPress (juce::KeyPress::deleteKey)); check (p.eqBands()[2].type == EqBand::unused && g.selected == 1, "Delete removes it and selects its neighbour"); page.remove (1); page.remove (0); check (g.selected == -1 && ! g.keyPressed (juce::KeyPress (juce::KeyPress::upKey)), "nothing left to move"); for (int i = 0; i < 12; ++i) page.add (EqBand::peak); int n = 0; for (auto& k : p.eqBands()) n += k.type != EqBand::unused; check (n == 10, "ten at most");
+        p.set (SolderProcessor::eqId (3, "type"), 0); page.refresh(); juce::Image im (juce::Image::ARGB, 900, 500, true); for (auto [w, h] : { std::pair { 900, 480 }, { 2400, 1500 } }) { page.setSize (w, h); juce::Graphics gg (im); page.paintEntireComponent (gg, false); }
+    });
+}
+
 static void autoQuality()
 {
     AutoQuality q; const std::vector<float> costs { 1.5f, 1.8f }; const double dt = 1.0 / 30; auto run = [&] (double s, float load, int high = 0, bool playing = true, bool busy = false) { int l = q.current(); for (double t = 0; t < s; t += dt) { LoadMeter::Reading r; r.slowest = load; r.high = high; r.blocks = 3; l = q.update (dt, r, playing, busy, costs); } return l; };
@@ -365,7 +428,7 @@ int main (int argc, char** argv)
     const auto settings = juce::File::createTempFile (".settings"); QualityMode::file() = settings;        // never the ones of the person at this computer
     juce::ScopedJuceInitialiser_GUI gui; const juce::String only (argc > 1 ? argv[1] : "");
     std::thread t ([&] {
-        struct T { const char* n; void (*f)(); }; const T all[] = { { "units", units }, { "undoAcrossAmps", undoAcrossAmps }, { "stereoAmp", stereoAmp }, { "undoKeepsKnobsWithinOneAmp", undoKeepsKnobsWithinOneAmp }, { "renamedKnobPart", renamedKnobPart }, { "editorFollowsProcessor", editorFollowsProcessor }, { "movingWires", movingWires }, { "fitShowsTheWholeDrawing", fitShowsTheWholeDrawing }, { "unsavedEditsSurviveReopening", unsavedEditsSurviveReopening }, { "stateRoundTrip", stateRoundTrip }, { "removedPedalStaysSilent", removedPedalStaysSilent }, { "unbuildableAtANewRate", unbuildableAtANewRate }, { "savedFileNames", savedFileNames }, { "autoLevel", autoLevel }, { "bypassing", bypassing }, { "oversamplingChange", oversamplingChange }, { "ratesAndBlocks", ratesAndBlocks }, { "busLayouts", busLayouts }, { "changingAmpsWhilePlaying", changingAmpsWhilePlaying }, { "cabinets", cabinets }, { "longConvolution", longConvolution }, { "roomAfterRateChange", roomAfterRateChange }, { "damagedCircuits", damagedCircuits }, { "qualityModes", qualityModes }, { "rendersAtBest", rendersAtBest }, { "changingQualityWhilePlaying", changingQualityWhilePlaying }, { "autoQuality", autoQuality } };
+        struct T { const char* n; void (*f)(); }; const T all[] = { { "units", units }, { "equalizerFilters", equalizerFilters }, { "equalizerInTheChain", equalizerInTheChain }, { "equalizerPage", equalizerPage }, { "undoAcrossAmps", undoAcrossAmps }, { "stereoAmp", stereoAmp }, { "undoKeepsKnobsWithinOneAmp", undoKeepsKnobsWithinOneAmp }, { "renamedKnobPart", renamedKnobPart }, { "editorFollowsProcessor", editorFollowsProcessor }, { "movingWires", movingWires }, { "fitShowsTheWholeDrawing", fitShowsTheWholeDrawing }, { "unsavedEditsSurviveReopening", unsavedEditsSurviveReopening }, { "stateRoundTrip", stateRoundTrip }, { "removedPedalStaysSilent", removedPedalStaysSilent }, { "unbuildableAtANewRate", unbuildableAtANewRate }, { "savedFileNames", savedFileNames }, { "autoLevel", autoLevel }, { "bypassing", bypassing }, { "oversamplingChange", oversamplingChange }, { "ratesAndBlocks", ratesAndBlocks }, { "busLayouts", busLayouts }, { "changingAmpsWhilePlaying", changingAmpsWhilePlaying }, { "cabinets", cabinets }, { "longConvolution", longConvolution }, { "roomAfterRateChange", roomAfterRateChange }, { "damagedCircuits", damagedCircuits }, { "qualityModes", qualityModes }, { "rendersAtBest", rendersAtBest }, { "changingQualityWhilePlaying", changingQualityWhilePlaying }, { "autoQuality", autoQuality } };
         for (auto& x : all) if (juce::String (x.n).containsIgnoreCase (only)) { testName = x.n; const auto t0 = juce::Time::getMillisecondCounter(); const int f = failed; x.f(); std::cout << (failed == f ? "ok    " : "      ") << x.n << " (" << (juce::Time::getMillisecondCounter() - t0) / 1000.0 << " s)" << std::endl; }
         juce::MessageManager::getInstance()->stopDispatchLoop();
     });
