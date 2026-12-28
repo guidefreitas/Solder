@@ -21,6 +21,7 @@ struct ControlInfo
     double defaultValue = 0.5;   // 0..1
     double order = 0;
     bool isSwitch = false;
+    int steps = 2;               // positions of a rotary switch; 2 is plain on/off
 };
 
 struct Diagnostic { bool error = false; std::string part, message; };
@@ -69,7 +70,7 @@ private:
     struct Device { Device (Dev kd, int p) : kind (kd), port (p) {} Dev kind; int port = 0; double k[16] = {}; double st[2] = {}; std::string part; std::vector<std::string> twins; double avgV = 0, avgI = 0, avgS = 0, avgP = 0, pmax = 0; };
     struct Port   { int a, b; };
     struct State  { int a, b; bool inductor; double value; std::string key; double phys = 0; };
-    struct VarR   { int a, b; int control; int role; double r, mid; int taper; double offR = 1e9; bool invert = false; };
+    struct VarR   { int a, b; int control; int role; double r, mid; int taper; double offR = 1e9; bool invert = false; double threshold = 0.5; };
     enum class Src { DC, AC, In, Spring };
     struct Source { int a, b; Src kind; double amp; double freq; int index; std::string part; };  // Norton current amp*x injected into a, out of b
     struct Cond   { int a, b; double g; };
