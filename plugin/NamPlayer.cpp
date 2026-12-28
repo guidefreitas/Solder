@@ -47,11 +47,11 @@ juce::Result NamPlayer::loadData (const juce::String& t, const juce::String& nam
 {
     juce::String err; auto e = make (t, err); if (e == nullptr) return juce::Result::fail (name + " can't be played: " + (err.isEmpty() ? "not a NAM model." : err));
     Info i; i.name = name; i.file = from; i.sampleRate = e->modelRate; i.hasInput = e->inputVoltsPeak > 0; i.sizes = dynamic_cast<nam::SlimmableModel*> (e->dsp.get()) != nullptr; const auto j = juce::JSON::parse (t); const auto m = j["metadata"]; i.gear = m["gear_model"].toString(); i.hasCab = m["gear_type"].toString().contains ("cab"); const auto kind = m["gear_type"].toString(); region = kind == "pedal" ? pedals : kind.contains ("pedal") ? rig : ampOnly; i.architecture = j["architecture"].toString(); if (i.architecture == "SlimmableContainer") i.architecture = "A2"; if (auto v = m["training"]["validation_esr"]; ! v.isVoid()) i.esr = v; if (i.hasInput) i.inputDbu = m["input_level_dbu"];
-    { const juce::SpinLock::ScopedLockType l (lock); std::swap (eng, e); restart(); lag = 0; loud = exact = 1; liveError = -1; } info = i; cabInside = i.hasCab; text = t; return juce::Result::ok();
+    { const juce::SpinLock::ScopedLockType l (lock); std::swap (eng, e); ready = eng != nullptr; restart(); lag = 0; loud = exact = 1; liveError = -1; } info = i; cabInside = i.hasCab; text = t; return juce::Result::ok();
 }
-void NamPlayer::clear() { std::unique_ptr<Engine> e; { const juce::SpinLock::ScopedLockType l (lock); std::swap (eng, e); } info = {}; text.clear(); listen = circuit; }
-void NamPlayer::prepare (double r, int b) { if (r == rate && b == block) return; rate = r; block = b; if (! loaded()) return; juce::String err; auto e = make (text, err); const juce::SpinLock::ScopedLockType l (lock); std::swap (eng, e); restart(); }
-void NamPlayer::setLite (bool b) { if (b == lite) return; lite = b; if (! loaded()) return; juce::String err; auto e = make (text, err); if (e == nullptr) return; const juce::SpinLock::ScopedLockType l (lock); std::swap (eng, e); restart(); }
+void NamPlayer::clear() { std::unique_ptr<Engine> e; { const juce::SpinLock::ScopedLockType l (lock); std::swap (eng, e); ready = eng != nullptr; } info = {}; text.clear(); listen = circuit; }
+void NamPlayer::prepare (double r, int b) { if (r == rate && b == block) return; rate = r; block = b; if (! loaded()) return; juce::String err; auto e = make (text, err); const juce::SpinLock::ScopedLockType l (lock); std::swap (eng, e); ready = eng != nullptr; restart(); }
+void NamPlayer::setLite (bool b) { if (b == lite) return; lite = b; if (! loaded()) return; juce::String err; auto e = make (text, err); if (e == nullptr) return; const juce::SpinLock::ScopedLockType l (lock); std::swap (eng, e); ready = eng != nullptr; restart(); }
 
 bool NamPlayer::process (const float* in, float* out, int n, double volts, int delaySamples) noexcept
 {

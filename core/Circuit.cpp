@@ -389,7 +389,8 @@ std::unique_ptr<Circuit> Circuit::build (const Schematic& sch, std::vector<Diagn
                 if (haveIn) { error (p, "There can only be one guitar input."); break; }
                 haveIn = true; { const double rs = val ("rs", 0, 1e9); if (! bad) vsrc (nt[0], 0, std::max (rs, 0.1), Src::In, 1.0, 0, 0, p.name); } break;
             case PartType::Output:
-                if (haveOut) { error (p, "There can only be one output probe."); break; }
+                if (p.get ("side") == "right") { if (c.outRight >= 0) error (p, "There can only be one output probe for the right speaker."); c.outRight = nt[0]; val ("fs", 1e-6, 1e5); break; }
+                if (haveOut) { error (p, "There can only be one main output probe. For an amp with two power amps, set the second one to the right speaker."); break; }
                 haveOut = true; c.outNode = nt[0]; c.fullScale = val ("fs", 1e-6, 1e5); break;
             case PartType::Triode:
             {
@@ -487,6 +488,16 @@ std::unique_ptr<Circuit> Circuit::build (const Schematic& sch, std::vector<Diagn
                 c.springs.push_back (std::move (s));
                 break;
             }
+            case PartType::BucketBrigade:
+            {
+                BucketClock k; k.v1 = val ("v1", -1000, 1000); k.d1 = val ("d1", 1e-5, 1); k.v2 = val ("v2", -1000, 1000); k.d2 = val ("d2", 1e-5, 1); k.shortest = val ("dmin", 2e-4, 1); k.longest = val ("dmax", 2e-4, 1); const double bias = val ("bias", -1000, 1000), lim = val ("limit", 1e-3, 1000), ro = val ("rout", 1, 1e6);
+                if (bad) break;
+                if (std::abs (k.v1 - k.v2) < 1e-3) { error (p, "The two clock voltages have to be different."); break; }
+                if (k.shortest >= k.longest) { error (p, "The longest delay has to be longer than the shortest."); break; }
+                vsrc (nt[2], nt[3], ro, Src::Bucket, 1.0, 0, (int) c.buckets.size(), p.name); R (nt[0], nt[3], 1e7); R (nt[1], nt[3], 1e8);        // the inputs are gates: next to nothing flows
+                c.buckets.push_back ({ nt[0], nt[1], nt[3], k, bias, lim, {}, 0 });
+                break;
+            }
             case PartType::Optocoupler:
             {
                 const double lit = val ("rlit", 1, 1e8), dark = val ("rdark", 100, 1e10), rise = val ("rise", 1e-3, 1e9), strike = val ("strike", 1, 1000), burn = val ("burn", 0.5, 1000), rl = val ("rlamp", 1, 1e6);
@@ -508,7 +519,7 @@ std::unique_ptr<Circuit> Circuit::build (const Schematic& sch, std::vector<Diagn
     if (! ok) return nullptr;
 
     for (auto& ci : c.controlInfos) c.controlValues.push_back (ci.defaultValue);
-    c.nn = (int) c.ports.size(); c.ns = (int) c.states.size(); c.nu = (int) c.sources.size(); c.nv = (int) c.vars.size(); c.no = 1;
+    c.nn = (int) c.ports.size(); c.ns = (int) c.states.size(); c.nu = (int) c.sources.size(); c.nv = (int) c.vars.size(); c.no = c.stereo() ? 2 : 1;
     c.phase.assign ((size_t) c.nu, 0.0);
 #if SOLDER_BATCH_TRIODES
     std::vector<const Device*> triodes;
@@ -606,7 +617,7 @@ void Circuit::buildMatrices (double step, double th)
     Xfull.assign ((size_t) (nTotal * cols), 0.0);
     std::copy (B.begin(), B.begin() + (nTotal - 1) * cols, Xfull.begin() + cols);
 
-    const int nw = (int) springs.size();
+    const int nw = (int) springs.size() + 2 * (int) buckets.size();
     nRows = nn + ns + no + nw; nCols = nn + ns + nu;
     const int rowsAll = nRows + nv;
     Z0.assign ((size_t) (rowsAll * cols), 0.0);
@@ -615,8 +626,9 @@ void Circuit::buildMatrices (double step, double th)
     int rr = 0;
     for (auto& p : ports)  row (rr++, p.a, p.b);
     for (auto& s : states) row (rr++, s.a, s.b);
-    row (rr++, outNode, 0);
+    row (rr++, outNode, 0); if (stereo()) row (rr++, outRight, 0);
     for (auto& s : springs) row (rr++, s.senseA, s.senseB);
+    for (auto& b : buckets) { row (rr++, b.in, b.ref); row (rr++, b.control, b.ref); }
     for (auto& vr : vars)  row (rr++, vr.a, vr.b);
 
     stride = (nRows + 7) & ~7; nStride = (nn + 7) & ~7;
@@ -714,6 +726,7 @@ void Circuit::prepare (double fs, double th)
     buildMatrices (1.0 / fs, th);
     loadPhysical();
     for (auto& s : springs) { s.dsp.prepare (fs, s.decay); s.out = 0; }
+    for (auto& b : buckets) { b.dsp.prepare (fs, b.clock, b.limit); b.out = b.bias; }
     snapJ = J;
     samples = iterations = 0; badStreak = 0;
 }
@@ -723,6 +736,7 @@ void Circuit::warmUp (double seconds)
     const double fs = sampleRate, th = theta;
     savePhysical();
     for (auto& s : springs) s.dsp.prepare (4000, s.decay);
+    for (auto& b : buckets) b.dsp.prepare (4000, b.clock, b.limit);
     buildMatrices (1.0 / 4000, 1.0);
     loadPhysical();
     const int n = (int) (seconds * 4000);
@@ -732,6 +746,7 @@ void Circuit::warmUp (double seconds)
     buildMatrices (1.0 / fs, th);
     loadPhysical();
     for (auto& s : springs) { s.dsp.prepare (fs, s.decay); s.out = 0; }
+    for (auto& b : buckets) { b.dsp.prepare (fs, b.clock, b.limit); b.out = b.bias; }
     for (int i = 0; i < (int) (fs * 0.1); ++i) process (0.0);
     snapJ = J;
     samples = iterations = failures = 0;
@@ -1042,7 +1057,8 @@ bool Circuit::solve (const double* p) noexcept
             }
         }
         ++iterations;
-        if (! (worst < 1e300)) return false;
+        double size = 0; for (int r = 0; r < n; ++r) size += std::abs (dv[r]);
+        if (! (size < 1e300) || ! (worst < 1e300)) return false;          // max() alone lets a NaN through
         if (worst < 1.0)
         {
             for (int r = 0; r < n; ++r) v[(size_t) r] += dv[r];
@@ -1078,6 +1094,7 @@ double Circuit::process (double in) noexcept
             case Src::DC: x = s.amp * supplyRamp; break;
             case Src::In: x = s.amp * in; break;
             case Src::Spring: x = s.amp * springs[(size_t) s.index].out; break;
+            case Src::Bucket: x = s.amp * buckets[(size_t) s.index].out; break;
             case Src::AC:
             {
                 double& ph = phase[(size_t) i];
@@ -1124,6 +1141,8 @@ double Circuit::process (double in) noexcept
     if (good) badStreak = 0;
     for (int c = 0; c < nn; ++c) J[(size_t) c] = -cur[(size_t) c];
     gemv (yy, Z.data(), stride, nn, J.data());
+    const double out = yy[nn + ns];
+    if (! std::isfinite (out)) { reset(); ++failures; return 0; }       // before the springs and delay chips hear of it: they would never forget
     // Advance storage elements
     std::copy (J.begin(), J.end(), Jused.begin());
     {
@@ -1151,8 +1170,8 @@ double Circuit::process (double in) noexcept
     }
     int rr = nn + ns + no;
     for (auto& s : springs) s.out = 1e-3 * s.gain * 1e3 * s.dsp.process (yy[rr++] / s.senseR);   // mV per mA
-    const double out = yy[nn + ns];
-    if (! std::isfinite (out)) { reset(); ++failures; return 0; }
+    for (auto& b : buckets) { b.out = b.bias + b.dsp.process (yy[rr] - b.bias, yy[rr + 1]); rr += 2; }
+    if (stereo()) { lastRight = yy[nn + ns + 1]; if (! std::isfinite (lastRight)) lastRight = 0; }
     return out;
 }
 

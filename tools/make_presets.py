@@ -427,3 +427,95 @@ s.wire((26,16),(32,16)); s.C('C2',34,16,'0.022u'); s.wire((36,16),(41,16),(41,18
 s.wire((43,20),(48,20)); s.part('OUT','OUT1',50,20,fs='60')
 s.part('VDC','V9',10,42,value='300',rs='100'); s.net(10,38,'B+'); s.wire((10,38),(10,40)); s.wire((10,44),(10,46)); s.gnd(10,46)
 s.save('08 Starter - one gain stage.solder',OUT)
+
+# ---------------------------------------------------------------- Roland JC-120
+def row(s,x,y,*parts):
+    """parts in a row, left to right, starting from a wire end at (x,y); returns the x where the last one ends"""
+    for id,n,v in parts: s.wire((x,y),(x+1,y)); s.part(id,n,x+3,y,value=v); x+=5
+    return x
+def down(s,x,y,id,n,v,to=None):
+    """a part from (x,y) down to a net, or to ground"""
+    s.wire((x,y),(x,y+2)); s.part(id,n,x,y+4,1,value=v); s.wire((x,y+6),(x,y+7)); s.net(x,y+7,to,2) if to else s.gnd(x,y+7)
+def up(s,x,y,id,n,v,to):
+    """a part from (x,y) up to a net"""
+    s.wire((x,y),(x,y-2)); s.part(id,n,x,y-4,1,value=v); s.wire((x,y-6),(x,y-7)); s.net(x,y-7,to)
+def gate(s,x,y,r,bias):
+    """gate resistor from (x,y) down to a named bias point"""
+    down(s,x,y,'R',r,'680k',bias)
+def bias(s,x,y,net,top,bottom,rail,cap=None):
+    """a voltage divider with an optional capacitor, its middle at (x,y)"""
+    up(s,x,y,'R',top[0],top[1],rail); down(s,x,y,'R',bottom[0],bottom[1])
+    if cap: s.wire((x,y),(x+4,y)); down(s,x+4,y,'C',cap[0],cap[1]); s.wire((x+4,y),(x+6,y)); s.net(x+6,y,net,1)
+    else: s.wire((x,y),(x+3,y)); s.net(x+3,y,net,1)
+def opamp(s,n,x,y,rail,model='BA15218',vee='0',**k):
+    """op-amp with its + input at (x-3,y+1) and - at (x-3,y-1), so the feedback goes over the top"""
+    s.part('OPAMP',n,x,y,2,True,model=model,vcc=rail,vee=vee,**k)
+def jc120():
+    s=S('Roland JC-120 Jazz Chorus',"Stereo, like the amp: left speaker dry, right speaker chorus, mixed only in the air. The default cabinet puts a mic on each speaker, panned apart. In a mono track you hear both mixed.\n\nChannel 2 of a JC-120U, from S. Nagata's traced drawing, revision b (juggbox.blog.jp), checked against revision d. Chorus has a fixed speed and depth. Speed and Depth work only with Vibrato on, which also needs Chorus on. Then the right speaker wobbles in pitch and the left stays dry.\n\nThe chorus is the real circuit: a slow oscillator moves the clock of a 1024-stage delay chip (E-IC3) between treble boost and cut.\n\nSimplified: each power amp is one op-amp with the drawn feedback, on fixed rails set for the rated 60 W per speaker, so the supply doesn't sag. One gain stage (Q30, Q32) feeds both sides, because its twin gets the same signal. The reverb driver is folded into E-IC1A. The FET switches are plain switches. Left out: channel 1, line out, power-up muting, and the circuit that rests the oscillator when you don't play.\n\nNot on the drawing, so estimated: how delay follows the clock voltage (from the clock chip's timing parts), R119, supply voltages (from the zener ratings), transistor and op-amp data, reverb tank and speakers. Not compared with a real amp or a recording.",3)
+    V0,VF='29.4','15.4'
+    # ---- channel 2: guitar, first stage, tone controls
+    s.part('IN','J1',4,20,rs='1k'); x=row(s,6,20,('R','R46','33k')); s.wire((x,20),(x+2,20)); x=row(s,x+2,20,('C','C3','0.068u'),('R','R4','680')); down(s,12,20,'C','C2','150p')
+    s.wire((x,20),(x+6,20)); gate(s,x+2,20,'R5','B1'); g=x+4; s.part('JFET','Q1',x+8,20,model='2SK184'); d=x+8          # d = 29
+    s.wire((g,20),(g,15),(g+0,15)); s.C('C4',g+2,15,'33p'); s.wire((d,15),(d,18)); up(s,d,15,'R','R9','15k','VC2'); s.wire((d,22),(d,23)); down(s,d,23,'R','R10','1.5k'); s.wire((d,23),(d+4,23)); down(s,d+4,23,'R','R13','6.8k')
+    s.wire((d,15),(d+8,15)); X=d+8; s.wire((X,15),(X,9)); s.C('C16',X+3,9,'120p'); s.wire((X,9),(X+1,9)); s.wire((X,15),(X,17)); s.R('R34',X,19,'100k',1); s.wire((X,21),(X,33)); s.wire((X,23),(X+1,23)); s.C('C20',X+3,23,'0.082u'); s.wire((X,33),(X+1,33)); s.C('C19',X+3,33,'0.047u')
+    P=X+9; s.wire((X+5,9),(P,9),(P,13)); s.part('POT','VR2',P,15,3,True,value='250k',taper='linear',knob='Treble',order=2,set=5); s.wire((P,17),(P,25)); s.wire((X+5,23),(P,23))
+    s.part('POT','VR4',P,27,3,True,value='250k',taper='audio',mid='15',knob='Bass',order=4,set=5); s.wire((P+2,27),(P+2,24),(P,24)); s.wire((P,29),(P,35)); s.wire((X+5,33),(P,33))
+    s.part('POT','VR3',P,37,3,True,value='10k',taper='linear',knob='Middle',order=3,set=5); s.wire((P+2,37),(P+2,34),(P,34)); s.wire((P,39),(P,41)); s.gnd(P,41)
+    # follower, volume, output stage
+    x=row(s,P+2,15,('C','C14','0.068u'),('R','R27','680')); s.wire((x,15),(x+4,15)); gate(s,x+2,15,'R29','B2'); q=x+6; s.part('JFET','Q5',q,15,model='2SK184'); s.wire((q,13),(q,11)); s.net(q,11,'VCC'); s.wire((q,17),(q,18)); down(s,q,18,'R','R25','68k'); s.wire((q,18),(q+3,18)); s.net(q+3,18,'DIN',1)
+    s.wire((q+2,18),(q+2,14),(q+8,14)); x=row(s,q+8,14,('C','C9','0.068u'),('R','R20','68k')); s.net(x+2,11,'DOUT'); s.wire((x+2,11),(x+2,14)); v=x+4; s.wire((x,14),(v,14),(v,18))
+    s.part('POT','VR1',v,20,3,True,value='1M',taper='linear',knob='Volume',order=1,set=2); s.wire((v,22),(v,24)); s.gnd(v,24)
+    s.wire((v,14),(v+1,14)); s.C('C6',v+3,14,'220p'); s.wire((v+5,14),(v+7,14)); s.part('SW','SW1',v+9,14,knob='Bright',order=0,set='open'); s.wire((v+11,14),(v+13,14),(v+13,20)); s.wire((v+6,14),(v+6,17),(v+7,17)); s.R('R6',v+9,17,'1M'); s.wire((v+11,17),(v+13,17)); s.wire((v+2,20),(v+13,20))
+    x=row(s,v+13,20,('C','C7','0.068u'),('R','R14','680')); s.wire((x,20),(x+4,20)); gate(s,x+2,20,'R12','B3'); q=x+6; s.part('JFET','Q2',q,20,model='2SK184'); s.wire((q,18),(q,15)); up(s,q,15,'R','R17','15k','VCC'); s.wire((q,22),(q,23)); down(s,q,23,'R','R15','1.5k'); s.wire((q,23),(q+4,23)); down(s,q+4,23,'R','R18','3.3k')
+    s.wire((q,16),(q+6,16)); s.part('BJT','Q3',q+8,16,model='2SC1815'); s.wire((q+8,14),(q+8,12)); s.net(q+8,12,'VCC'); s.wire((q+8,18),(q+8,19)); down(s,q+8,19,'R','R19','68k'); s.wire((q+8,19),(q+11,19)); s.net(q+11,19,'PRE',1)
+    # ---- distortion
+    s.dy=48; s.net(3,20,'DIN',3); s.wire((3,20),(4,20)); x=row(s,4,20,('C','C25','0.068u'),('R','R42','33k')); s.wire((x,20),(x+12,20)); gate(s,x+2,20,'R40','B4'); g=x+4; q=x+14; s.part('JFET','Q6',q,20,model='2SK184')
+    s.wire((g,20),(g,4),(g+1,4)); s.part('D','D3',g+3,4,model='1N4148'); s.wire((g,8),(g+1,8)); s.part('D','D4',g+3,8,2,model='1N4148'); s.wire((g+5,4),(g+5,8)); s.wire((g+5,6),(g+6,6)); s.C('C23',g+8,6,'0.082u',0); s.wire((g+10,6),(q,6),(q,18)); s.wire((g,14),(g+3,14)); s.C('C24',g+5,14,'150p'); s.wire((g+7,14),(q,14))
+    up(s,q,6,'R','R43','15k','VD2'); s.wire((q,22),(q,23)); down(s,q,23,'R','R44','3.3k'); s.wire((q,23),(q+5,23)); s.wire((q+5,23),(q+5,24)); s.R('R45',q+5,26,'330',1); s.wire((q+5,28),(q+5,29)); s.C('C27',q+5,31,'1u',1); s.wire((q+5,33),(q+5,34)); s.part('POT','VR5',q+5,36,1,value='10k',taper='reverse audio',mid='85',knob='Distortion',order=6,set=5); s.wire((q+3,36),(q+3,39),(q+5,39)); s.wire((q+5,38),(q+5,41)); s.gnd(q+5,41)
+    x=row(s,q,14,('C','C12','0.068u'),('R','R22','6.8k')); s.wire((x,14),(x+3,14)); down(s,x+1,14,'R','R23','15k','B5'); s.part('SW','Q4',x+5,14,knob='Distortion on',order=5,set='open'); s.wire((x+7,14),(x+9,14)); down(s,x+9,14,'R','R24','680k','B5'); x=row(s,x+9,14,('C','C10','0.068u')); s.wire((x,14),(x+1,14)); s.net(x+1,14,'DOUT',1)
+    for i,(net,a,b,rail,cap) in enumerate((('B1',('R7','68k'),('R3','1.8k'),'VC2',None),('B2',('R31','68k'),('R30','68k'),'VCC',None),('B3',('R11','68k'),('R8','1.5k'),'VCC',None),('B4',('R38','68k'),('R39','6.8k'),'VD2',None),('B5',('R28','68k'),('R26','68k'),'VCC',('C13','4.7u')))): bias(s,70+11*i,20,net,a,b,rail,cap)
+    # ---- chorus: follower, treble boost, delay chip, filter, treble cut
+    s.dy=96; s.net(3,20,'PRE',3); s.wire((3,20),(4,20)); x=row(s,4,20,('C','E-C16','0.068u'),('R','E-R29','680')); s.wire((x,20),(x+4,20)); gate(s,x+2,20,'E-R37','VG'); q=x+6; s.part('JFET','E-Q4',q,20,model='2SK184'); s.wire((q,18),(q,16)); s.net(q,16,'VCC'); s.wire((q,22),(q,23)); down(s,q,23,'R','E-R30','6.8k'); s.wire((q,23),(q+4,23)); s.net(q+4,23,'EF',1)
+    s.wire((q+2,23),(q+2,20),(q+3,20)); x=row(s,q+3,20,('C','E-C18','0.068u'),('R','E-R38','6.8k')); s.wire((x,20),(x+2,20)); up(s,x+1,20,'R','E-R27','68k','VG2'); x=row(s,x+2,20,('R','E-R40','6.8k')); down(s,x+1,20,'C','E-C44','1500p'); s.wire((x,20),(x+2,20)); x=row(s,x+2,20,('R','E-R39','68k')); down(s,x+1,20,'C','E-C43','150p'); s.wire((x,20),(x+10,20))
+    u=x+13; opamp(s,'E-IC2A',u,19,VF); s.wire((u-3,18),(u-5,18),(u-5,6)); s.wire((u-5,6),(u-2,6)); s.R('E-R60',u,6,'68k'); s.wire((u+2,6),(u+5,6),(u+5,19)); s.wire((u-5,11),(u-2,11)); s.C('E-C37',u,11,'150p'); s.wire((u+2,11),(u+5,11)); s.wire((u+3,19),(u+5,19))
+    s.wire((u-5,18),(u-6,18),(u-6,22)); s.wire((u-6,22),(u-6,24)); s.R('E-R26',u-6,26,'33k',1); s.wire((u-6,28),(u-6,31)); s.net(u-6,31,'VG2',2); s.wire((u-6,23),(u-1,23),(u-1,24)); s.R('E-R29B',u-1,26,'3.3k',1); down(s,u-1,28,'C','E-C35','0.015u','VG2')
+    x=row(s,u+5,19,('R','E-R67','1.5k')); b=x+4; s.wire((x,19),(b-3,19)); s.part('BBD','E-IC3',b,20,v1='3',d1='7.2m',v2='9',d2='3.24m',dmin='1.5m',dmax='7.7m',bias='7.7',limit='3.8',rout='1k'); s.wire((b-3,21),(b-3,24)); s.net(b-3,24,'CV',2); s.wire((b+3,21),(b+3,24)); s.gnd(b+3,24)
+    x=row(s,b+3,19,('R','E-R73','3.4k'),('C','E-C50','0.033u')); s.wire((x,19),(x+2,19)); up(s,x+1,19,'R','E-R69','150k','VG2'); x=row(s,x+2,19,('R','E-R71','6.8k')); down(s,x+1,19,'C','E-C41','1500p'); s.wire((x,19),(x+2,19)); x=row(s,x+2,19,('R','E-R70','6.8k')); k=x+1; s.wire((x,19),(k,19)); x=row(s,k,19,('R','E-R68','6.8k')); down(s,x+1,19,'C','E-C40','330p'); s.wire((x,19),(x+3,19)); q=x+5; s.part('BJT','E-Q9',q,19,model='2SC1815'); s.wire((q,17),(q,15)); s.net(q,15,'VCF')
+    s.wire((k,19),(k,32),(k+2,32)); s.C('E-C48',k+4,32,'0.015u'); s.wire((k+6,32),(q,32)); s.wire((q,21),(q,34)); down(s,q,34,'R','E-R63','15k'); s.wire((q,23),(q+1,23)); x=row(s,q+1,23,('C','E-C50B','0.033u')); up(s,x+2,23,'R','E-R66','150k','VG2'); s.wire((x,23),(x+4,23)); u=x+7
+    opamp(s,'E-IC2B',u,22,VF); s.wire((u-3,21),(u-3,9)); s.wire((u-3,9),(u-2,9)); s.R('E-R64',u,9,'33k'); s.wire((u+2,9),(u+6,9),(u+6,22)); s.wire((u-3,14),(u-3,14)); s.R('E-R74',u-1,14,'6.8k'); s.wire((u+1,14),(u+1,14)); s.C('E-C45',u+3,14,'6800p'); s.wire((u+5,14),(u+6,14)); s.wire((u+3,22),(u+6,22))
+    s.wire((u-3,16),(u-4,16),(u-4,30),(u,30)); down(s,u,30,'R','E-R65','6.8k','VG2'); x=row(s,u+6,22,('C','E-C47','0.068u')); s.wire((x,22),(x+2,22)); s.net(x+2,22,'WET',1)
+    # ---- the slow oscillator that moves the clock
+    s.dx,s.dy=145,54; pot=dict(rot=3,m=True)
+    opamp(s,'E-IC5A',12,20,VF); s.wire((9,19),(7,19)); s.net(7,19,'VG3',3); s.wire((9,21),(9,28),(10,28)); s.R('E-R88',12,28,'680k'); s.wire((14,28),(20,28)); s.wire((18,28),(18,26)); s.R('E-R81',18,24,'39k',1); s.wire((18,22),(18,20)); down(s,18,28,'C','E-C60','1u','VG3')
+    s.R('E-R91',22,28,'27k'); s.wire((24,28),(27,28)); s.net(27,28,'TRI',1); s.wire((15,20),(32,20),(32,22)); s.part('POT','VR6',32,24,value='100k',taper='audio',mid='15',knob='Speed',order=10,set=4,**pot); s.wire((32,26),(32,27)); s.R('E-R94',32,29,'10k',1); s.wire((32,31),(32,32)); down(s,32,32,'R','E-R93','3.3k','VG3')
+    s.wire((34,24),(35,24)); s.part('SW','SW3b2',37,24,knob='Vibrato',order=9,set='open',on='closed'); s.wire((32,32),(35,32)); s.part('SW','SW3b1',37,32,knob='Vibrato',order=9,set='closed',on='open'); s.wire((39,24),(41,24),(41,32),(39,32))
+    x=row(s,41,27,('R','E-R92','220k')); s.wire((x,27),(48,27)); opamp(s,'E-IC5B',51,28,VF); s.wire((47,27),(47,18),(49,18)); s.C('E-C61',51,18,'0.082u'); s.wire((53,18),(56,18),(56,28)); s.wire((54,28),(59,28)); s.net(59,28,'TRI',1); s.wire((48,29),(48,31)); s.net(48,31,'VG3',2)
+    s.net(64,18,'TRI'); s.wire((64,18),(64,22)); s.part('POT','VR7',64,24,value='100k',taper='linear',knob='Depth',order=11,set=5,**pot); s.wire((64,26),(64,28)); s.gnd(64,28); x=row(s,66,24,('R','E-R96','100k')); down(s,x+1,24,'C','E-C63','1u'); s.wire((x,24),(73,24)); s.part('SW','SW3a2',75,24,knob='Vibrato',order=9,set='open',on='closed')
+    s.wire((64,20),(73,20)); s.part('SW','SW3a1',75,20,knob='Vibrato',order=9,set='closed',on='open'); s.wire((77,20),(79,20),(79,24),(77,24)); x=row(s,79,22,('R','E-R90','150k')); down(s,x+1,22,'C','E-C62','6800p'); s.wire((x,22),(x+4,22)); s.net(x+4,22,'CV',1)
+    # ---- reverb
+    s.dx,s.dy=0,150; s.net(3,20,'PRE',3); s.wire((3,20),(4,20)); row(s,4,20,('C','E-C15','4.7u'),('R','E-R33','68k')); s.net(3,34,'EF',3); s.wire((3,34),(4,34)); row(s,4,34,('C','E-C17','4.7u'),('R','E-R32','68k')); s.wire((14,34),(14,20)); s.wire((14,20),(22,20)); up(s,17,20,'R','E-R34','150k','VG')
+    def recovery(u,y,ic,rf,cf,rg,cg,rail,**k):       # non-inverting amplifier: + input at (u-3,y+1), output at (u+5,y)
+        opamp(s,ic,u,y,rail,**k); a,b=u-4,u+5; s.wire((u-3,y-1),(a,y-1),(a,y-13),(u-2,y-13)); s.R(rf[0],u,y-13,rf[1]); s.wire((u+2,y-13),(b,y-13),(b,y)); s.wire((a,y-8),(u-2,y-8)); s.C(cf[0],u,y-8,cf[1]); s.wire((u+2,y-8),(b,y-8)); s.wire((u+3,y),(b,y))
+        s.wire((a,y-1),(a-1,y-1),(a-1,y+5)); s.R(rg[0],a-1,y+7,rg[1],1); down(s,a-1,y+9,'C',cg[0],cg[1])
+    recovery(25,19,'E-IC1A',('E-R41','68k'),('E-C20','33p'),('E-R42','3.3k'),('E-C21','4.7u'),'22',tweak='rout=5')
+    x=row(s,30,19,('R','E-R51','6.8'),('C','E-C31','47u')); s.wire((x,19),(41,19)); s.part('SPRING','RV1',44,20,zin='10',zout='2250',decay='2.2',gain='0.15'); s.wire((41,21),(41,24)); s.gnd(41,24); s.wire((47,21),(47,24)); s.gnd(47,24); x=row(s,47,19,('C','E-C26','4.7u')); s.wire((x,19),(58,19)); up(s,54,19,'R','E-R46','6.8k','VGR')
+    recovery(61,18,'E-IC1B',('E-R54','68k'),('E-C27','68p'),('E-R55','1.5k'),('E-C28','4.7u'),'22')
+    x=row(s,66,18,('C','E-C29','0.068u'),('R','E-R56','1.5k')); s.wire((x,18),(78,18),(78,20)); s.part('POT','VR8',78,22,value='10k',taper='linear',knob='Reverb',order=7,set=2,**pot); s.wire((78,24),(78,26)); s.gnd(78,26)
+    x=row(s,80,22,('C','E-C32','0.068u'),('R','E-R57','680')); s.wire((x,22),(94,22)); up(s,92,22,'R','E-R58','150k','VGR'); s.part('JFET','E-Q8',96,22,model='2SK184'); s.wire((96,20),(96,18)); s.net(96,18,'VCC'); s.wire((96,24),(96,25)); down(s,96,25,'R','E-R59','68k'); x=row(s,96,25,('C','E-C35B','4.7u')); s.wire((x,25),(x+2,25)); s.net(x+2,25,'REV',1)
+    # ---- gain stage, and the two electronic switches that choose what the right side gets
+    s.dx,s.dy=145,-8; s.net(3,20,'PRE',3); s.wire((3,20),(4,20)); x=row(s,4,20,('C','C71','0.068u'),('R','R124','680')); s.wire((x,20),(18,20)); gate(s,16,20,'R123','B6'); s.part('JFET','Q30',20,20,model='2SK184'); s.wire((20,18),(20,14)); up(s,20,14,'R','R134','15k','VCC')
+    s.wire((20,14),(28,14)); s.part('BJT','Q32',30,14,2,True,model='2SA1015'); s.wire((30,12),(30,10)); s.net(30,10,'VCC'); s.wire((30,16),(30,23)); s.wire((20,22),(20,23)); s.wire((20,23),(23,23)); s.R('R127',25,23,'68k'); s.wire((27,23),(36,23)); s.wire((22,23),(22,27),(23,27)); s.C('C75',25,27,'150p'); s.wire((27,27),(28,27),(28,23))
+    s.wire((20,23),(20,25)); s.R('R126',20,27,'4.7k',1); down(s,20,29,'C','C73','4.7u'); down(s,30,23,'R','R128','6.8k'); s.wire((36,16),(36,38)); x=row(s,36,16,('C','C68','0.47u'),('R','R111','68k')); s.wire((x,16),(49,16)); s.net(49,16,'BL',1)
+    x=row(s,36,38,('C','C78','0.47u')); s.wire((x,38),(43,38)); down(s,42,38,'R','R120','1.5M','B7'); x=row(s,43,38,('R','R119','68k')); s.wire((x,38),(50,38)); s.part('SW','Q29',52,38,knob='Chorus',order=8,set='open',on='open'); s.wire((54,38),(58,38))
+    s.net(36,54,'WET',3); s.wire((36,54),(43,54)); down(s,40,54,'R','R105','100k','B7'); x=row(s,43,54,('R','R107','68k')); s.wire((x,54),(50,54)); s.part('SW','Q28',52,54,knob='Chorus',order=8,set='closed',on='closed'); s.wire((54,54),(58,54)); s.wire((58,38),(58,54)); down(s,58,54,'R','R118','1.5M','B7'); x=row(s,58,46,('C','C69','0.47u')); s.wire((x,46),(66,46)); s.net(66,46,'BR',1)
+    # ---- mixers and power amps, one per speaker
+    for x0,net,rc,rr,rg,gl,q,rs,ci,ri,rl,ic,rf,cc,rb,cb,rz,cz,ls,side in ((145,'BL','R114','R115','R106','R109','Q26','R101','C49','R96','R97','PA-L','R88','C46','R93','C48','R57','C40','LS1','main'),(212,'BR','R116','R117','R110','R112','Q27','R103','C63','R99','R100','PA-R','R89','C57','R94','C59','R67','C52','LS2','right')):
+        s.dx,s.dy=x0,98; s.net(3,20,net,3); s.wire((3,20),(14,20)); down(s,6,20,'R',rc,'68k','CH1'); down(s,11,20,'R',rr,'68k','REV'); x=row(s,14,20,('R',rg,'680')); s.wire((x,20),(23,20)); gate(s,21,20,gl,'B8'); s.part('JFET',q,25,20,model='2SK184'); s.wire((25,18),(25,16)); s.net(25,16,'VCC'); s.wire((25,22),(25,23)); down(s,25,23,'R',rs,'68k')
+        x=row(s,25,23,('C',ci,'0.068u'),('R',ri,'6.8k')); down(s,x+2,23,'R',rl,'68k'); s.wire((x,23),(43,23)); u=46; opamp(s,ic,u,22,'35','Power amp','-35'); s.wire((43,21),(42,21),(42,14),(44,14)); s.R(rf,46,14,'68k'); s.wire((48,14),(51,14),(51,22)); s.wire((49,22),(61,22)); s.wire((42,21),(41,21),(41,27)); s.R(rb,41,29,'3.3k',1); down(s,41,31,'C',cb,'4.7u')
+        s.wire((55,22),(55,24)); s.R(rz,55,26,'6.8',1); down(s,55,28,'C',cz,'0.068u'); s.part('SPK',ls,63,23,re='6.4',le='0.6m',fs='80',qms='8',qes='1.1'); s.wire((61,24),(61,27)); s.gnd(61,27); s.wire((58,22),(58,16),(61,16)); s.part('OUT','OUT1' if side=='main' else 'OUT2',63,16,fs='50',side=side)
+    # ---- supplies and bias points
+    s.dx,s.dy=145,152; s.net(24,22,'CH1'); down(s,24,22,'C','C10B','4.7u'); s.part('VDC','V0',6,20,value=V0,rs='1'); s.wire((6,22),(6,24)); s.gnd(6,24); s.wire((6,18),(6,14)); x=row(s,6,14,('R','R36','680')); s.wire((x,14),(18,14)); down(s,14,14,'C','C11','470u'); s.net(18,14,'VCC',1); x=row(s,18,14,('R','R37','680')); down(s,x+1,14,'C','C21','9.4u'); s.wire((x,14),(x+4,14)); s.net(x+4,14,'VD2',1)
+    s.wire((6,14),(6,6)); x=row(s,6,6,('R','R46B','3.3k')); s.wire((x,6),(16,6)); s.net(16,6,'VC2',1); s.wire((13,6),(13,4),(24,4)); down(s,24,4,'C','C5','47u'); s.part('VDC','V1',40,20,value=VF,rs='1'); s.wire((40,22),(40,24)); s.gnd(40,24); s.wire((40,18),(40,14),(44,14)); s.net(44,14,'VCF',1)
+    for i,(net,a,b,rail,cap) in enumerate((('B6',('R122','68k'),('R121','150k'),'VCC',None),('B7',('R138','68k'),('R129','68k'),'VCC',('C77','4.7u')),('B8',('R108','68k'),('R102','68k'),'VCC',('C66','4.7u')),('VG',('E-R31','150k'),('E-R35','150k'),'VCC',('E-C19','4.7u')),('VGR',('E-R53','150k'),('E-R47','150k'),'VCC',('E-C33','4.7u')),('VG2',('E-R62','150k'),('E-R61','150k'),'VCF',('E-C39','4.7u')),('VG3',('E-R84','15k'),('E-R85','15k'),'VCF',('E-C59','4.7u')))): bias(s,54+12*i,16,net,a,b,rail,cap)
+    s.save('22 Roland JC-120.solder',OUT)
+jc120()

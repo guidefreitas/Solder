@@ -44,6 +44,7 @@ public:
     void swapPedals (int a, int b);
     bool anyPedalOn() { for (int i = 0; i < numPedals; ++i) if (pedal (i).loaded() && pedal (i).isOn()) return true; return false; }
     bool pedalsOnly = false;                // offline capture: stop after the pedals
+    bool mixAmp = false;                    // offline capture: a model has one output, so mix the two of a stereo amp
 
     struct Factory { juce::String name; solder::Schematic amp; };
     static const std::vector<Factory>& factoryAmps();
@@ -77,6 +78,7 @@ private:
     /** Mixes a NAM model with the part of the chain it stands in for. */
     bool compare (const float* in, float* circuit, float* scratch, int n, int delay) noexcept;
 
+    void splitMics(); void joinMics(); std::vector<float> beforeSplit;       // the close microphones as they were before a stereo amp got one per side
     std::array<std::unique_ptr<CircuitSlot>, (size_t) numPedals + 1> slots; int focus = 0;
     std::atomic<float>*pIn, *pOut, *pCab, *pCabLevel, *pLow, *pHigh, *pQuality, *pBypass; int ticks = 0;
     struct CabPointers { std::atomic<float> *speaker, *count, *width, *height, *depth, *open, *align; struct Mic { std::atomic<float> *type, *x, *y, *dist, *angle; } mic[2]; struct Strip { std::atomic<float> *on, *level, *pan, *solo, *invert; } strip[Cabinet::numStrips];

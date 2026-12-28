@@ -6,6 +6,7 @@
 #include "../core/RoomSim.h"
 #include "../app/SignalGenerator.h"
 #include <cmath>
+#include <complex>
 #include <cstdio>
 #include <fstream>
 #include <sstream>
@@ -63,7 +64,7 @@ int main()
         s.unit = { 37, 0, 10, true }; applyUnit (s, &ch); for (auto& c : ch) if (c.what == "Emission") CHECK (c.percent < -5, "old tube %s gained emission", c.part.c_str());
         s.unit = { 5, 5, 5, true }; const auto only = applyUnit (s, &ch, "V4"); CHECK (ch.size() == 1 && ch[0].part == "V4", "varying one part changed %d", (int) ch.size());
     }
-    for (auto* f : { "01 Fender Princeton AA964.solder", "02 Fender Princeton Reverb AA1164.solder", "03 Fender Champ 5F1.solder", "04 Marshall JCM800 2203.solder", "05 Vox AC30 Top Boost.solder", "06 Fender Twin 5F8-A.solder", "07 Marshall 1959 Slash SIR 34-36.solder", "09 Fender 65 Deluxe Reverb AB763.solder", "10 Vox AC4.solder", "11 Mesa Boogie Mark IIC+.solder" })
+    for (auto* f : { "01 Fender Princeton AA964.solder", "02 Fender Princeton Reverb AA1164.solder", "03 Fender Champ 5F1.solder", "04 Marshall JCM800 2203.solder", "05 Vox AC30 Top Boost.solder", "06 Fender Twin 5F8-A.solder", "07 Marshall 1959 Slash SIR 34-36.solder", "09 Fender 65 Deluxe Reverb AB763.solder", "10 Vox AC4.solder", "11 Mesa Boogie Mark IIC+.solder", "22 Roland JC-120.solder" })
     {
         const auto s = load (f); const auto ref = testPhrase (s); std::string line;
         for (auto un : { Unit { 1, 5, 0, true }, Unit { 2, 5, 0, true }, Unit { 3, 10, 10, true }, Unit { 4, 0, 10, true } })
@@ -76,7 +77,7 @@ int main()
         std::printf ("%-46s vs drawing:%s\n", f, line.c_str());
     }
 
-    const char* files[] = { "01 Fender Princeton AA964.solder", "02 Fender Princeton Reverb AA1164.solder", "03 Fender Champ 5F1.solder", "08 Starter - one gain stage.solder", "04 Marshall JCM800 2203.solder", "05 Vox AC30 Top Boost.solder", "06 Fender Twin 5F8-A.solder", "07 Marshall 1959 Slash SIR 34-36.solder", "09 Fender 65 Deluxe Reverb AB763.solder", "10 Vox AC4.solder", "11 Mesa Boogie Mark IIC+.solder" };
+    const char* files[] = { "01 Fender Princeton AA964.solder", "02 Fender Princeton Reverb AA1164.solder", "03 Fender Champ 5F1.solder", "08 Starter - one gain stage.solder", "04 Marshall JCM800 2203.solder", "05 Vox AC30 Top Boost.solder", "06 Fender Twin 5F8-A.solder", "07 Marshall 1959 Slash SIR 34-36.solder", "09 Fender 65 Deluxe Reverb AB763.solder", "10 Vox AC4.solder", "11 Mesa Boogie Mark IIC+.solder", "22 Roland JC-120.solder" };
     for (auto* f : files)
     {
         auto s = load (f); Schematic t; std::string e; CHECK (Schematic::fromText (s.toText(), t, e) && t.toText() == s.toText(), "round trip %s", f);
@@ -186,6 +187,30 @@ int main()
         const int in = pin ("C41", 0), out = pin ("C48", 1); double worst = 0; for (double hz : { 90.0, 375.0, 725.0, 1575.0, 4825.0 }) worst = std::max (worst, std::abs (level (hz, out) - level (hz, in))); CHECK (worst < 0.3, "IIC+ EQ is %g dB from flat", worst);
         set ("750 Hz", 1); c->applyControls(); const double up = level (725, out) - level (725, in); set ("750 Hz", 0); c->applyControls(); const double down = level (725, out) - level (725, in); CHECK (up > 11 && up < 16 && std::abs (up + down) < 0.5, "IIC+ 750 Hz slider: %g and %g dB", up, down);
         std::printf ("  Mark IIC+: bias %.1f V, lead %+.0f dB over rhythm, 750 Hz slider %+.1f / %+.1f dB\n", bias, lead - rhythm, up, down);
+    }
+    {   // Bucket brigade: a steady clock voltage gives the delay it's set to, and a moving one shifts the pitch
+        BucketClock k; k.v1 = 3; k.d1 = 7e-3; k.v2 = 9; k.d2 = 3e-3; k.shortest = 1e-3; k.longest = 9e-3;
+        for (double v : { 3.0, 6.0, 9.0 }) { BucketBrigade b; b.prepare (96000, k, 10); int at = -1; double top = 0; for (int i = 0; i < 4800; ++i) { const double y = b.process (std::exp (-0.5 * std::pow ((i - 1000) / 8.0, 2)), v); if (y > top) { top = y; at = i; } } const double ms = (at - 1000) / 96.0; CHECK (std::abs (ms - k.delay (v) * 1000) < 0.03 && top > 0.98, "bucket brigade at %g V: %g ms, wanted %g, peak %g", v, ms, k.delay (v) * 1000, top); }
+        BucketBrigade b; b.prepare (96000, k, 10); int up = 0; double last = 0; for (int i = 0; i < 96000; ++i) { const double y = b.process (0.5 * std::sin (6.283185307179586 * 1000 * i / 96000), 3 + 6.0 * i / 96000); if (i >= 24000 && i < 72000) up += last < 0 && y >= 0; last = y; } CHECK (std::abs (up / 0.5 - 1004) < 3, "bucket brigade: a delay shrinking by 4 ms a second turns 1000 Hz into %g", up / 0.5);
+    }
+    {   // JC-120: two outputs that match until the chorus is on, then a dry left and a right that arrives late by a slowly moving time
+        auto s = load ("22 Roland JC-120.solder"); std::vector<Diagnostic> d; auto c = Circuit::build (s, d); CHECK (s.stereo() && c->stereo(), "JC-120 isn't stereo");
+        auto set = [&] (const char* n, double x) { for (size_t k = 0; k < c->controls().size(); ++k) if (c->controls()[k].label == n) c->setControl ((int) k, x); };
+        auto pin = [&] (const char* p, int i) { return c->netlist().pinNet[(size_t) s.findPart (p)][(size_t) i]; };
+        c->prepare (96000); c->warmUp(); set ("Reverb", 0); set ("Chorus", 0); set ("Volume", 0.2); c->applyControls(); auto v = dc (*c);
+        for (auto* q : { "Q26", "Q27" }) { const double x = v[std::to_string (pin (q, 2))]; CHECK (x > 10 && x < 14, "JC-120 %s sits at %g V", q, x); }
+        // Phase of a 200 Hz tone on each side, every 10 ms: the delay between them
+        auto phase = [&] (double secs, double& ratio) { std::vector<double> ms; double prev = 0, turn = 0, el = 0, er = 0; int i = 0; for (int n = 0; n < (int) (secs * 100); ++n) { std::complex<double> l, r; for (int k = 0; k < 960; ++k, ++i) { const double w = 6.283185307179586 * 200 * i / 96000, y = c->process (0.02 * std::sin (w)), z = c->right(); const auto e = std::polar (1.0, -w); l += y * e; r += z * e; el += y * y; er += z * z; } double p = std::arg (r / l) + turn; while (p - prev > 3.14159) { p -= 6.2831853; turn -= 6.2831853; } while (p - prev < -3.14159) { p += 6.2831853; turn += 6.2831853; } prev = p; ms.push_back (-p / (6.2831853 * 200) * 1000); } ratio = std::sqrt (er / el); return ms; };
+        double ratio = 0; auto off = phase (0.2, ratio); CHECK (std::abs (ratio - 1) < 0.03 && std::abs (off.back()) < 0.05, "JC-120 with chorus off: right is %g of left, %g ms late", ratio, off.back());
+        set ("Chorus", 1); c->applyControls(); phase (0.5, ratio); const auto on = phase (6, ratio); const auto [lo, hi] = std::minmax_element (on.begin(), on.end()); const double mid = (*lo + *hi) / 2; int first = -1, latest = 0, n = 0; for (int i = 1; i < (int) on.size(); ++i) if (on[(size_t) i - 1] < mid && on[(size_t) i] >= mid) { if (first < 0) first = i; latest = i; ++n; }
+        const double hz = n > 1 ? (n - 1) * 100.0 / (latest - first) : 0; CHECK (*hi - *lo > 3 && *hi - *lo < 6.5 && hz > 0.3 && hz < 1, "JC-120 chorus moves by %g ms at %g Hz", *hi - *lo, hz); CHECK (ratio > 0.5 && ratio < 2, "JC-120 chorus is %g times as loud as the dry side", ratio);
+        // Clean at half power, and out of steam near the rated 60 W into 8 ohm
+        set ("Chorus", 0); c->applyControls(); auto drive = [&] (double a, double& thd) { double e = 0; std::complex<double> t; for (int i = 0; i < 28800; ++i) { const double w = 6.283185307179586 * 400 * i / 96000, y = c->process (a * std::sin (w)); if (i >= 9600) { e += y * y; t += y * std::polar (1.0, -w); } } const double all = e / 19200, tone = 2 * std::norm (t / 19200.0); thd = 100 * std::sqrt (std::max (0.0, all - tone) / tone); return all / 8; };
+        double thd = 0, loud = 0; const double half = drive (0.2, thd); drive (0.6, loud); CHECK (half > 20 && thd < 1 && loud > 5, "JC-120: %g W at %g%%, then %g%%", half, thd, loud);
+        std::printf ("  JC-120: chorus moves by %.1f ms at %.2f Hz; %.0f W per speaker at %.2f%% distortion\n", *hi - *lo, hz, half, thd);
+    }
+    {   // A stereo amp's speakers heard one side at a time add up to the whole cabinet
+        for (int preset : { 1, 2, 3 }) { const CabinetModel c (cabinetPresets()[(size_t) preset].spec, 48000, 2048); const MicPlacement q { 0, { -0.1, 0.02, 0.05 }, 10 }; const auto all = c.micSignal (q, 0), l = c.micSignal (q, 0, -1), r = c.micSignal (q, 0, 1); double e = 0, w = 0; for (size_t i = 0; i < all.size(); ++i) { e += std::norm (all[i] - l[i] - r[i]); w += std::norm (all[i]); } CHECK (e < 1e-20 * w, "%s: left and right don't add up", cabinetPresets()[(size_t) preset].name); }
     }
     {   // Every part type builds with its defaults, and bad input is reported rather than simulated
         for (int t = 0; t < (int) PartType::NumTypes; ++t)

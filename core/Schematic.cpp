@@ -29,7 +29,7 @@ static std::vector<PartDef> buildDefs()
     d.push_back ({ PartType::VDC, "VDC", "DC supply", "V", "Sources", "Ideal DC voltage with internal resistance.", { {"+",0,-2},{"-",0,2} }, { num ("value","Voltage","V","300"), num ("rs","Internal resistance","ohm","0.1") }, -1,-2,1,2 });
     d.push_back ({ PartType::VAC, "VAC", "AC supply", "V", "Sources", "Sine source (RMS volts).", { {"+",0,-2},{"-",0,2} }, { num ("value","Voltage (RMS)","V","6.3"), num ("freq","Frequency","Hz","60"), num ("rs","Internal resistance","ohm","1") }, -1,-2,1,2 });
     d.push_back ({ PartType::Input, "IN", "Guitar input", "J", "Input / output", "Where the instrument signal enters.", { {"tip",2,0} }, { num ("rs","Source resistance","ohm","1k") }, -2,-1,2,1 });
-    d.push_back ({ PartType::Output, "OUT", "Output probe", "OUT", "Input / output", "The voltage here (to ground) feeds the cabinet. 'Full scale' sets which peak voltage equals 0 dBFS.", { {"in",-2,0} }, { num ("fs","Full scale (peak)","V","25") }, -2,-1,2,1 });
+    d.push_back ({ PartType::Output, "OUT", "Output probe", "OUT", "Input / output", "The voltage here (to ground) feeds the cabinet. 'Full scale' sets which peak voltage equals 0 dBFS. An amp with two power amps has a second probe set to 'right': the first then feeds the left speakers.", { {"in",-2,0} }, { num ("fs","Full scale (peak)","V","25"), cho ("side","Speaker","main",{"main","right"}) }, -2,-1,2,1 });
     d.push_back ({ PartType::Triode, "TRIODE", "Triode", "V", "Tubes", "One triode section.", { {"plate",0,-3},{"grid",-3,0},{"cathode",0,3} }, { mod ("12AX7", ModelKind::Triode), num ("par","Sections in parallel","","1"), tweak }, -2,-2,2,2 });
     d.push_back ({ PartType::Pentode, "PENTODE", "Pentode / beam tube", "V", "Tubes", "Power tube with screen grid.", { {"plate",0,-3},{"grid",-3,0},{"cathode",0,3},{"screen",3,0} }, { mod ("6V6GT", ModelKind::Pentode), num ("par","Tubes in parallel","","1"), tweak }, -2,-2,2,2 });
     d.push_back ({ PartType::Rectifier, "RECT", "Rectifier tube", "V", "Tubes", "Full-wave vacuum rectifier.", { {"plate A",-1,-3},{"plate B",1,-3},{"cathode",0,3} }, { mod ("GZ34", ModelKind::Rectifier), tweak }, -2,-2,2,2 });
@@ -54,6 +54,9 @@ static std::vector<PartDef> buildDefs()
     d.push_back ({ PartType::Optocoupler, "OPTO", "Optocoupler (neon and LDR)", "OP", "Semiconductors", "A neon lamp shining on a light-dependent resistor: the tremolo of the bigger blackface Fenders. The lamp strikes at one voltage and goes out at a lower one; the resistor reacts quickly to light and recovers slowly in the dark.",
                    { {"lamp 1",-2,-2},{"lamp 2",-2,2},{"LDR 1",2,-2},{"LDR 2",2,2} }, { num ("rlit","LDR resistance at 1 mA lamp current","ohm","5k"), num ("rdark","LDR resistance in the dark","ohm","10M"), num ("rise","LDR recovery in the dark","ohm/ms","1k"),
                      num ("strike","Lamp strikes at","V","80"), num ("burn","Lamp voltage when lit","V","58"), num ("rlamp","Lamp resistance when lit","ohm","4k") }, -2,-2,2,2 });
+    d.push_back ({ PartType::BucketBrigade, "BBD", "Bucket-brigade delay", "U", "Semiconductors", "Analogue delay chip together with its clock, as in choruses and flangers. The voltage at the clock pin sets the delay: a straight line through two points, levelling off at a shortest and a longest delay.",
+                   { {"in",-3,-1},{"clock",-3,1},{"out",3,-1},{"gnd",3,1} }, { num ("v1","Clock voltage 1","V","3"), num ("d1","Delay at voltage 1","s","7m"), num ("v2","Clock voltage 2","V","9"), num ("d2","Delay at voltage 2","s","3m"),
+                     num ("dmin","Shortest delay","s","1.5m"), num ("dmax","Longest delay","s","8m"), num ("bias","Input sits at","V","4.5"), num ("limit","Input limit (peak, around that)","V","3.8"), num ("rout","Output resistance","ohm","1k") }, -2,-2,2,2 });
     d.push_back ({ PartType::Ground, "GND", "Ground", "GND", "Connections", "Circuit ground (0 V).", { {"gnd",0,0} }, {}, -1,0,1,1 });
     d.push_back ({ PartType::Label, "NET", "Net label", "NET", "Connections", "Labels with the same name are connected.", { {"net",0,0} }, { txt ("value","Net name","B+") }, -1,-1,1,0 });
     return d;
@@ -143,6 +146,7 @@ std::string Schematic::uniqueName (PartType t) const
     for (int i = 1;; ++i) { const auto s = pre + std::to_string (i); if (findPart (s) < 0) return s; }
 }
 Part Schematic::makePart (PartType t, int x, int y) const { Part p; p.type = t; p.name = uniqueName (t); p.x = x; p.y = y; return p; }
+bool Schematic::stereo() const { return std::any_of (parts.begin(), parts.end(), [] (const Part& p) { return p.type == PartType::Output && p.get ("side") == "right"; }); }
 int Schematic::findPart (const std::string& nm) const { for (size_t i = 0; i < parts.size(); ++i) if (parts[i].name == nm) return (int) i; return -1; }
 
 static std::string quote (const std::string& s)

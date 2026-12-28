@@ -9,7 +9,7 @@ std::shared_ptr<Runner> Runner::create (const Schematic& s, double hostRate, int
     auto r = std::make_shared<Runner>();
     r->factor = factor;
     r->rate = hostRate * factor;
-    r->fullScale = c->outputFullScale();
+    r->fullScale = c->outputFullScale(); r->stereo = c->stereo(); const int channels = r->stereo ? 2 : 1;
     c->prepare (r->rate);
     c->warmUp (8.0);
     if (c->failedSamples() > 0)
@@ -32,12 +32,12 @@ std::shared_ptr<Runner> Runner::create (const Schematic& s, double hostRate, int
     int stages = 0; while ((1 << stages) < factor) ++stages;
     if (stages > 0)
     {
-        r->os = std::make_unique<juce::dsp::Oversampling<double>> (1, (size_t) stages, juce::dsp::Oversampling<double>::filterHalfBandPolyphaseIIR, true, true);
+        r->os = std::make_unique<juce::dsp::Oversampling<double>> ((size_t) channels, (size_t) stages, juce::dsp::Oversampling<double>::filterHalfBandPolyphaseIIR, true, true);
         r->os->initProcessing (64);
         r->latency = juce::roundToInt (r->os->getLatencyInSamples());
     }
     juce::ignoreUnused (maxBlock);
-    r->buf.setSize (1, 64);
+    r->buf.setSize (channels, 64); r->buf.clear();
     r->nodeVolts = std::vector<std::atomic<float>> ((size_t) c->numNodes());
     r->nodeTmp.assign ((size_t) c->numNodes(), 0.0);
     r->nodeAcc.assign ((size_t) c->numNodes(), 0.0);
@@ -57,7 +57,7 @@ void Runner::snapControls (const std::array<std::atomic<float>, 16>& knobs) noex
     circuit->applyControls();
 }
 
-void Runner::process (const float* in, float* out, int n, const std::array<std::atomic<float>, 16>& knobs, double volts, ScopeBuffer* scope, int probe) noexcept
+void Runner::process (const float* in, float* out, float* right, int n, const std::array<std::atomic<float>, 16>& knobs, double volts, ScopeBuffer* scope, int probe) noexcept
 {
     const float maxStep = (float) (64.0 * factor / (rate * 0.05));          // full sweep in 50 ms
     while (n > 0)
@@ -72,16 +72,17 @@ void Runner::process (const float* in, float* out, int n, const std::array<std::
         }
         circuit->applyControls();
 
-        double* x = buf.getWritePointer (0);
+        const size_t channels = stereo ? 2 : 1; double* x = buf.getWritePointer (0); double* y = stereo ? buf.getWritePointer (1) : nullptr;
         for (int i = 0; i < m; ++i) x[i] = (double) in[i] * volts;
-        juce::dsp::AudioBlock<double> block (&x, 1, (size_t) m), up (block);
+        if (stereo) juce::FloatVectorOperations::clear (y, m);          // the second channel only carries the way back down
+        juce::dsp::AudioBlock<double> block (buf.getArrayOfWritePointers(), channels, (size_t) m), up (block);
         if (os) up = os->processSamplesUp (block);
-        double* u = up.getChannelPointer (0);
+        double* u = up.getChannelPointer (0); double* w = stereo ? up.getChannelPointer (1) : nullptr;
         const int N = (int) up.getNumSamples();
         const double k = 1.0 / fullScale;
         for (int i = 0; i < N; ++i)
         {
-            u[i] = circuit->process (u[i]) * k;
+            u[i] = circuit->process (u[i]) * k; if (w != nullptr) w[i] = circuit->right() * k;
             if (scope != nullptr && probe > 0 && i % factor == 0) scope->push ((float) circuit->probe (probe));
             if (++tapCount >= 41)                                            // node meters: averaged over about 0.35 s
             {
@@ -99,7 +100,9 @@ void Runner::process (const float* in, float* out, int n, const std::array<std::
             }
         }
         if (os) os->processSamplesDown (block);
-        for (int i = 0; i < m; ++i) out[i] = (float) x[i];
+        if (stereo && right == nullptr) for (int i = 0; i < m; ++i) out[i] = (float) (0.5 * (x[i] + y[i]));
+        else for (int i = 0; i < m; ++i) out[i] = (float) x[i];
+        if (right != nullptr) { for (int i = 0; i < m; ++i) right[i] = stereo ? (float) y[i] : out[i]; right += m; }
         in += m; out += m; n -= m;
     }
 }
@@ -143,7 +146,7 @@ void AmpEngine::prepare (double rate, int block, int choice)
     Schematic s;
     {
         const juce::ScopedLock sl (lock);
-        fadeBuf.assign ((size_t) juce::jmax (block, 64), 0.0f);
+        fadeBuf.assign ((size_t) juce::jmax (block, 64), 0.0f); fadeRight = fadeBuf;
         fadeLen = (int) (rate * 0.02);
         osChoice = choice;
         const bool same = rate == hostRate && cur != nullptr && block <= maxBlock && ! building.load();
@@ -212,13 +215,14 @@ void AmpEngine::collect()
     alive.erase (std::remove_if (alive.begin(), alive.end(), [] (auto& p) { return p->stage.load() == Runner::retired; }), alive.end());
 }
 
-void AmpEngine::process (const float* in, float* out, int n, double volts) noexcept
+bool AmpEngine::process (const float* in, float* out, int n, double volts, float* right) noexcept
 {
     const auto t0 = juce::Time::getHighResolutionTicks();
     const int total = n;
     if (prev == nullptr)
         if (auto* nx = next.exchange (nullptr)) { nx->stage = Runner::live; if (cur != nullptr) { prev = cur; fadePos = 0; } cur = nx; }
-    if (cur == nullptr) { juce::FloatVectorOperations::clear (out, n); return; }
+    if (cur == nullptr) { juce::FloatVectorOperations::clear (out, n); if (right != nullptr) juce::FloatVectorOperations::clear (right, n); return false; }
+    const bool two = right != nullptr && (cur->isStereo() || (prev != nullptr && prev->isStereo()));
 
     const int probe = probeNode.load (std::memory_order_relaxed);
     const int node = probe > 0 && probe < (int) cur->nodeVolts.size() ? probe : 0;
@@ -227,20 +231,20 @@ void AmpEngine::process (const float* in, float* out, int n, double volts) noexc
         const int m = juce::jmin (n, (int) fadeBuf.size());
         if (prev != nullptr)
         {
-            prev->process (in, fadeBuf.data(), m, knobs, volts, nullptr, 0);
-            cur->process (in, out, m, knobs, volts, &scope, node);
+            prev->process (in, fadeBuf.data(), right != nullptr ? fadeRight.data() : nullptr, m, knobs, volts, nullptr, 0);
+            cur->process (in, out, right, m, knobs, volts, &scope, node);
             for (int i = 0; i < m; ++i)
             {
                 const float g = juce::jmin (1.0f, (float) fadePos / (float) fadeLen);
-                out[i] = out[i] * g + fadeBuf[(size_t) i] * (1 - g);
+                out[i] = out[i] * g + fadeBuf[(size_t) i] * (1 - g); if (right != nullptr) right[i] = right[i] * g + fadeRight[(size_t) i] * (1 - g);
                 ++fadePos;
             }
             if (fadePos >= fadeLen) { prev->stage = Runner::retired; prev = nullptr; }
         }
-        else cur->process (in, out, m, knobs, volts, &scope, node);
-        in += m; out += m; n -= m;
+        else cur->process (in, out, right, m, knobs, volts, &scope, node);
+        in += m; out += m; n -= m; if (right != nullptr) right += m;
     }
     const double el = juce::Time::highResolutionTicksToSeconds (juce::Time::getHighResolutionTicks() - t0);
     const float load = (float) (el * hostRate / juce::jmax (1, total));
-    cpuLoad.store (cpuLoad.load (std::memory_order_relaxed) * 0.95f + 0.05f * load, std::memory_order_relaxed);
+    cpuLoad.store (cpuLoad.load (std::memory_order_relaxed) * 0.95f + 0.05f * load, std::memory_order_relaxed); return two;
 }

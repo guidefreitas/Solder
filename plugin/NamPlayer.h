@@ -32,6 +32,7 @@ public:
     enum Region { ampOnly = 0, pedals = 1, rig = 2 };
     std::atomic<int> region { ampOnly };        // which part of the chain the model stands in for
     std::atomic<int> listen { circuit };
+    std::atomic<bool> ready { false };          // a model is loaded and can play
     std::atomic<bool> cabInside { false };      // the model includes a cabinet
     std::atomic<float> liveError { -1 };        // energy of circuit - model, relative to the circuit
 private:

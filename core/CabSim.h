@@ -63,9 +63,9 @@ public:
     /** Bins are k * rate / size, k = 0 .. size / 2. */
     CabinetModel (const CabinetSpec&, double rate, int size);
 
-    /** Sound at a point per terminal volt (arbitrary but fixed scale), with `delay` seconds taken off. mic == nullptr: a perfect omni. fine: a dense grid on the cone, for close positions. */
-    std::vector<Cpx> at (Vec3 point, const MicModel* mic, Vec3 aim, double delay, bool fine) const;
-    std::vector<Cpx> micSignal (const MicPlacement&, double delay) const;       // includes the microphone's response
+    /** Sound at a point per terminal volt (arbitrary but fixed scale), with `delay` seconds taken off. mic == nullptr: a perfect omni. fine: a dense grid on the cone, for close positions. side: -1 only the speakers left of the middle, 1 only those right of it, 0 all; one in the middle counts half for each. */
+    std::vector<Cpx> at (Vec3 point, const MicModel* mic, Vec3 aim, double delay, bool fine, int side = 0) const;
+    std::vector<Cpx> micSignal (const MicPlacement&, double delay, int side = 0) const;       // includes the microphone's response
     /** Seconds until the first sound reaches a point in front. */
     double arrival (Vec3 point) const;
 

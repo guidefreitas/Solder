@@ -12,6 +12,7 @@
 #include <map>
 #include "Schematic.h"
 #include "SpringTank.h"
+#include "BucketBrigade.h"
 
 namespace solder {
 
@@ -45,6 +46,8 @@ public:
 
     // Real-time safe from here on.
     double process (double inputVolts) noexcept;
+    bool stereo() const { return outRight >= 0; }          // two power amps, each with its own speaker
+    double right() const noexcept { return lastRight; }    // after process(): the second output
     void setControl (int index, double value01) noexcept;
     void applyControls() noexcept;                         // recomputes the reduced matrices if any control moved
     const std::vector<ControlInfo>& controls() const { return controlInfos; }
@@ -71,11 +74,12 @@ private:
     struct Port   { int a, b; };
     struct State  { int a, b; bool inductor; double value; std::string key; double phys = 0; };
     struct VarR   { int a, b; int control; int role; double r, mid; int taper; double offR = 1e9; bool invert = false; };
-    enum class Src { DC, AC, In, Spring };
+    enum class Src { DC, AC, In, Spring, Bucket };
     struct Source { int a, b; Src kind; double amp; double freq; int index; std::string part; };  // Norton current amp*x injected into a, out of b
     struct Cond   { int a, b; double g; };
     struct Winding{ int a, b, core; double n, r; };
     struct Spring { int senseA, senseB; double senseR, decay, gain; SpringTank dsp; double out = 0; };
+    struct Bucket { int in, control, ref; BucketClock clock; double bias, limit; BucketBrigade dsp; double out = 0; };
 
     int node() { return nTotal++; }
     void buildMatrices (double h, double theta);
@@ -96,10 +100,11 @@ private:
     std::vector<Cond> conds;
     std::vector<Winding> windings;
     std::vector<Spring> springs;
+    std::vector<Bucket> buckets;
     std::vector<ControlInfo> controlInfos;
     std::vector<double> controlValues;
     bool controlsDirty = true, hasOpAmp = false;
-    int outNode = 0; double fullScale = 20;
+    int outNode = 0, outRight = -1; double fullScale = 20, lastRight = 0;
 
     int nNodes = 0, nTotal = 0, nn = 0, ns = 0, nu = 0, nv = 0, no = 0, nRows = 0, nCols = 0, stride = 0, nStride = 0;
     double h = 0, theta = 0.505, sampleRate = 0, supplyRamp = 1;

@@ -144,6 +144,7 @@ std::string exportSpice (const Schematic& s, const SpiceOptions& opt)
                 R (p.name + "_ro", b, n[3], val ("zout") * 0.09); L (p.name + ".lo", b, n[2], val ("zout") * 0.995 / (2 * pi * 1000));
                 break;
             }
+            case PartType::BucketBrigade: o << "* the bucket-brigade delay itself is not a SPICE element: its output is silent here\n"; R (p.name + "_ro", n[2], n[3], val ("rout")); R (p.name + "_in", n[0], n[3], 1e7); R (p.name + "_ck", n[1], n[3], 1e8); break;
             case PartType::Optocoupler:
             {
                 // A switch with hysteresis decides whether the gas is lit, a 50 us lag ionises it, and a 1 F capacitor holds the LDR's conductance
@@ -161,7 +162,7 @@ std::string exportSpice (const Schematic& s, const SpiceOptions& opt)
         }
     }
     int outNet = -1;
-    for (size_t i = 0; i < s.parts.size(); ++i) if (s.parts[i].type == PartType::Output) outNet = nets.pinNet[i][0];
+    for (size_t i = 0; i < s.parts.size(); ++i) if (s.parts[i].type == PartType::Output && s.parts[i].get ("side") != "right") outNet = nets.pinNet[i][0];
     o << "\n" << sub.str() << "\n.options method=trap reltol=1e-5 abstol=1e-12 vntol=1e-7\n" << opt.analysis << (opt.initialState ? " uic" : "") << "\n";
     if (outNet >= 0) o << "* output: v(" << nn (outNet) << ")\n.save v(" << nn (outNet) << ")\n";
     o << ".end\n";

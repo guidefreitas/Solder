@@ -171,29 +171,31 @@ double CabinetModel::arrival (Vec3 p) const
     double r = 1e9; for (auto& s : cab.speakers()) { const double across = std::max (0.0, std::hypot (p.x - s.x, p.y - s.y) - spk.radius); r = std::min (r, std::hypot (across, p.z + grille)); } return r / airSpeed;
 }
 
-std::vector<Cpx> CabinetModel::at (Vec3 p, const MicModel* mic, Vec3 aim, double delay, bool fine) const
+std::vector<Cpx> CabinetModel::at (Vec3 p, const MicModel* mic, Vec3 aim, double delay, bool fine, int side) const
 {
     const size_t N = (size_t) bins(); std::vector<Cpx> out (N, 0), g (N), edge (N, 0); const double hz = binHz(); const Ear ear { mic ? mic->gradient : 0.0, mic ? mic->capsule : 0.0, aim };
     const bool front = p.z > -grille; const auto places = cab.speakers(); const int sides = fine ? 12 : 6;
     std::vector<std::vector<Cpx>> perRing (front ? rings.size() : 0, std::vector<Cpx> (N, 0));
+    auto weight = [side] (const Vec3& s) { return side == 0 ? 1.0 : std::abs (s.x) < 0.005 ? 0.5 : (s.x > 0) == (side > 0) ? 1.0 : 0.0; }; double share = 0; for (auto& s : places) share += weight (s) / (double) places.size();
     for (auto& s : places)
     {
+        const double part = weight (s); if (part == 0) continue;
         const bool close = fine && std::hypot (p.x - s.x, p.y - s.y, p.z) < 0.35;
         if (front) for (size_t i = 0; i < rings.size(); ++i)
         {
             const auto& q = rings[i]; const int m = close ? std::clamp ((int) (2 * pi * q.radius / 0.014), 8, 56) : i == 0 ? 6 : 12;
-            for (int a = 0; a < m; ++a) { const double t = 2 * pi * (a + 0.5 * (double) (i & 1)) / m; hear (perRing[i], top, hz, Vec3 { s.x + q.radius * std::cos (t), s.y + q.radius * std::sin (t), q.z } - p, 0, q.area / m, delay, ear); }
+            for (int a = 0; a < m; ++a) { const double t = 2 * pi * (a + 0.5 * (double) (i & 1)) / m; hear (perRing[i], top, hz, Vec3 { s.x + q.radius * std::cos (t), s.y + q.radius * std::sin (t), q.z } - p, 0, part * q.area / m, delay, ear); }
         }
         // The edge of the panel sends out a wave that takes half of the sound in front and gives it to the space behind
-        outline (cab, s, sides, [&] (Vec3 e, double share, double r) { if (! front) e.z = -cab.depth; hear (edge, top, hz, e - p, front ? r : r + cab.depth, (front ? -0.5 : 0.5) * share, delay, ear); });
+        outline (cab, s, sides, [&] (Vec3 e, double piece, double r) { if (! front) e.z = -cab.depth; hear (edge, top, hz, e - p, front ? r : r + cab.depth, part * (front ? -0.5 : 0.5) * piece, delay, ear); });
     }
     if (front) for (size_t i = 0; i < rings.size(); ++i) for (int k = 1; k <= top; ++k) out[(size_t) k] += perRing[i][(size_t) k] * rings[i].v[(size_t) k];
     for (int k = 1; k <= top; ++k) out[(size_t) k] = (out[(size_t) k] + edge[(size_t) k] * total[(size_t) k] * sideways[(size_t) k]) * motion[(size_t) k] * airDensity;
     if (cab.open > 0.005)
     {
         std::fill (g.begin(), g.end(), 0.0);
-        if (! front) hear (g, top, hz, Vec3 { 0, 0, -cab.depth } - p, 0, 1, delay, ear);
-        outline (cab, {}, sides, [&] (Vec3 e, double share, double r) { if (! front) e.z = -cab.depth; hear (g, top, hz, e - p, front ? r + cab.depth : r, (front ? 0.5 : -0.5) * share, delay, ear); });
+        if (! front) hear (g, top, hz, Vec3 { 0, 0, -cab.depth } - p, 0, share, delay, ear);
+        outline (cab, {}, sides, [&] (Vec3 e, double piece, double r) { if (! front) e.z = -cab.depth; hear (g, top, hz, e - p, front ? r + cab.depth : r, share * (front ? 0.5 : -0.5) * piece, delay, ear); });
         for (int k = 1; k <= top; ++k) out[(size_t) k] += g[(size_t) k] * strength[(size_t) k] * rear[(size_t) k];
     }
     return out;
@@ -204,9 +206,9 @@ std::vector<Cpx> micFilter (const MicModel& m, double rate, int size)
     std::vector<double> db ((size_t) size / 2 + 1); for (size_t k = 0; k < db.size(); ++k) db[k] = curveAt (m.response, std::max (1.0, (double) k * rate / size)); return Fourier (size).minimumPhase (db);
 }
 
-std::vector<Cpx> CabinetModel::micSignal (const MicPlacement& p, double delay) const
+std::vector<Cpx> CabinetModel::micSignal (const MicPlacement& p, double delay, int side) const
 {
     const auto& m = micModels()[(size_t) p.model]; const double a = p.angle * pi / 180;
-    auto x = at (p.at, &m, { std::sin (a), 0, -std::cos (a) }, delay, true); const auto h = micFilter (m, rate, size); for (size_t k = 0; k < x.size(); ++k) x[k] *= h[k]; return x;
+    auto x = at (p.at, &m, { std::sin (a), 0, -std::cos (a) }, delay, true, side); const auto h = micFilter (m, rate, size); for (size_t k = 0; k < x.size(); ++k) x[k] *= h[k]; return x;
 }
 }

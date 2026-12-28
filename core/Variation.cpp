@@ -107,6 +107,7 @@ Schematic applyUnit (const Schematic& in, std::vector<Change>* out, const std::s
                 main ("fs", "Cone resonance", f, "coil " + pc (re)); break;
             }
             case PartType::SpringTank: scale ("gain", 1 + 0.10 * t * d.bell()); main ("decay", "Decay time", 1 + 0.15 * t * d.bell()); break;
+            case PartType::BucketBrigade: { const double f = 1 + 0.10 * t * d.bell(); scale ("d1", f); scale ("d2", f); scale ("dmin", f); main ("dmax", "Clock", f); break; }
             case PartType::Optocoupler:           // hand-made parts; the neon slowly blackens its own glass
             {
                 const double v = 1 + 0.10 * t * d.bell(); scale ("strike", v); scale ("burn", v); scale ("rise", 1 + 0.30 * t * d.bell());

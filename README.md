@@ -4,7 +4,7 @@ A guitar amp and pedal simulator that simulates the actual circuits. Every resis
 
 ![The amp page with panel controls, live tube readings and the input/output scope](docs/amp.png)
 
-- **Ten amps, drawn part by part** from factory schematics (one from owners' tracings), and an editor for changing them or drawing your own.
+- **Eleven amps, drawn part by part** from factory schematics (two from tracings of real amps), and an editor for changing them or drawing your own.
 - **Eight pedals, simulated the same way**: Tube Screamer, SD-1, RAT, Fuzz Face, Klon Centaur, Nobels ODR-Mini 2, Rangemaster and Schaffer Replica, plus a starter circuit for building your own.
 - **Real circuit simulation in real time.** The whole amp, power supply included, is solved as one system with the methods SPICE uses, and matches ngspice closely (figures below).
 - **Live measurements.** Click any wire for its voltage and waveform, watch tube currents and dissipation, and compare input and output on a two-channel scope.
@@ -29,6 +29,7 @@ A guitar amp and pedal simulator that simulates the actual circuits. Every resis
 | Fender Twin 5F8-A | Fender schematic |
 | Marshall 1959 Slash S.I.R. #34/#36 | Marshall 1959 drawing (July 1970), published #34 mod instructions, and builders' accounts of #36, which has no verified schematic |
 | Mesa/Boogie Mark IIC+ (100 W, graphic EQ, no reverb) | Owners' schematic traced from real amps, posted on the Boogie forum; Mesa's own drawing is reported to have errors |
+| Roland JC-120 Jazz Chorus (channel 2, stereo) | S. Nagata's traced schematic of a JC-120U, revision b, at juggbox.blog.jp |
 
 Each amp's notes list what isn't on the drawings and had to be estimated.
 
@@ -167,6 +168,8 @@ The whole amp is one system of equations, solved with the methods SPICE uses: mo
 - Power supply: mains sine, winding resistance, vacuum rectifier, filter capacitors, ripple.
 - Speaker: impedance from Thiele-Small data. Spring reverb: transducer coils in the circuit, springs as a dispersive delay model.
 - Optocoupler (Deluxe Reverb tremolo): a neon lamp that strikes at one voltage and goes out at a lower one, and a light-dependent resistor that reacts in milliseconds and recovers ever more slowly in the dark.
+- Delay chip (JC-120 chorus): a bucket brigade that passes the signal on with every tick of a clock, and the slow oscillator that moves the clock is part of the circuit.
+- Stereo: an amp can have a second output for the right speaker. The JC-120 plays its dry signal through the left speaker and the chorus through the right one, and each cabinet microphone hears both from where it stands. The room microphone gets the two mixed. Pedals and NAM models have one output, so next to a NAM model the amp is mixed to mono.
 
 ## Accuracy
 
@@ -175,6 +178,7 @@ The whole amp is one system of equations, solved with the methods SPICE uses: mo
 - Against ngspice at 96 kHz: 0.004 to 0.02 % RMS error for 110 to 440 Hz tones, clean to fully driven; 0.85 % for a 3 kHz tone in heavy overdrive (0.19 % at 192 kHz).
 - JCM800, AC30, 5F8-A and S.I.R. amps against ngspice at 96 kHz: 0.001 to 0.07 % RMS error (220 or 330 Hz tones).
 - Mark IIC+ against ngspice at 96 kHz: 0.02 % RMS error on the rhythm channel, 0.03 % on the lead channel. It is the heaviest amp to run, about a quarter more work than the S.I.R. Marshall.
+- JC-120 against ngspice at 96 kHz, chorus and reverb off: 0.03 % RMS error clean, 0.06 % with its distortion on. The delay chip and the reverb springs aren't SPICE parts, so those two are checked on their own.
 - Pedals against ngspice at 96 kHz: 0.05 to 0.2 % RMS error, and 0.6 to 0.7 % for the RAT and Fuzz Face at full distortion. The Klon, ODR-Mini 2, Rangemaster and Schaffer: 0.004 to 0.3 %, and 1.5 % for the Schaffer with its limiter working hard.
 - Rangemaster bias: collector at -6.8 V, where the published target is about -7 V.
 - Fuzz Face bias: Q1 at -0.6 V and Q2 at -4.9 V, where the published targets are -0.5 to -0.7 V and about -4.5 V.
@@ -188,6 +192,7 @@ That shows the equations are solved correctly and the DC conditions are right. I
 Known limits:
 
 - The factory drawings don't give transformer internals. Those values are estimates (usually parts T1, T2, T3), and so are the reverb tank, the Deluxe Reverb's optocoupler, bias tap and speaker, the Champ's HT voltage and speaker, and the AC4's speaker and winding voltage. In the pedals, the ODR-Mini 2's bass parts, the Rangemaster's transistor gain and the Schaffer's optocoupler and output chip are estimates too; the optocoupler reacts faster than its data sheet says.
+- The JC-120's power amps are simplified and their supply doesn't sag. How its delay chip's clock follows the control voltage is calculated from the clock chip's timing parts, not measured.
 - Pedals don't load each other or see the amp's input impedance, except where a drawing includes the load.
 - The cabinets are models, not measurements, and haven't been compared with recordings. The speaker models are corrected by up to about 10 dB towards typical published curves, and the microphone curves are drawn by hand from memory of the makers' charts. They are not data for one speaker or microphone. A good measured IR may still sound more real.
 - The room is an empty box with flat walls, and a microphone doesn't disturb the sound around it.

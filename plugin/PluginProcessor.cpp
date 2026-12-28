@@ -60,7 +60,7 @@ CabSettings SolderProcessor::cabSettings() const
     CabSettings s; auto i = [] (std::atomic<float>* p) { return juce::roundToInt (p->load()); }; auto b = [] (std::atomic<float>* p) { return p->load() > 0.5f; }; auto cm = [] (std::atomic<float>* p) { return (double) p->load() * 0.01; };
     s.cab = CabinetSpec { i (pc.speaker), i (pc.count), cm (pc.width), cm (pc.height), cm (pc.depth), cm (pc.open) }.fitted();
     for (size_t m = 0; m < 2; ++m) { auto& p = pc.mic[m]; s.mics[m] = { b (pc.strip[m].on), { i (p.type), { cm (p.x), cm (p.y), cm (p.dist) }, (double) p.angle->load() } }; } s.align = b (pc.align); s.roomOn = b (pc.strip[Cabinet::room].on);
-    auto& r = s.room; r.width = pc.rw->load(); r.length = pc.rl->load(); r.height = pc.rh->load(); r.floor = i (pc.floor); r.walls = i (pc.walls); r.ceiling = i (pc.ceiling); r.panels = cm (pc.panels); r.thickness = panelThickness[juce::jlimit (0, 3, i (pc.thickness))]; r.traps = b (pc.traps); r.diffusers = cm (pc.diffusers);
+    s.stereo = slots[0]->schematic().stereo(); auto& r = s.room; r.width = pc.rw->load(); r.length = pc.rl->load(); r.height = pc.rh->load(); r.floor = i (pc.floor); r.walls = i (pc.walls); r.ceiling = i (pc.ceiling); r.panels = cm (pc.panels); r.thickness = panelThickness[juce::jlimit (0, 3, i (pc.thickness))]; r.traps = b (pc.traps); r.diffusers = cm (pc.diffusers);
     r.cabX = cm (pc.cabX); r.cabY = cm (pc.cabY); r.micX = cm (pc.micX); r.micY = cm (pc.micY); r.micHeight = pc.micH->load(); r.mic = i (pc.mic3); r.stereo = b (pc.stereo); return s;
 }
 
@@ -88,6 +88,29 @@ void SolderProcessor::setCabinet (const CabinetSpec& wanted)
     }
 }
 
+// One microphone in front of one speaker of a stereo amp would mostly hear that side: give each side its own, until a one-output amp comes back.
+// Only from the plain set-up with one centred microphone. Whatever you set up yourself stays.
+static const char* const micIds[] = { "type", "x", "y", "dist", "angle", "on", "pan", "level", "invert" };
+static constexpr float splitPan = 80;
+void SolderProcessor::splitMics()
+{
+    const auto c = cabSettings(); const auto m = mix(); const auto at = c.cab.speakers(); if (! beforeSplit.empty() || c.cab.count < 2 || ! m[0].on || m[1].on || m[0].pan != 0) return;
+    size_t l = 0, r = 0; for (size_t i = 1; i < at.size(); ++i) { if (at[i].x < at[l].x) l = i; if (at[i].x > at[r].x) r = i; }
+    if (at[r].x - at[l].x < 0.01) return;       // one above the other
+    const auto place = c.mics[0].place; size_t near = 0; auto away = [&] (size_t i) { return std::hypot (place.at.x - at[i].x, place.at.y - at[i].y); }; for (size_t i = 1; i < at.size(); ++i) if (away (i) < away (near)) near = i;
+    for (auto* k : micIds) for (auto* d : { "micA", "micB" }) beforeSplit.push_back (params.getRawParameterValue (juce::String (d) + k)->load());
+    const double dx = std::abs (place.at.x - at[near].x), dy = place.at.y - at[near].y;
+    for (auto* k : { "type", "dist", "angle", "level", "invert" }) set (juce::String ("micB") + k, params.getRawParameterValue (juce::String ("micA") + k)->load());
+    set ("micAx", (float) (at[l].x - dx) * 100); set ("micAy", (float) (at[l].y + dy) * 100); set ("micApan", -splitPan);
+    set ("micBx", (float) (at[r].x + dx) * 100); set ("micBy", (float) (at[r].y + dy) * 100); set ("micBpan", splitPan); set ("micBon", 1);
+}
+void SolderProcessor::joinMics()
+{
+    if (beforeSplit.empty()) return; const auto old = std::exchange (beforeSplit, {}); const auto m = mix();
+    if (! m[0].on || ! m[1].on || std::abs (m[0].pan * 100 + splitPan) > 0.5f || std::abs (m[1].pan * 100 - splitPan) > 0.5f) return;      // rearranged since
+    size_t i = 0; for (auto* k : micIds) for (auto* d : { "micA", "micB" }) set (juce::String (d) + k, old[i++]);
+}
+
 juce::Result SolderProcessor::exportIR (Cabinet::Export what, const juce::File& f, double rate) const { return Cabinet::writeWav (f, Cabinet::render (what, cabSettings(), mix(), pLow->load(), pHigh->load(), rate), rate); }
 
 juce::Result SolderProcessor::loadIR (const juce::File& f)
@@ -110,7 +133,7 @@ SolderProcessor::SolderProcessor()
     slots[0] = std::make_unique<CircuitSlot> (0, std::vector<KnobParameter*> (knobParams.begin(), knobParams.end()), nullptr);
     for (int d = 0; d < numPedals; ++d) { auto b = pedalParams.begin() + d * pedalKnobs; slots[(size_t) d + 1] = std::make_unique<CircuitSlot> (d + 1, std::vector<KnobParameter*> (b, b + pedalKnobs), pedalOn[(size_t) d]); }
     for (auto& q : slots) { q->onChange = [this] { sendChangeMessage(); }; q->onLatency = [this] { setLatencySamples (chainLatency()); }; q->onRename = [this] { updateHostDisplay (ChangeDetails().withParameterInfoChanged (true)); }; }
-    amp().onNew = [this] (const Schematic& s) { if (s.cab >= 0 && s.cab < (int) cabinetPresets().size() && cabinetPreset() >= 0) setCabinet (cabinetPresets()[(size_t) s.cab].spec); };        // never replaces a cabinet of your own
+    amp().onNew = [this] (const Schematic& s) { if (! s.stereo()) joinMics(); if (s.cab >= 0 && s.cab < (int) cabinetPresets().size() && cabinetPreset() >= 0) setCabinet (cabinetPresets()[(size_t) s.cab].spec); if (s.stereo()) splitMics(); };        // never replaces a cabinet of your own
     cab.useCurve (0);
     startTimerHz (30);
     amp().setSchematic (factoryAmps().front().amp, CircuitSlot::newAmp);
@@ -209,14 +232,15 @@ void SolderProcessor::processBlock (juce::AudioBuffer<float>& b, juce::MidiBuffe
         for (int i = 0; i < n; ++i) { m[i] = juce::jlimit (-100.0f, 100.0f, m[i]); waves.put (3, i, m[i] * voltsAtFullScale); }
         if (pedalsOnly) { for (int i = 0; i < n; ++i) pkOut = juce::jmax (pkOut, std::abs (m[i])); for (int c = 0; c < outCh; ++c) b.copyFrom (c, pos, m, n); pos += n; continue; }
         juce::FloatVectorOperations::copy (ampIn, m, n);
-        amp().engine.process (m, m, n, voltsAtFullScale);
+        // An amp with two outputs keeps them apart up to the speakers, except next to a NAM model of it, which has only one
+        float* r = work.getWritePointer (1); const bool two = amp().engine.process (m, m, n, voltsAtFullScale, mixAmp || (region != NamPlayer::pedals && nam.ready.load()) ? nullptr : r);
         const bool ownCab = region != NamPlayer::pedals && compare (region == NamPlayer::rig ? guitar : ampIn, m, mod, n, lat (amp()) + (region == NamPlayer::rig ? late : 0));
         const int listen = nam.listen.load();
         for (int i = 0; i < n; ++i) waves.put (1, i, m[i] + (ownCab ? mod[i] : 0.0f));
-        work.copyFrom (1, 0, work, 0, 0, n);
+        if (! two) work.copyFrom (1, 0, work, 0, 0, n);
         if (pCab->load() > 0.5f)
         {
-            juce::FloatVectorOperations::copy (ampIn, m, n); cab.process (ampIn, work, n, mix(), pLow->load(), pHigh->load());
+            juce::FloatVectorOperations::copy (ampIn, m, n); juce::FloatVectorOperations::copy (guitar, r, n); cab.process (ampIn, two ? guitar : nullptr, work, n, mix(), pLow->load(), pHigh->load());
             work.applyGain (0, n, juce::Decibels::decibelsToGain (pCabLevel->load()));
         }
         if (ownCab)                      // the model already has a cabinet in it: matched and mixed after ours
@@ -265,7 +289,7 @@ void SolderProcessor::setStateInformation (const void* d, int size)
     if (Schematic::fromText (ampText.toStdString(), s, err)) { amp().setSchematic (s, CircuitSlot::newAmp); amp().clearHistory(); } amp().file = ampPath;
     focus = 0; for (int i = 0; i < numPedals; ++i) { pedal (i).clear(); Schematic q; if (text[i].isNotEmpty() && Schematic::fromText (text[i].toStdString(), q, err)) { pedal (i).setSchematic (q, CircuitSlot::newAmp); pedal (i).clearHistory(); pedal (i).file = path[i]; } }
     const bool beforeMics = ! t.getChildWithProperty ("id", "micAon").isValid();
-    params.replaceState (t);
+    params.replaceState (t); beforeSplit.clear();
     if (beforeMics) { set ("micAon", 0); set ("iron", 1); }       // saved when an impulse response was all there was: keep its sound
     for (auto& q : slots) { q->pullKnobs(); q->keepKnobs(); }
     juce::MemoryOutputStream mo;

@@ -10,7 +10,7 @@
 struct CabSettings
 {
     struct Mic { bool on = false; solder::MicPlacement place; bool operator== (const Mic& o) const { return on == o.on && place.model == o.place.model && place.at.x == o.place.at.x && place.at.y == o.place.at.y && place.at.z == o.place.at.z && place.angle == o.place.angle; } };
-    solder::CabinetSpec cab; std::array<Mic, 2> mics; bool align = false, roomOn = false; solder::RoomSpec room;
+    solder::CabinetSpec cab; std::array<Mic, 2> mics; bool align = false, roomOn = false, stereo = false; solder::RoomSpec room;       // stereo: the amp drives the left and the right speakers separately
     bool operator== (const CabSettings&) const = default;
 };
 
@@ -24,8 +24,8 @@ public:
     Cabinet(); ~Cabinet() override;
     /** Not while process() runs. Builds what's missing right away, so the first block already has it. */
     void prepare (const juce::dsp::ProcessSpec&, const CabSettings&);
-    /** in: one channel. out: stereo, replaced. */
-    void process (const float* in, juce::AudioBuffer<float>& out, int n, const Mix&, float lowCutHz, float highCutHz) noexcept;
+    /** in: one channel, or the left speakers' with the right ones' in `right`. out: stereo, replaced. */
+    void process (const float* in, const float* right, juce::AudioBuffer<float>& out, int n, const Mix&, float lowCutHz, float highCutHz) noexcept;
     std::array<std::atomic<float>, numStrips> peaks {};
 
     // Message thread
@@ -58,11 +58,11 @@ public:
 private:
     using Buffer = juce::AudioBuffer<float>;
     void run() override; void handleAsyncUpdate() override { if (onNew) onNew(); }
-    struct Close { std::shared_ptr<const solder::CabinetModel> model; double start = 0; std::array<Buffer, 2> mics; };      // a microphone that's off has no samples
+    struct Close { std::shared_ptr<const solder::CabinetModel> model; double start = 0; std::array<Buffer, 2> mics; };      // a microphone that's off has no samples. Two channels for a stereo amp: twice what comes from the left and from the right speakers
     static Close closeMics (const CabSettings&, double rate); static Buffer roomMic (const CabSettings&, const solder::CabinetModel&, double start, double rate);
     void buildClose (const CabSettings&, double rate); void buildRoom (const CabSettings&, double rate);
     void hand (int strip, Buffer, double rate); void applyIR (Buffer, double rate); void collect();
-    static void normalise (Buffer&, double rate); static std::vector<std::complex<float>> responseOf (const Buffer&, double rate);
+    static float normalise (Buffer&, double rate); static std::vector<std::complex<float>> responseOf (const Buffer&, double rate);
 
     struct Ready { Buffer ir; double rate; };
     struct Player { std::unique_ptr<juce::dsp::Convolution> conv; std::atomic<Ready*> next { nullptr }, done { nullptr }; std::array<float, 2> gain {}; bool playing = false, fresh = true; };

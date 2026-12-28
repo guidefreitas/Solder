@@ -37,8 +37,8 @@ class Runner
 public:
     static std::shared_ptr<Runner> create (const solder::Schematic&, double hostRate, int oversampling, int maxBlock, std::vector<solder::Diagnostic>&);
 
-    /** in/out are mono, output in units of full scale. */
-    void process (const float* in, float* out, int n, const std::array<std::atomic<float>, 16>& knobs, double inputVolts, ScopeBuffer* scope, int probeNode) noexcept;
+    /** One input; output in units of full scale. right: where the second output goes; without it, out gets both sides mixed. Amps with one output give the same on both. */
+    void process (const float* in, float* out, float* right, int n, const std::array<std::atomic<float>, 16>& knobs, double inputVolts, ScopeBuffer* scope, int probeNode) noexcept;
     void snapControls (const std::array<std::atomic<float>, 16>& knobs) noexcept;
 
     struct Slot { juce::String part, label; float def = 0.5f; bool isSwitch = false; int control = -1; std::vector<int> ganged; };   // ganged: other parts with the same panel name
@@ -46,6 +46,7 @@ public:
 
     int latencySamples() const { return latency; }
     double internalRate() const { return rate; }
+    bool isStereo() const { return stereo; }                    // two outputs, one per speaker
     float outputVolts() const { return (float) fullScale; }     // volts at the probe for an output of 1.0
     enum { queued = 0, live = 1, retired = 2 };
     std::atomic<int> stage { queued };
@@ -64,7 +65,7 @@ private:
     std::array<float, 16> smooth {};
     std::vector<double> nodeTmp, nodeAcc;
     std::vector<solder::TubeReading> readTmp;
-    int factor = 2, latency = 0, tapCount = 0, tapAcc = 0;
+    int factor = 2, latency = 0, tapCount = 0, tapAcc = 0; bool stereo = false;
     double rate = 96000, fullScale = 25;
 };
 
@@ -81,7 +82,8 @@ public:
     void setOversampling (int choice);
     static int factorFor (int choice, double hostRate);
 
-    void process (const float* in, float* out, int n, double inputVolts) noexcept;
+    /** Returns true when out and right differ, false for one signal (then right, if given, is a copy). Without right, both sides are mixed into out. */
+    bool process (const float* in, float* out, int n, double inputVolts, float* right = nullptr) noexcept;
 
     std::array<std::atomic<float>, 16> knobs {};      // written from host parameters, 0..1
     std::atomic<int> probeNode { 0 };
@@ -115,7 +117,7 @@ private:
     std::atomic<Runner*> next { nullptr };
     Runner *cur = nullptr, *prev = nullptr;           // audio thread only
     int fadePos = 0, fadeLen = 1024;
-    std::vector<float> fadeBuf;
+    std::vector<float> fadeBuf, fadeRight;
     std::vector<std::shared_ptr<Runner>> alive;
     std::shared_ptr<Runner> shown;
     std::vector<solder::Diagnostic> diags;

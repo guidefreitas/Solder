@@ -17,7 +17,7 @@ struct Palette::Item : public juce::Button
         const float u = juce::jmin (6.5f, juce::jmin (area.getWidth() / (w + 1.0f), area.getHeight() / (h + 1.2f)));
         drawPartSymbol (g, p, area.getCentre() - juce::Point<float> ((float) (d.x0 + d.x1) / 2, (float) (d.y0 + d.y1) / 2 + (type == PartType::Ground ? 0.3f : 0.0f)) * u, u, theme::ink, 1.2f);
         g.setFont (theme::font (11.5f, 500)); g.setColour (theme::ink);
-        static const std::map<PartType, const char*> shortName { { PartType::OutputTransformer, "Push-pull OT" }, { PartType::Transformer, "Transformer" }, { PartType::PowerTransformer, "Power trans." }, { PartType::Pentode, "Pentode" }, { PartType::Rectifier, "Rectifier" }, { PartType::Pot, "Pot" }, { PartType::BJT, "BJT" }, { PartType::SpringTank, "Spring tank" }, { PartType::Speaker, "Speaker" }, { PartType::Optocoupler, "Optocoupler" } };
+        static const std::map<PartType, const char*> shortName { { PartType::OutputTransformer, "Push-pull OT" }, { PartType::Transformer, "Transformer" }, { PartType::PowerTransformer, "Power trans." }, { PartType::Pentode, "Pentode" }, { PartType::BucketBrigade, "Delay chip" }, { PartType::Rectifier, "Rectifier" }, { PartType::Pot, "Pot" }, { PartType::BJT, "BJT" }, { PartType::SpringTank, "Spring tank" }, { PartType::Speaker, "Speaker" }, { PartType::Optocoupler, "Optocoupler" } };
         auto it = shortName.find (type);
         g.drawText (it != shortName.end() ? it->second : d.title, r, juce::Justification::centred, false);
     }
@@ -42,7 +42,7 @@ struct Palette::Content : public juce::Component
 Palette::Palette (std::function<void (PartType)> cb) : content (std::make_unique<Content>())
 {
     static const PartType order[] = { PartType::Resistor, PartType::Capacitor, PartType::Inductor, PartType::Pot, PartType::Switch, PartType::Triode, PartType::Pentode, PartType::Rectifier, PartType::Ground, PartType::Label,
-        PartType::OutputTransformer, PartType::Transformer, PartType::PowerTransformer, PartType::VDC, PartType::VAC, PartType::Input, PartType::Output, PartType::Speaker, PartType::SpringTank, PartType::Diode, PartType::BJT, PartType::JFET, PartType::OpAmp, PartType::Optocoupler };
+        PartType::OutputTransformer, PartType::Transformer, PartType::PowerTransformer, PartType::VDC, PartType::VAC, PartType::Input, PartType::Output, PartType::Speaker, PartType::SpringTank, PartType::Diode, PartType::BJT, PartType::JFET, PartType::OpAmp, PartType::Optocoupler, PartType::BucketBrigade };
     for (auto t : order) { auto i = std::make_unique<Item> (t); i->onClick = [cb, t] { cb (t); }; content->addAndMakeVisible (*i); content->items.push_back (std::move (i)); }
     vp.setViewedComponent (content.get(), false); vp.setScrollBarsShown (true, false); vp.setScrollBarThickness (8); addAndMakeVisible (vp);
 }
@@ -301,17 +301,17 @@ void AmpPage::paint (juce::Graphics& g)
     // service tag with live tube readings, taped to the cloth
     auto run = proc.amp().engine.current();
     if (run == nullptr) { return; }
-    const int n = (int) run->tubes.size(); if (n == 0) return;
+    const int n = (int) run->tubes.size(); const juce::String notes = juce::String::fromUTF8 (proc.amp().schematic().notes.c_str()); if (n == 0 && notes.isEmpty()) return;
     const int colsN = n > 6 ? 2 : 1, rows = (n + colsN - 1) / colsN, colW = 330, rh = juce::jlimit (16, 22, (cloth.getHeight() - 82) / juce::jmax (1, rows)); auto card = juce::Rectangle<int> (colW * colsN + 30, rows * rh + 62).constrainedWithin (cloth.reduced (10)).withCentre (cloth.getCentre()).getIntersection (cloth.reduced (6));
-    const juce::String notes = juce::String::fromUTF8 (proc.amp().schematic().notes.c_str());
+    if (n == 0) card = card.withWidth (0);              // no tubes in it: just the notes
     if (notes.isNotEmpty() && cloth.getWidth() - card.getWidth() > 340)
     {
-        const int nw = juce::jmin (400, cloth.getWidth() - card.getWidth() - 60), gap = 24, x0 = cloth.getCentreX() - (card.getWidth() + gap + nw) / 2; card.setX (x0);
+        const int nw = juce::jmin (n == 0 ? 900 : 400, cloth.getWidth() - card.getWidth() - 60), gap = n == 0 ? 0 : 24, x0 = cloth.getCentreX() - (card.getWidth() + gap + nw) / 2; card.setX (x0);
         juce::AttributedString as; as.append (notes, theme::font (14.5f), theme::ink); as.setLineSpacing (1.0f); juce::TextLayout tl; tl.createLayout (as, (float) nw - 30);
-        const int nh = juce::jlimit (card.getHeight(), cloth.getHeight() - 20, (int) tl.getHeight() + 50); juce::Rectangle<int> nc (card.getRight() + gap, cloth.getCentreY() - nh / 2, nw, nh); card.setY (nc.getY());
+        const int nh = juce::jlimit (juce::jmin (card.getHeight(), cloth.getHeight() - 20), cloth.getHeight() - 20, (int) tl.getHeight() + 50); juce::Rectangle<int> nc (card.getRight() + gap, cloth.getCentreY() - nh / 2, nw, nh); card.setY (nc.getY());
         g.setColour (juce::Colours::black.withAlpha (0.3f)); g.fillRect (nc.translated (2, 3)); g.setColour (theme::paper); g.fillRect (nc); auto ni = nc.reduced (15, 10); g.setColour (theme::ink); g.setFont (theme::font (16, 600)); g.drawText ("About this circuit", ni.removeFromTop (20), juce::Justification::centredLeft); ni.removeFromTop (6); g.saveState(); g.reduceClipRegion (ni); tl.draw (g, ni.toFloat().withHeight (tl.getHeight())); g.restoreState();
     }
-    if (card.getHeight() < 70) return;
+    if (n == 0 || card.getHeight() < 70) return;
     g.setColour (juce::Colours::black.withAlpha (0.3f)); g.fillRect (card.translated (2, 3)); g.setColour (theme::paper); g.fillRect (card);
     auto in = card.reduced (15, 10); g.setColour (theme::ink); g.setFont (theme::font (16, 600)); g.drawText ("Tube readings", in.removeFromTop (20), juce::Justification::centredLeft); in.removeFromTop (20); const int top = in.getY() - 19;
     for (int c = 0; c < colsN; ++c) { const int x = in.getX() + c * colW; g.setFont (theme::font (12.5f, 500)); g.setColour (theme::inkSoft); int q = 0; for (auto* h : { "P-K volts", "mA", "watts" }) g.drawText (h, x + 98 + 66 * q++, top, 58, 18, juce::Justification::centredRight); }
