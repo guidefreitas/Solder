@@ -129,7 +129,7 @@ part R R45 136 77 r1 value=3.32k
 part GND GND 136 80 r0
 part R R46 142 73 r0 value=3.32k
 part NET NET 148 77 r2 value=EQ+
-part OPAMP U1 158 69 r0 vcc=45 vee=0 tweak="gain=5000 gbw=10e6 slew=5e6 drop=0.5 rout=100"
+part OPAMP U1 158 69 r0 vcc=45 vee=0 mains=follows tweak="gain=5000 gbw=10e6 slew=5e6 drop=0.5 rout=100"
 part NET NET 153 79 r2 value=EQ-
 part R R48 158 75 r0 value=3.32k
 part C C47 158 78 r0 value=10p
@@ -211,7 +211,7 @@ part NET NET 108 128 r3 value=HT1
 part SPK LS1 126 128 r2m re=6.46 le=0.6m fs=110 qms=6 qes=1.1 load="cabinet page" coil=lossy
 part GND GND 121 123 r0
 part OUT OUT1 126 138 r0 fs=45
-part PT T1 10 188 r0 value=342 rs=14 freq=60
+part PT T1 10 188 r0 value=345 rs=12.5 freq=60 rp=0.8
 part GND GND 14 188 r0
 part RECT D8 22 186 r0 model=Silicon
 part NET NET 46 181 r0 value=HT1
@@ -236,9 +236,9 @@ part GND GND 87 194 r0
 part NET NET 100 181 r0 value=D+
 part C C87 100 190 r1 value=30u
 part GND GND 100 194 r0
-part VAC V21 114 206 r0 value=45 rs=4 freq=60
+part VAC V21 114 206 r0 value=45.4 rs=4 freq=60 on=T1
 part GND GND 114 210 r0
-part VDC V22 120 190 r0 value=45 rs=690
+part VDC V22 120 190 r0 value=45 rs=690 mains=follows
 part NET NET 120 181 r0 value=F
 part C C96 127 190 r1 value=220u
 part GND GND 120 193 r0

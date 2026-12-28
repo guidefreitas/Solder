@@ -7,6 +7,7 @@
 // ports (18 for a Princeton) instead of the full circuit. Knobs are low-rank updates of that matrix.
 #pragma once
 #include <memory>
+#include <algorithm>
 #include <string>
 #include <vector>
 #include <map>
@@ -50,8 +51,8 @@ public:
     struct Snapshot
     {
         struct Element { double volts = 0, amps = 0; };                 // of a capacitor or inductor
-        struct Port    { double v[3] = {}, i[3] = {}, st[2] = {}, avg[4] = {}; };
-        std::vector<Element> elements; std::vector<Port> devices; std::vector<double> phases;
+        struct Port    { double v[3] = {}, i[3] = {}, st[2] = {}, avg[4] = {}, rail[2] = {}; };
+        double mains = 1, heat = 1; std::vector<Element> elements; std::vector<Port> devices; std::vector<double> phases;
         std::vector<const SpringTank*> springs; std::vector<const BucketBrigade*> buckets; std::vector<double> springOut, bucketOut; std::vector<Cone::Memory> cones;
     };
     Snapshot snapshot() const;                             // an empty one of the right size
@@ -61,6 +62,8 @@ public:
     void save (Snapshot&) const noexcept;                  // fills in the parts that this circuit has. Load it before this circuit runs again
     void load (const Snapshot&) noexcept;
     double process (double inputVolts) noexcept;
+    /** The mains voltage, 1 = what the amp is made for (a Variac). The supplies follow at once, the tubes' heaters within seconds. now: as if it had been like that for a while. */
+    void setMains (double fraction, bool now = false) noexcept;
     bool stereo() const { return outRight >= 0; }          // two power amps, each with its own speaker
     double right() const noexcept { return lastRight; }    // after process(): the second output
     void setControl (int index, double value01) noexcept;
@@ -91,13 +94,13 @@ private:
     Circuit() = default;
 
     enum class Dev { Triode, Pentode, VacDiode, Diode, BJT, JFET, OpAmp, Core, Opto, VCA };
-    struct Device { Device (Dev kd, int p) : kind (kd), port (p) {} Dev kind; int port = 0; double k[16] = {}; double st[2] = {}; std::string part; std::vector<std::string> twins; double avgV = 0, avgI = 0, avgS = 0, avgP = 0, pmax = 0; };
-    struct TriodeBatch { int port[4]; double k[36]; };          // four tubes, solved side by side: k[n * 4 + tube]
+    struct Device { Device (Dev kd, int p) : kind (kd), port (p) {} Dev kind; int port = 0; double k[16] = {}; double st[2] = {}; double rail[2] = {}; bool follows = false; std::string part; std::vector<std::string> twins; double avgV = 0, avgI = 0, avgS = 0, avgP = 0, pmax = 0; };
+    struct TriodeBatch { int port[4]; double k[40]; };          // four tubes, solved side by side: k[n * 4 + tube]
     struct Port   { int a, b; };
     struct State  { int a, b; bool inductor; double value; std::string key; double phys = 0; };
     struct VarR   { int a, b; int control; int role; double r, mid; int taper; double offR = 1e9; bool invert = false; double threshold = 0.5; int contact = 0, last = 0; };   // contact, last: rotary switch, from 0
     enum class Src { DC, AC, In, Spring, Bucket, Cone };
-    struct Source { int a, b; Src kind; double amp; double freq; int index; std::string part; };  // Norton current amp*x injected into a, out of b
+    struct Source { int a, b; Src kind; double amp; double freq; int index; std::string part; bool follows = false; };  // Norton current amp*x injected into a, out of b
     struct Cond   { int a, b; double g; };
     struct Winding{ int a, b, core; double n, r; };
     struct Spring { int senseA, senseB; double senseR, decay, gain; SpringTank dsp; double out = 0; };
@@ -111,6 +114,10 @@ private:
     bool solve (const double* p) noexcept;
     double varConductance (const VarR&) const;
     void reset() noexcept;
+    void followMains (double seconds) noexcept;
+    void applyMains() noexcept;
+    static void restRails (Device& d, double mains) noexcept { const double m = d.follows ? mains : 1; d.rail[0] = d.k[8] * m; d.rail[1] = d.k[9] * m; moveRails (d); }
+    static void moveRails (Device& d) noexcept { d.k[3] = (d.rail[0] + d.rail[1]) / 2; d.k[4] = std::max (0.05, (d.rail[0] - d.rail[1]) / 2 - d.k[10]); }
 
     Netlist nets;
     std::vector<Device> devices;
@@ -131,6 +138,7 @@ private:
 
     int nNodes = 0, nTotal = 0, nn = 0, ns = 0, nu = 0, nv = 0, no = 0, nRows = 0, nCols = 0, stride = 0, nStride = 0;
     double h = 0, theta = 0.505, sampleRate = 0, supplyRamp = 1;
+    double mainsWanted = 1, mains = 1, heat = 1; int sinceMains = 0;      // heat: how warm the heaters are, as the fraction of the mains voltage that keeps them there
 
     using Vec = std::vector<double>;
     Vec Xfull;                       // node voltages per unit injection: nTotal x (n|s|u|v)

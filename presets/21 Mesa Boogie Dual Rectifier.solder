@@ -170,7 +170,7 @@ part NET NET 108 110 r3 value=HT1
 part SPK LS1 126 110 r2m re=6.46 le=0.6m fs=110 qms=6 qes=1.1 load="cabinet page" coil=lossy
 part GND GND 121 105 r0
 part OUT OUT1 126 120 r0 fs=60
-part PT T1 8 160 r0 value=345 rs=24 freq=60
+part PT T1 8 160 r0 value=346 rs=16 freq=60 rp=1
 part GND GND 12 160 r0
 part RECT D1 22 159 r0 model=Silicon
 part SW S1 22 165 r1 knob="Tube rectifier" order=15 on=open set=closed
@@ -199,7 +199,7 @@ part R R42 94 166 r0 value=22k
 part C C34 99 170 r1 value=30u
 part GND GND 99 174 r0
 part NET NET 99 164 r0 value=E
-part VAC V20 111 172 r0 value=52.5 rs=20 freq=60
+part VAC V20 111 172 r0 value=52.9 rs=20 freq=60 on=T1
 part GND GND 111 176 r0
 part D D3 115 166 r2 model=1N4007
 part R R43 121 166 r0 value=825

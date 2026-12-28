@@ -38,11 +38,12 @@ template <class Entries> void dropGanged (Entries& e)
 class Runner
 {
 public:
-    static std::shared_ptr<Runner> create (const solder::Schematic&, double hostRate, const SimQuality&, std::vector<solder::Diagnostic>&);
+    static std::shared_ptr<Runner> create (const solder::Schematic&, double hostRate, const SimQuality&, std::vector<solder::Diagnostic>&, double mains = 1);
 
     /** One input; output in units of full scale. right: where the second output goes; without it, out gets both sides mixed. Amps with one output give the same on both. */
     void process (const float* in, float* out, float* right, int n, const std::array<std::atomic<float>, 16>& knobs, double inputVolts, ScopeBuffer* scope, int probeNode) noexcept;
     void snapControls (const std::array<std::atomic<float>, 16>& knobs) noexcept;
+    void setMains (double fraction) noexcept { circuit->setMains (fraction); }        // of the nominal mains voltage
     /** Carries on mid-note where another build of the same drawing is. */
     void takeOver (Runner&) noexcept;
     int drawing = 0;                                  // which drawing this plays: builds with the same number can take over from each other. 0: none of them
@@ -103,6 +104,9 @@ public:
     bool process (const float* in, float* out, int n, double inputVolts, float* right = nullptr) noexcept;
 
     std::array<std::atomic<float>, 16> knobs {};      // written from host parameters, 0..1
+    const std::atomic<float>* variac = nullptr;       // mains volts, where the amp has a Variac; a new build starts warmed up at this voltage
+    static constexpr double nominalMains = 120;
+    double mains() const noexcept { return variac != nullptr ? variac->load (std::memory_order_relaxed) / nominalMains : 1.0; }
     std::atomic<int> probeNode { 0 };
     ScopeBuffer scope;
     std::atomic<float> cpuLoad { 0 };

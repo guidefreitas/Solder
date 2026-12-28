@@ -1,6 +1,6 @@
 solder 1
 title "Roland JC-120 Jazz Chorus"
-notes "Stereo, like the amp: left speaker dry, right speaker chorus, mixed only in the air. The default cabinet puts a mic on each speaker, panned apart. In a mono track you hear both mixed.\n\nChannel 2 of a JC-120U, from S. Nagata's traced drawing, revision b (juggbox.blog.jp), checked against revision d. Chorus has a fixed speed and depth. Speed and Depth work only with Vibrato on, which also needs Chorus on. Then the right speaker wobbles in pitch and the left stays dry.\n\nThe chorus is the real circuit: a slow oscillator moves the clock of a 1024-stage delay chip (E-IC3) between treble boost and cut.\n\nSimplified: each power amp is one op-amp with the drawn feedback, on fixed rails set for the rated 60 W per speaker, so the supply doesn't sag. One gain stage (Q30, Q32) feeds both sides, because its twin gets the same signal. The reverb driver is folded into E-IC1A. The FET switches are plain switches. Left out: channel 1, line out, power-up muting, and the circuit that rests the oscillator when you don't play.\n\nNot on the drawing, so estimated: how delay follows the clock voltage (from the clock chip's timing parts), R119, supply voltages (from the zener ratings), transistor and op-amp data, reverb tank and speakers. Not compared with a real amp or a recording."
+notes "Stereo, like the amp: left speaker dry, right speaker chorus, mixed only in the air. The default cabinet puts a mic on each speaker, panned apart. In a mono track you hear both mixed.\n\nChannel 2 of a JC-120U, from S. Nagata's traced drawing, revision b (juggbox.blog.jp), checked against revision d. Chorus has a fixed speed and depth. Speed and Depth work only with Vibrato on, which also needs Chorus on. Then the right speaker wobbles in pitch and the left stays dry.\n\nThe chorus is the real circuit: a slow oscillator moves the clock of a 1024-stage delay chip (E-IC3) between treble boost and cut.\n\nSimplified: each power amp is one op-amp with the drawn feedback, on rails that drop from 38 to 35 V when both speakers get their rated 60 W. The preamp's supplies are regulated and stay put. One gain stage (Q30, Q32) feeds both sides, because its twin gets the same signal. The reverb driver is folded into E-IC1A. The FET switches are plain switches. Left out: channel 1, line out, power-up muting, and the circuit that rests the oscillator when you don't play.\n\nNot on the drawing, so estimated: how delay follows the clock voltage (from the clock chip's timing parts), R119, supply voltages (from the zener ratings), transistor and op-amp data, reverb tank and speakers. Not compared with a real amp or a recording."
 cab 3
 
 part IN J1 4 20 r0 rs=1k
@@ -296,7 +296,7 @@ part C C49 173 121 r0 value=0.068u
 part R R96 178 121 r0 value=6.8k
 part R R97 182 125 r1 value=68k
 part GND GND 182 128 r0
-part OPAMP PA-L 191 120 r2m model="Power amp" vcc=35 vee=-35
+part OPAMP PA-L 191 120 r2m model="Power amp" vcc=38 vee=-38 mains=follows sag=2.4 cap=2200u
 part R R88 191 112 r0 value=68k
 part R R93 186 127 r1 value=3.3k
 part C C48 186 133 r1 value=4.7u
@@ -323,7 +323,7 @@ part C C63 240 121 r0 value=0.068u
 part R R99 245 121 r0 value=6.8k
 part R R100 249 125 r1 value=68k
 part GND GND 249 128 r0
-part OPAMP PA-R 258 120 r2m model="Power amp" vcc=35 vee=-35
+part OPAMP PA-R 258 120 r2m model="Power amp" vcc=38 vee=-38 mains=follows sag=2.4 cap=2200u
 part R R89 258 112 r0 value=68k
 part R R94 253 127 r1 value=3.3k
 part C C59 253 133 r1 value=4.7u

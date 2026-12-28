@@ -187,9 +187,9 @@ static SOLDER_INLINE bool any (const I4& m) noexcept { return (m[0] | m[1] | m[2
 template <int> static SOLDER_INLINE void triodesBody (const double* k, const int* port, const double* v, double* cur, double* D) noexcept
 {
 #if SOLDER_BATCH_TRIODES
-    V4 K[9], vg, vp, sp, sg, l, ig {}, dg {};
+    V4 K[10], vg, vp, sp, sg, l, ig {}, dg {};
     std::memcpy (K, k, sizeof (K));
-    for (int j = 0; j < 4; ++j) { vg[j] = v[port[j]]; vp[j] = v[port[j] + 1]; }
+    for (int j = 0; j < 4; ++j) { vg[j] = v[port[j]] + k[36 + j]; vp[j] = v[port[j] + 1]; }
     vsoftplus (K[7] * vg, sp, sg);
     const I4 grid = sp >= 1e-9;
     if (any (grid))
@@ -305,6 +305,13 @@ std::unique_ptr<Circuit> Circuit::build (const Schematic& sch, std::vector<Diagn
         R (a, b, rs);
         c.sources.push_back ({ a, b, kind, amp / rs, f, idx, part });
     };
+    // Transformers with a primary: the mains behind the primary's resistance, which all their windings share
+    std::map<std::string, int> primaries; constexpr double line = 120;
+    for (auto& p : sch.parts) if (p.type == PartType::PowerTransformer || p.type == PartType::VAC)
+    {
+        double rp = 0, f = 60; if (! parseValue (p.get ("rp"), rp) || rp <= 0 || rp > 1e5 || ! parseValue (p.get ("freq"), f) || (p.type == PartType::VAC && ! p.get ("on").empty())) continue;
+        const int m = primaries[p.name] = c.node(); vsrc (m, 0, rp, Src::AC, line * std::sqrt (2.0), f, 0, p.name);
+    }
     auto port = [&] (int a, int b) { c.ports.push_back ({ a, b }); return (int) c.ports.size() - 1; };
 
     for (size_t idx = 0; idx < sch.parts.size() && c.ports.size() < 200; ++idx)
@@ -402,12 +409,17 @@ std::unique_ptr<Circuit> Circuit::build (const Schematic& sch, std::vector<Diagn
                 }
                 break;
             }
-            case PartType::VDC: { const double v = val ("value", -5000, 5000), rs = val ("rs", 0, 1e9); if (! bad) vsrc (nt[0], nt[1], rs, Src::DC, v, 0, 0, p.name); break; }
-            case PartType::VAC: { const double v = val ("value", 0, 5000), f = val ("freq", 0.01, 20000), rs = val ("rs", 0, 1e9); if (! bad) vsrc (nt[0], nt[1], rs, Src::AC, v * std::sqrt (2.0), f, 0, p.name); break; }
+            case PartType::VDC: { const double v = val ("value", -5000, 5000), rs = val ("rs", 0, 1e9); if (! bad) { vsrc (nt[0], nt[1], rs, Src::DC, v, 0, 0, p.name); c.sources.back().follows = p.get ("mains") == "follows"; } break; }
+            case PartType::VAC: { const double v = val ("value", 0, 5000), f = val ("freq", 0.01, 20000), rs = val ("rs", 0, 1e9); val ("rp", 0, 1e5); if (bad) break;
+                const auto on = p.get ("on"); const auto it = primaries.find (on.empty() ? p.name : on);
+                if (it != primaries.end()) { c.windings.push_back ({ nt[0], nt[1], it->second, v / line, std::max (rs, 1e-3) }); break; }
+                if (! on.empty()) warn (p, "There is no supply called " + on + " with a primary resistance, so this winding is simulated on its own.");
+                vsrc (nt[0], nt[1], rs, Src::AC, v * std::sqrt (2.0), f, 0, p.name); break; }
             case PartType::PowerTransformer:
             {
-                const double v = val ("value", 1, 5000), rs = val ("rs", 0, 1e5), f = val ("freq", 10, 1000);
+                const double v = val ("value", 1, 5000), rs = val ("rs", 0, 1e5), f = val ("freq", 10, 1000); val ("rp", 0, 1e5);
                 if (bad) break;
+                if (const auto it = primaries.find (p.name); it != primaries.end()) { for (int k = 0; k < 2; ++k) c.windings.push_back ({ nt[k], nt[k + 1], it->second, v / line, std::max (rs, 1e-3) }); break; }
                 vsrc (nt[0], nt[1], rs, Src::AC,  v * std::sqrt (2.0), f, 0, p.name);
                 vsrc (nt[2], nt[1], rs, Src::AC, -v * std::sqrt (2.0), f, 0, p.name);
                 break;
@@ -489,11 +501,12 @@ std::unique_ptr<Circuit> Circuit::build (const Schematic& sch, std::vector<Diagn
             case PartType::OpAmp:
             {
                 DeviceModel m; model (ModelKind::OpAmp, m); if (bad) break;
-                const double vcc = val ("vcc", -100, 100), vee = val ("vee", -100, 100), swing = (vcc - vee) / 2 - m.get ("drop"), rout = std::max (0.1, m.get ("rout"));
+                const double vcc = val ("vcc", -100, 100), vee = val ("vee", -100, 100), swing = (vcc - vee) / 2 - m.get ("drop"), rout = std::max (0.1, m.get ("rout")), sag = val ("sag", 0, 1e4), cap = val ("cap", 1e-6, 1);
                 if (bad) break;
                 if (swing < 0.1) { error (p, "The rails are too close together: the output has no room to move."); break; }
                 c.hasOpAmp = true; Device d (Dev::OpAmp, port (nt[0], nt[1])); port (nt[2], 0);
                 d.part = p.name; d.k[0] = 2 * pi * m.get ("gbw") / m.get ("slew"); d.k[1] = m.get ("slew"); d.k[2] = 2 * pi * m.get ("gbw") / m.get ("gain"); d.k[3] = (vcc + vee) / 2; d.k[4] = swing; d.k[5] = 1 / rout;
+                d.k[6] = sag; d.k[7] = cap; d.k[8] = vcc; d.k[9] = vee; d.k[10] = m.get ("drop"); d.follows = p.get ("mains") == "follows"; d.rail[0] = vcc; d.rail[1] = vee;
                 R (nt[2], 0, rout);
                 c.devices.push_back (d);
                 break;
@@ -594,7 +607,7 @@ std::unique_ptr<Circuit> Circuit::build (const Schematic& sch, std::vector<Diagn
     for (size_t t = 0; t < triodes.size(); t += 4)
     {
         TriodeBatch b;                                       // a short last batch repeats its last tube
-        for (size_t j = 0; j < 4; ++j) { auto& d = *triodes[std::min (t + j, triodes.size() - 1)]; b.port[j] = d.port; for (size_t k = 0; k < 9; ++k) b.k[k * 4 + j] = d.k[k]; }
+        for (size_t j = 0; j < 4; ++j) { auto& d = *triodes[std::min (t + j, triodes.size() - 1)]; b.port[j] = d.port; for (size_t k = 0; k < 10; ++k) b.k[k * 4 + j] = d.k[k]; }
         c.triodeBatches.push_back (b);
     }
 #endif
@@ -802,6 +815,7 @@ void Circuit::prepare (double fs, double th)
 void Circuit::warmUp (double seconds)
 {
     const double fs = sampleRate, th = theta;
+    setMains (mainsWanted, true);
     savePhysical();
     for (auto& s : springs) s.dsp.prepare (4000, s.decay);
     for (auto& b : buckets) b.dsp.prepare (4000, b.clock, b.limit);
@@ -870,8 +884,9 @@ void Circuit::save (Snapshot& s) const noexcept
         auto& d = devices[i]; auto& q = s.devices[(size_t) k]; const int n = std::min (3, nn - d.port);
         for (int c = 0; c < n; ++c) { q.v[c] = v[(size_t) (d.port + c)]; q.i[c] = cur[(size_t) (d.port + c)]; }        // a device with fewer ports takes its neighbour's along, and leaves them when loading
         q.st[0] = d.st[0] - (d.kind == Dev::Core ? (1 - theta) * h * q.v[0] : 0); q.st[1] = d.st[1];
-        q.avg[0] = d.avgV; q.avg[1] = d.avgI; q.avg[2] = d.avgS; q.avg[3] = d.avgP;
+        q.avg[0] = d.avgV; q.avg[1] = d.avgI; q.avg[2] = d.avgS; q.avg[3] = d.avgP; q.rail[0] = d.rail[0]; q.rail[1] = d.rail[1];
     }
+    s.mains = mains; s.heat = heat;
     for (int i = 0; i < nu; ++i) if (const int k = place.sources[(size_t) i]; k >= 0) s.phases[(size_t) k] = phase[(size_t) i];
     for (size_t i = 0; i < springs.size(); ++i) if (const int k = place.springs[i]; k >= 0) { s.springs[(size_t) k] = &springs[i].dsp; s.springOut[(size_t) k] = springs[i].out; }
     for (size_t i = 0; i < buckets.size(); ++i) if (const int k = place.buckets[i]; k >= 0) { s.buckets[(size_t) k] = &buckets[i].dsp; s.bucketOut[(size_t) k] = buckets[i].out; }
@@ -891,8 +906,9 @@ void Circuit::load (const Snapshot& s) noexcept
         auto& d = devices[i]; auto& q = s.devices[(size_t) k]; const int n = std::min (3, (i + 1 < devices.size() ? devices[i + 1].port : nn) - d.port);
         for (int c = 0; c < n; ++c) { const auto at = (size_t) (d.port + c); v[at] = vPrev[at] = vPrev2[at] = q.v[c]; cur[at] = q.i[c]; J[at] = -q.i[c]; }
         d.st[0] = q.st[0] + (d.kind == Dev::Core ? (1 - theta) * h * q.v[0] : 0); d.st[1] = q.st[1];
-        d.avgV = q.avg[0]; d.avgI = q.avg[1]; d.avgS = q.avg[2]; d.avgP = q.avg[3];
+        d.avgV = q.avg[0]; d.avgI = q.avg[1]; d.avgS = q.avg[2]; d.avgP = q.avg[3]; if (d.kind == Dev::OpAmp) { d.rail[0] = q.rail[0]; d.rail[1] = q.rail[1]; if (d.k[6] > 0) moveRails (d); }
     }
+    mains = s.mains; heat = s.heat; applyMains();
     for (int i = 0; i < nu; ++i) if (const int k = place.sources[(size_t) i]; k >= 0) phase[(size_t) i] = s.phases[(size_t) k];
     for (size_t i = 0; i < springs.size(); ++i) if (const int k = place.springs[i]; k >= 0 && s.springs[(size_t) k] != nullptr) { springs[i].dsp.takeOver (*s.springs[(size_t) k]); springs[i].out = s.springOut[(size_t) k]; }
     for (size_t i = 0; i < buckets.size(); ++i) if (const int k = place.buckets[i]; k >= 0 && s.buckets[(size_t) k] != nullptr) { buckets[i].dsp.takeOver (*s.buckets[(size_t) k]); buckets[i].out = s.bucketOut[(size_t) k]; }
@@ -911,7 +927,36 @@ void Circuit::reset() noexcept
     std::copy (snapJ.begin(), snapJ.end(), J.begin());
     std::fill (v.begin(), v.end(), 0.0); vPrev = v; vPrev2 = v;
     for (auto& k : cones) k.now = {};
-    for (auto& d : devices) { d.avgV = d.avgI = d.avgS = d.avgP = 0; if (d.kind == Dev::Core || d.kind == Dev::OpAmp) d.st[0] = d.st[1] = 0; else if (d.kind == Dev::Opto) { d.st[0] = d.k[4]; d.st[1] = 0; } }
+    for (auto& d : devices) { d.avgV = d.avgI = d.avgS = d.avgP = 0; if (d.kind == Dev::Core || d.kind == Dev::OpAmp) d.st[0] = d.st[1] = 0; else if (d.kind == Dev::Opto) { d.st[0] = d.k[4]; d.st[1] = 0; } if (d.kind == Dev::OpAmp && d.k[6] > 0) restRails (d, mains); }
+}
+
+void Circuit::setMains (double x, bool now) noexcept
+{
+    mainsWanted = std::min (2.0, std::max (0.0, x));
+    if (now) { mains = heat = mainsWanted; applyMains(); for (auto& d : devices) if (d.kind == Dev::OpAmp && d.k[6] > 0) restRails (d, mains); }
+}
+
+void Circuit::followMains (double seconds) noexcept
+{
+    auto glide = [&] (double& x, double to, double time) { x += (to - x) * (1 - std::exp (-seconds / time)); if (std::abs (to - x) < 1e-5) x = to; };
+    glide (mains, mainsWanted, 0.03); glide (heat, mains, 6.0);       // a warm cathode takes seconds to change its temperature
+    applyMains();
+}
+
+// What cooler or hotter heaters do. Near the working point it is as if the cathode's voltage had moved: 0.2 V for 20 % (Valley and Wallman, Vacuum Tube
+// Amplifiers). Well below it, the cathode can't supply the peaks: its temperature goes with the 0.4th power of the voltage, and emission falls to a third for every
+// 10 % of temperature. How much a tube can emit when fully warm, 0.1 A per watt of plate rating and 3 A for a rectifier, is an estimate.
+void Circuit::applyMains() noexcept
+{
+    const double shift = heat - 1, emission = std::pow (3.0, 10 * (std::pow (std::max (heat, 0.05), 0.4) - 1)), missing = std::min (1e6, std::max (0.0, 1 / emission - 1));
+    for (auto& d : devices)
+    {
+        if (d.kind == Dev::Triode) d.k[9] = shift;
+        else if (d.kind == Dev::Pentode) { d.k[11] = shift; d.k[12] = missing / (0.1 * d.pmax * (double) (1 + d.twins.size())); }
+        else if (d.kind == Dev::VacDiode) d.k[1] = d.k[0] > 0.1 ? 0 : missing / 3.0;          // the solid-state plug-in has no heater
+        else if (d.kind == Dev::OpAmp && d.follows && d.k[6] <= 0) restRails (d, mains);
+    }
+    for (auto& b : triodeBatches) for (int j = 0; j < 4; ++j) b.k[36 + j] = shift;
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -943,7 +988,7 @@ void Circuit::evalDevice (Device& d, const double* pv, double* i, double* Dm, in
     {
         case Dev::Triode:
         {
-            const double vg = pv[0], vp = pv[1];
+            const double vg = pv[0] + k[9], vp = pv[1];
             gridCurrent (vg, k[6], k[7], k[8], i[0], Dm[0]);
             Dm[1] = 0;
             if (vp <= 0) { i[1] = vp * 1e-9; Dm[3] = 0; Dm[4] = 1e-9; return; }
@@ -960,7 +1005,7 @@ void Circuit::evalDevice (Device& d, const double* pv, double* i, double* Dm, in
         }
         case Dev::Pentode:
         {
-            const double vg = pv[0], vp = pv[1], vs = pv[2];
+            const double vg = pv[0] + k[11], vp = pv[1], vs = pv[2];
             gridCurrent (vg, k[8], k[9], k[10], i[0], Dm[0]);
             for (int n = 1; n < 9; ++n) Dm[n] = 0;
             i[1] = vp * 1e-9; i[2] = vs * 1e-9; Dm[4] = Dm[8] = 1e-9;
@@ -977,12 +1022,18 @@ void Circuit::evalDevice (Device& d, const double* pv, double* i, double* Dm, in
             const double fs = 1 + k[7] * (1 - at * (2 / pi)), dfs = -k[7] * (2 / pi) * dat;
             i[1] += k[2] * I0 * fp;  Dm[3] = k[2] * dI * dEg * fp; Dm[4] += k[2] * I0 * dfp; Dm[5] = k[2] * dI * dEs * fp;
             i[2] += k[6] * I0 * fs;  Dm[6] = k[6] * dI * dEg * fs; Dm[7] = k[6] * I0 * dfs;  Dm[8] += k[6] * dI * dEs * fs;
+            if (k[12] > 0)      // a cool cathode runs out of electrons
+            {
+                const double q = 1 / (1 + k[12] * (i[1] + i[2])), w = q * q * k[12]; const double sum[] = { Dm[3] + Dm[6], Dm[4] + Dm[7], Dm[5] + Dm[8] };
+                for (int n = 0; n < 3; ++n) { Dm[3 + n] = Dm[3 + n] * q - i[1] * w * sum[n]; Dm[6 + n] = Dm[6 + n] * q - i[2] * w * sum[n]; }
+                i[1] *= q; i[2] *= q;
+            }
             return;
         }
         case Dev::VacDiode:
         {
             const double x = pv[0];
-            if (x > 0) { const double s = std::sqrt (x); i[0] = k[0] * x * s + 1e-9 * x; Dm[0] = 1.5 * k[0] * s + 1e-9; }
+            if (x > 0) { const double s = std::sqrt (x); i[0] = k[0] * x * s + 1e-9 * x; Dm[0] = 1.5 * k[0] * s + 1e-9; if (k[1] > 0) { const double q = 1 / (1 + k[1] * i[0]); i[0] *= q; Dm[0] *= q * q; } }
             else { i[0] = 1e-9 * x; Dm[0] = 1e-9; }
             return;
         }
@@ -1232,6 +1283,7 @@ bool Circuit::solve (const double* p) noexcept
 double Circuit::process (double in) noexcept
 {
     ++samples;
+    if (++sinceMains >= 32) { if (mains != mainsWanted || heat != mains) followMains (sinceMains * h); sinceMains = 0; }
     // Sources
     for (int i = 0; i < nu; ++i)
     {
@@ -1239,7 +1291,7 @@ double Circuit::process (double in) noexcept
         double x = 0;
         switch (s.kind)
         {
-            case Src::DC: x = s.amp * supplyRamp; break;
+            case Src::DC: x = s.amp * supplyRamp; if (s.follows) x *= mains; break;
             case Src::In: x = s.amp * in; break;
             case Src::Spring: x = s.amp * springs[(size_t) s.index].out; break;
             case Src::Bucket: x = s.amp * buckets[(size_t) s.index].out; break;
@@ -1248,7 +1300,7 @@ double Circuit::process (double in) noexcept
             {
                 double& ph = phase[(size_t) i];
                 ph += s.freq * h; if (ph >= 1) ph -= std::floor (ph);
-                x = s.amp * supplyRamp * std::sin (2 * pi * ph);
+                x = s.amp * supplyRamp * mains * std::sin (2 * pi * ph);
                 break;
             }
         }
@@ -1311,7 +1363,17 @@ double Circuit::process (double in) noexcept
     {
         const double* pv = yy + d.port; const double* pi_ = &cur[(size_t) d.port];
         if (d.kind == Dev::Core) d.st[0] += h * pv[0];      // st[0] = flux + (1-theta)*h*v, the known part of the next step's flux
-        else if (d.kind == Dev::OpAmp) { d.st[0] = -pi_[1] / d.k[5] - d.k[3]; d.st[1] = std::tanh (d.k[0] * pv[0]); }
+        else if (d.kind == Dev::OpAmp)
+        {
+            const double volts = -pi_[1] / d.k[5];
+            if (d.k[6] > 0)         // each half of the output stage empties its own filter capacitor, which refills through the supply's resistance
+            {
+                const double amps = (volts - pv[1]) * d.k[5], fill = h / (d.k[6] * d.k[7]), m = d.follows ? mains : 1;
+                for (int q = 0; q < 2; ++q) d.rail[q] = (d.rail[q] + fill * d.k[8 + q] * m - h / d.k[7] * (q == 0 ? std::max (amps, 0.0) : std::min (amps, 0.0))) / (1 + fill);
+                moveRails (d);
+            }
+            d.st[0] = volts - d.k[3]; d.st[1] = std::tanh (d.k[0] * pv[0]);
+        }
         else if (d.kind == Dev::Opto)
         {
             // The lamp strikes at one voltage and goes out when its current has nearly stopped. The gas takes about 50 us to follow.

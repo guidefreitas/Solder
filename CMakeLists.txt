@@ -115,6 +115,10 @@ if (SOLDER_BUILD_TESTS)
     target_link_libraries (solder_tests PRIVATE solder_core)
     target_compile_definitions (solder_tests PRIVATE PRESET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/presets" PEDAL_DIR="${CMAKE_CURRENT_SOURCE_DIR}/pedals")
     add_test (NAME core COMMAND solder_tests)
+    add_executable (solder_supply_tests tests/supply_tests.cpp)
+    target_link_libraries (solder_supply_tests PRIVATE solder_core)
+    target_compile_definitions (solder_supply_tests PRIVATE PRESET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/presets")
+    add_test (NAME supply COMMAND solder_supply_tests)
     # The whole plugin, against the same code that goes into the AU and VST3
     # and playing in real time without an audio device, to see how close it comes to its deadlines
     foreach (t plugin_tests:plugin_tests live:live_bench)

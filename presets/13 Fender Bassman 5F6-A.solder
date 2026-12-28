@@ -1,6 +1,6 @@
 solder 1
 title "Fender Bassman 5F6-A"
-notes "The 1958-60 tweed Bassman, a bass amp that guitarists took over and the circuit Marshall started from: 12AY7 input, cathode-follower tone stack with a middle control, long-tailed-pair phase inverter, two 5881s, GZ34, four 10-inch speakers. Link channels sends the guitar into both channels, like jumpering the inputs.\n\nComponent values are from Fender's 5F6-A schematic. Factory test voltages: B+ 432 V, screens 430 V, phase inverter supply 385 V, preamp supply 325 V, first stage plates 150 V, second stage plate and follower 180 V, phase inverter plates 235 and 230 V, bias -48 V; Fender allows +/-20%.\n\nNot on the drawing, so estimated: transformer and choke internals, and the bias tap voltage (V20, drawn as its own source; in the amp it is a tap on the high-voltage winding). The four speakers are drawn as one 2 ohm load with the data of a Jensen 10-inch."
+notes "The 1958-60 tweed Bassman, a bass amp that guitarists took over and the circuit Marshall started from: 12AY7 input, cathode-follower tone stack with a middle control, long-tailed-pair phase inverter, two 5881s, GZ34, four 10-inch speakers. Link channels sends the guitar into both channels, like jumpering the inputs.\n\nComponent values are from Fender's 5F6-A schematic. Factory test voltages: B+ 432 V, screens 430 V, phase inverter supply 385 V, preamp supply 325 V, first stage plates 150 V, second stage plate and follower 180 V, phase inverter plates 235 and 230 V, bias -48 V; Fender allows +/-20%.\n\nNot on the drawing, so estimated: transformer and choke internals, and the bias tap voltage (V20, drawn as its own winding on the same transformer; in the amp it is a tap on the high-voltage winding). The four speakers are drawn as one 2 ohm load with the data of a Jensen 10-inch."
 cab 7
 
 part IN J1 4 20 r0 rs=1k
@@ -89,7 +89,7 @@ part NET NET 108 70 r3 value=HT1
 part SPK LS1 126 70 r2m re=1.67 le=0.13m fs=97 qms=9 qes=1.76 load="cabinet page" coil=lossy
 part GND GND 121 65 r0
 part OUT OUT1 126 80 r0 fs=17
-part PT T1 8 112 r0 value=325 rs=20 freq=60
+part PT T1 8 112 r0 value=330 rs=33 freq=60 rp=2.2
 part GND GND 12 112 r0
 part RECT V6 20 110 r0 model=GZ34
 part C C14 27 120 r1 value=20u
@@ -118,7 +118,7 @@ part R R30 88 116 r0 value=15k
 part C C20 93 120 r1 value=8u
 part GND GND 93 124 r0
 part D D1 98 116 r0 model=1N4007
-part VAC V20 104 120 r0 value=44 rs=60 freq=60
+part VAC V20 104 120 r0 value=44.5 rs=60 freq=60 on=T1
 part GND GND 104 124 r0
 
 wire 6 20 10 20

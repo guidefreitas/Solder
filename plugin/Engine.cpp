@@ -2,7 +2,7 @@
 
 using namespace solder;
 
-std::shared_ptr<Runner> Runner::create (const Schematic& s, double hostRate, const SimQuality& q, std::vector<Diagnostic>& d)
+std::shared_ptr<Runner> Runner::create (const Schematic& s, double hostRate, const SimQuality& q, std::vector<Diagnostic>& d, double mains)
 {
     const int full = AmpEngine::factorFor (q.oversampling, hostRate); int factor = full, reduce = 0;
     for (int i = 0; i < juce::jmin (q.halvings, AmpEngine::maxHalvings (q.oversampling, hostRate)); ++i) { if (factor > 1) factor /= 2; else ++reduce; }
@@ -12,9 +12,9 @@ std::shared_ptr<Runner> Runner::create (const Schematic& s, double hostRate, con
     r->factor = factor;
     r->hostRate = hostRate; r->rate = hostRate * factor / (1 << reduce);
     r->fullScale = c->outputFullScale(); r->stereo = c->stereo(); const int channels = r->stereo ? 2 : 1;
-    c->prepare (r->rate);
+    c->prepare (r->rate); c->setMains (mains);
     c->warmUp (8.0);
-    if (! c->isStable()) { std::vector<Diagnostic> same; c = SplitCircuit::build (s, false, same); c->prepare (r->rate); c->warmUp (8.0); }
+    if (! c->isStable()) { std::vector<Diagnostic> same; c = SplitCircuit::build (s, false, same); c->prepare (r->rate); c->setMains (mains); c->warmUp (8.0); }
     if (c->failedSamples() > 0)
         d.push_back ({ false, "", "The solver struggled to settle this circuit. Check for shorted supplies or missing ground connections." });
 
@@ -207,8 +207,8 @@ void AmpEngine::prepare (double rate, int block, const SimQuality& q)
         hasPending = false; ++requestId;
     }
     std::vector<Diagnostic> d;
-    auto r = Runner::create (s, rate, q, d);
-    if (r == nullptr && ! spare.parts.empty()) { std::vector<Diagnostic> ignored; s = spare; number = 0; r = Runner::create (s, rate, q, ignored); }       // the last working version, at the new rate
+    auto r = Runner::create (s, rate, q, d, mains());
+    if (r == nullptr && ! spare.parts.empty()) { std::vector<Diagnostic> ignored; s = spare; number = 0; r = Runner::create (s, rate, q, ignored, mains()); }       // the last working version, at the new rate
     if (r != nullptr) { r->drawing = number; r->load = box; r->snapControls (knobs); }
     const juce::ScopedLock sl (lock); if (r != nullptr) good = s;
     finished = { r, d, requestId.load() }; hasFinished = true;
@@ -232,7 +232,7 @@ void AmpEngine::run()
         { const juce::ScopedLock sl (lock); if (hasPending) { rq = pending; hasPending = false; have = true; } }
         if (! have) { wait (-1); continue; }
         std::vector<Diagnostic> d;
-        auto r = Runner::create (rq.s, rq.rate, rq.quality, d); if (r != nullptr) { r->drawing = rq.drawing; r->load = rq.load; }
+        auto r = Runner::create (rq.s, rq.rate, rq.quality, d, mains()); if (r != nullptr) { r->drawing = rq.drawing; r->load = rq.load; }
         const juce::ScopedLock sl (lock);
         if (rq.id != requestId.load()) continue;           // something newer is on its way
         if (r != nullptr) good = rq.s;
@@ -292,6 +292,7 @@ bool AmpEngine::process (const float* in, float* out, int n, double volts, float
     if (cur == nullptr) { juce::FloatVectorOperations::clear (out, n); if (right != nullptr) juce::FloatVectorOperations::clear (right, n); return false; }
     const bool two = right != nullptr && (cur->isStereo() || (prev != nullptr && prev->isStereo()));
 
+    cur->setMains (mains()); if (prev != nullptr) prev->setMains (mains());
     const int probe = probeNode.load (std::memory_order_relaxed);
     const int node = probe > 0 && probe < (int) cur->nodeVolts.size() ? probe : 0;
     while (n > 0)

@@ -57,7 +57,7 @@ part GND GND 10 58 r0
 part C C11 19 64 r0 value=0.01u
 part R R17 31 68 r1 value=1M
 part GND GND 31 72 r0
-part PT T1 64 52 r0 value=284 rs=125 freq=60
+part PT T1 64 52 r0 value=284 rs=85 freq=60 rp=7.1
 part GND GND 68 52 r0
 part RECT V1 78 50 r0 model=EZ80
 part C C1 84 60 r1 value=32u
