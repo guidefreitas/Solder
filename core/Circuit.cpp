@@ -84,6 +84,141 @@ static constexpr auto gemv = gemvBase;
 #endif
 
 // ---------------------------------------------------------------------------------------------------
+// Solves A x = b for the Newton step. a is na x na, row-major, rows st apart (a multiple of 4, at least na). x replaces b.
+// Four pivots are taken off a row at a time, so a row passes through memory once per four. Pivots are taken from the
+// diagonal, which is nearly always safe here (A = I + D Z). Returns false where it isn't: a has then been overwritten.
+template <int> static SOLDER_INLINE bool eliminateBody (double* SOLDER_RESTRICT a, double* SOLDER_RESTRICT b, int na, int st) noexcept
+{
+    constexpr double growth = 1e3;
+    double inv[128];
+    const int w = (na + 3) & ~3;
+    for (int r = 0; r < na; ++r)
+    {
+        double* SOLDER_RESTRICT ar = a + r * st;
+        const double size = std::max (1.0, std::abs (ar[r]));      // a conducting rectifier's whole row is huge, which is harmless
+        double biggest = 0, br = b[r];
+        int c = 0;
+        for (; c + 4 <= r; c += 4)
+        {
+            const double *SOLDER_RESTRICT p0 = a + c * st, *SOLDER_RESTRICT p1 = p0 + st, *SOLDER_RESTRICT p2 = p1 + st, *SOLDER_RESTRICT p3 = p2 + st;
+            const double f0 = ar[c] * inv[c];
+            const double f1 = (ar[c+1] - f0 * p0[c+1]) * inv[c+1];
+            const double f2 = (ar[c+2] - f0 * p0[c+2] - f1 * p1[c+2]) * inv[c+2];
+            const double f3 = (ar[c+3] - f0 * p0[c+3] - f1 * p1[c+3] - f2 * p2[c+3]) * inv[c+3];
+            biggest = std::max (biggest, std::max (std::max (std::abs (f0), std::abs (f1)), std::max (std::abs (f2), std::abs (f3))));
+            br -= f0 * b[c] + f1 * b[c+1] + f2 * b[c+2] + f3 * b[c+3];
+            for (int k = c + 4; k < w; k += 4)
+                for (int j = k; j < k + 4; ++j) ar[j] = ar[j] - f0 * p0[j] - f1 * p1[j] - f2 * p2[j] - f3 * p3[j];
+        }
+        for (const int first = c; c < r; ++c)
+        {
+            const double* SOLDER_RESTRICT pc = a + c * st;
+            const double f = ar[c] * inv[c];
+            biggest = std::max (biggest, std::abs (f));
+            br -= f * b[c];
+            for (int k = first; k < w; k += 4)
+                for (int j = k; j < k + 4; ++j) ar[j] -= f * pc[j];
+        }
+        b[r] = br;
+        if (! (biggest < growth * size) || ! (std::abs (ar[r]) > 1e-9)) return false;
+        inv[r] = 1.0 / ar[r];
+    }
+    for (int r = na - 1; r >= 0; --r)
+    {
+        double t = b[r];
+        const double* ar = a + r * st;
+        for (int k = r + 1; k < na; ++k) t -= ar[k] * b[k];
+        b[r] = t * inv[r];
+    }
+    return true;
+}
+
+// The triode equations of evalDevice, four tubes at a time. It must stay in step with them.
+#if defined(__GNUC__) || defined(__clang__)
+ #define SOLDER_BATCH_TRIODES 1
+typedef double V4 __attribute__((vector_size (32)));
+typedef int64_t I4 __attribute__((vector_size (32)));
+static SOLDER_INLINE void vexp (const V4& in, V4& out) noexcept
+{
+    V4 x = in < -700.0 ? V4{} - 700.0 : in; x = x > 700.0 ? V4{} + 700.0 : x;
+    const V4 magic = V4{} + 6755399441055744.0;             // adding 1.5 * 2^52 rounds to an integer, held in the low bits
+    const V4 q = x * 1.4426950408889634 + magic, k = q - magic;
+    const V4 r = (x - k * 0.693145751953125) - k * 1.42860682030941723212e-6;
+    const V4 p = 1.0 + r * (1.0 + r * (0.5 + r * (1.0 / 6 + r * (1.0 / 24 + r * (1.0 / 120 + r * (1.0 / 720 + r * (1.0 / 5040 + r * (1.0 / 40320))))))));
+    out = p * (V4) (((I4) q + 1023) << 52);
+}
+static SOLDER_INLINE void vlog (const V4& x, V4& out) noexcept
+{
+    const I4 bits = (I4) x, magicBits = I4{} + 0x4330000000000000LL;
+    V4 e = (V4) (((bits >> 52) & 0x7ff) | magicBits) - (4503599627370496.0 + 1023.0);
+    V4 m = (V4) ((bits & 0x000fffffffffffffLL) | 0x3ff0000000000000LL);
+    const I4 big = m > 1.4142135623730951;
+    m = big ? m * 0.5 : m; e = big ? e + 1.0 : e;
+    const V4 s = (m - 1.0) / (m + 1.0), s2 = s * s;
+    out = e * 0.6931471805599453 + 2.0 * s * (1.0 + s2 * (1.0 / 3 + s2 * (1.0 / 5 + s2 * (1.0 / 7 + s2 * (1.0 / 9 + s2 * (1.0 / 11 + s2 * (1.0 / 13)))))));
+}
+static SOLDER_INLINE void vsoftplus (const V4& x, V4& sp, V4& sg) noexcept
+{
+    V4 e, l;
+    vexp (x, e);
+    vlog (1.0 + e, l);
+    sg = e / (1.0 + e);
+    sp = x > 36.0 ? x : (x < -18.0 ? e : l);
+}
+static SOLDER_INLINE bool any (const I4& m) noexcept { return (m[0] | m[1] | m[2] | m[3]) != 0; }
+#endif
+
+template <int> static SOLDER_INLINE void triodesBody (const double* k, const int* port, const double* v, double* cur, double* D) noexcept
+{
+#if SOLDER_BATCH_TRIODES
+    V4 K[9], vg, vp, sp, sg, l, ig {}, dg {};
+    std::memcpy (K, k, sizeof (K));
+    for (int j = 0; j < 4; ++j) { vg[j] = v[port[j]]; vp[j] = v[port[j] + 1]; }
+    vsoftplus (K[7] * vg, sp, sg);
+    const I4 grid = sp >= 1e-9;
+    if (any (grid))
+    {
+        const V4 q = (grid ? sp : V4{} + 1.0) / K[7];
+        vlog (q, l); vexp (K[8] * l, l);
+        ig = grid ? K[6] * l : V4{};
+        dg = grid ? K[6] * l * K[8] * sg / q : V4{};
+    }
+    // sqrt written out so that every compiler uses the vector instruction
+    const V4 q2 = K[4] + vp * vp;
+    V4 q; for (int j = 0; j < 4; ++j) q[j] = std::sqrt (q2[j]);
+    const V4 iq = 1.0 / q, ve = vg + K[5];
+    vsoftplus (K[3] * (K[0] + ve * iq), sp, sg);
+    const V4 E = vp * sp / K[3];
+    const I4 on = E >= 1e-12;                               // false for a plate at or below the cathode too
+    const V4 Es = on ? E : V4{} + 1.0;
+    vlog (Es, l); vexp (K[1] * l, l);
+    const V4 ip = on ? K[2] * l : V4{}, s = K[1] * ip / Es;
+    const V4 i1 = ip + vp * 1e-9, d3 = s * vp * sg * iq, d4 = s * (sp / K[3] - vp * vp * ve * sg * iq * iq * iq) + 1e-9;
+    for (int j = 0; j < 4; ++j)
+    {
+        double* i = cur + port[j]; double* d = D + port[j] * 3;
+        i[0] = ig[j]; i[1] = i1[j]; d[0] = dg[j]; d[1] = 0; d[3] = d3[j]; d[4] = d4[j];
+    }
+#else
+    (void) k; (void) port; (void) v; (void) cur; (void) D;
+#endif
+}
+
+#if (defined(__x86_64__) || defined(_M_X64)) && (defined(__GNUC__) || defined(__clang__))
+#define SOLDER_AVX2 __attribute__((target ("avx2,fma")))
+SOLDER_AVX2 static bool eliminateAvx2 (double* a, double* b, int na, int st) noexcept { return eliminateBody<1> (a, b, na, st); }
+SOLDER_AVX2 static void triodesAvx2 (const double* k, const int* port, const double* v, double* cur, double* D) noexcept { triodesBody<1> (k, port, v, cur, D); }
+static bool eliminateBase (double* a, double* b, int na, int st) noexcept { return eliminateBody<0> (a, b, na, st); }
+static void triodesBase (const double* k, const int* port, const double* v, double* cur, double* D) noexcept { triodesBody<0> (k, port, v, cur, D); }
+static const bool hasAvx2 = (__builtin_cpu_init(), __builtin_cpu_supports ("avx2") && __builtin_cpu_supports ("fma"));
+static const auto eliminate = hasAvx2 ? eliminateAvx2 : eliminateBase;
+static const auto evalTriodes = hasAvx2 ? triodesAvx2 : triodesBase;
+#else
+static bool eliminate (double* a, double* b, int na, int st) noexcept { return eliminateBody<0> (a, b, na, st); }
+static void evalTriodes (const double* k, const int* port, const double* v, double* cur, double* D) noexcept { triodesBody<0> (k, port, v, cur, D); }
+#endif
+
+// ---------------------------------------------------------------------------------------------------
 std::unique_ptr<Circuit> Circuit::build (const Schematic& sch, std::vector<Diagnostic>& diag)
 {
     std::unique_ptr<Circuit> cp (new Circuit());
@@ -387,6 +522,16 @@ std::unique_ptr<Circuit> Circuit::build (const Schematic& sch, std::vector<Diagn
     for (auto& ci : c.controlInfos) c.controlValues.push_back (ci.defaultValue);
     c.nn = (int) c.ports.size(); c.ns = (int) c.states.size(); c.nu = (int) c.sources.size(); c.nv = (int) c.vars.size(); c.no = 1;
     c.phase.assign ((size_t) c.nu, 0.0);
+#if SOLDER_BATCH_TRIODES
+    std::vector<const Device*> triodes;
+    for (auto& d : c.devices) if (d.kind == Dev::Triode) triodes.push_back (&d);
+    for (size_t t = 0; t < triodes.size(); t += 4)
+    {
+        TriodeBatch b;                                       // a short last batch repeats its last tube
+        for (size_t j = 0; j < 4; ++j) { auto& d = *triodes[std::min (t + j, triodes.size() - 1)]; b.port[j] = d.port; for (size_t k = 0; k < 9; ++k) b.k[k * 4 + j] = d.k[k]; }
+        c.triodeBatches.push_back (b);
+    }
+#endif
     return cp;
 }
 
@@ -489,7 +634,7 @@ void Circuit::buildMatrices (double step, double th)
 
     stride = (nRows + 7) & ~7; nStride = (nn + 7) & ~7;
     Z.assign ((size_t) (stride * nCols), 0.0);
-    Znn.assign ((size_t) (nStride * nn), 0.0); ZnnCol = Znn; zMax.assign ((size_t) nn, 0.0);
+    Znn.assign ((size_t) (nStride * nn), 0.0); ZnnCol = Znn; zAct = Znn; active.assign ((size_t) nn, 0); zMax.assign ((size_t) nn, 0.0);
     J.assign ((size_t) nCols, 0.0); Jv.assign ((size_t) nv, 0.0); y.assign ((size_t) stride, 0.0);
     v.resize ((size_t) nStride, 0.0); vPrev.resize ((size_t) nStride, 0.0); vPrev2.resize ((size_t) nStride, 0.0); cur.resize ((size_t) nStride, 0.0); tmpV.assign ((size_t) nStride, 0.0); vBase = tmpV; vStep = tmpV; vGood = tmpV; portWeight.assign ((size_t) nStride, 1.0);
     for (auto& d : devices) if (d.kind == Dev::Opto) portWeight[(size_t) d.port] = portWeight[(size_t) d.port + 1] = 0.02; else if (d.kind == Dev::Triode || d.kind == Dev::Pentode) { portWeight[(size_t) d.port + 1] = 0.02; if (d.kind == Dev::Pentode) portWeight[(size_t) d.port + 2] = 0.1; }
@@ -547,6 +692,7 @@ void Circuit::applyControls() noexcept
         }
     }
     for (int i = 0; i < nn; ++i) for (int j = 0; j < nn; ++j) ZnnCol[(size_t) (j * nStride + i)] = Znn[(size_t) (i * nStride + j)] = Z[(size_t) (j * stride + i)];
+    numActive = -1;                         // zAct is out of date
     for (int i = 0; i < nn; ++i) zMax[(size_t) i] = std::abs (Znn[(size_t) (i * nStride + i)]);
 }
 
@@ -771,13 +917,14 @@ bool Circuit::solve (const double* p) noexcept
     double* SOLDER_RESTRICT F = tmpV.data();
     double* SOLDER_RESTRICT dv = rhs.data();
     double di[128];
-    int act[128];
+    int act[128], rowPort[128], rowPorts[128];
     double prevNorm = 1e300, t = 1.0;
     constexpr int maxIter = 40, lineSearchFrom = 9;
 
     for (int it = 0; it < maxIter; ++it)
     {
-        for (auto& d : devices) evalDevice (d, &v[(size_t) d.port], &cur[(size_t) d.port], &D[(size_t) (d.port * 3)], 0);
+        for (auto& b : triodeBatches) evalTriodes (b.k, b.port, v.data(), cur.data(), D.data());
+        for (auto& d : devices) if (d.kind != Dev::Triode || triodeBatches.empty()) evalDevice (d, &v[(size_t) d.port], &cur[(size_t) d.port], &D[(size_t) (d.port * 3)], 0);
 
         for (int r = 0; r < st; ++r) F[r] = 0;
         gemv (F, ZnnCol.data(), st, n, cur.data());
@@ -799,8 +946,10 @@ bool Circuit::solve (const double* p) noexcept
             prevNorm = norm; t = 1.0;
         }
 
-        // Rows of I + D Z for the active ports
+        // Rows and columns of I + D Z for the active ports. Which ports are active seldom changes from one step to the next,
+        // so their columns of Z are kept side by side in zAct.
         int na = 0;
+        bool same = true;
         for (auto& d : devices)
         {
             const int q = d.port, m = portsOf ((int) d.kind);
@@ -810,51 +959,78 @@ bool Circuit::solve (const double* p) noexcept
                 double mag = 0;
                 for (int j = 0; j < m; ++j) mag += std::abs (dm[j]);
                 if (mag * zMax[(size_t) (q + k)] < 1e-5) continue;
-                double* SOLDER_RESTRICT ar = a + na * st;
-                const double* SOLDER_RESTRICT z0 = &Znn[(size_t) (q * st)];
-                double f = 0;
-                for (int j = 0; j < m; ++j) f -= dm[j] * F[q + j];
-                if (m == 1)      for (int c = 0; c < st; ++c) ar[c] = dm[0] * z0[c];
-                else if (m == 2) for (int c = 0; c < st; ++c) ar[c] = dm[0] * z0[c] + dm[1] * z0[c + st];
-                else             for (int c = 0; c < st; ++c) ar[c] = dm[0] * z0[c] + dm[1] * z0[c + st] + dm[2] * z0[c + 2 * st];
-                ar[q + k] += 1.0;
-                di[na] = f;
+                same = same && na < numActive && active[(size_t) na] == q + k;
+                rowPort[na] = q; rowPorts[na] = m;
                 act[na++] = q + k;
             }
         }
-        for (int r = 0; r < na; ++r) { double* ar = a + r * st; for (int c = 0; c < na; ++c) ar[c] = ar[act[c]]; }   // act[] ascending: safe in place
-
-        for (int c = 0; c < na; ++c)
+        const int w = (na + 3) & ~3;
+        double* SOLDER_RESTRICT za = zAct.data();
+        if (! same || na != numActive)
         {
-            int pr = c; double best = std::abs (a[c * st + c]);
-            for (int r = c + 1; r < na; ++r) { const double t = std::abs (a[r * st + c]); if (t > best) { best = t; pr = r; } }
-            if (! (best > 1e-30)) return false;
-            if (pr != c) { for (int k = c; k < na; ++k) std::swap (a[pr * st + k], a[c * st + k]); std::swap (di[pr], di[c]); }
-            const double inv = 1.0 / a[c * st + c];
-            const double* SOLDER_RESTRICT pc = a + c * st;
-            const double rc = di[c];
-            for (int r = c + 1; r < na; ++r)
+            for (int r = 0; r < n; ++r) { const double* z = &Znn[(size_t) (r * st)]; for (int c = 0; c < na; ++c) za[r * st + c] = z[act[c]]; }
+            for (int c = 0; c < na; ++c) active[(size_t) c] = act[c];
+            numActive = na;
+        }
+        auto buildRows = [&]
+        {
+            for (int r = 0; r < na; ++r)
             {
+                const int q = rowPort[r], m = rowPorts[r];
+                const double* dm = &D[(size_t) (act[r] * 3)];
                 double* SOLDER_RESTRICT ar = a + r * st;
-                const double f = ar[c] * inv;
-                if (std::abs (f) < 1e-13) continue;
-                for (int k = c + 1; k < na; ++k) ar[k] -= f * pc[k];
-                di[r] -= f * rc;
+                const double* SOLDER_RESTRICT z0 = za + q * st;
+                double f = 0;
+                for (int j = 0; j < m; ++j) f -= dm[j] * F[q + j];
+                if (m == 1)      for (int c = 0; c < w; ++c) ar[c] = dm[0] * z0[c];
+                else if (m == 2) for (int c = 0; c < w; ++c) ar[c] = dm[0] * z0[c] + dm[1] * z0[c + st];
+                else             for (int c = 0; c < w; ++c) ar[c] = dm[0] * z0[c] + dm[1] * z0[c + st] + dm[2] * z0[c + 2 * st];
+                ar[r] += 1.0;
+                di[r] = f;
+            }
+        };
+        buildRows();
+
+        if (! eliminate (a, di, na, st))
+        {
+            // Needs its rows swapped: start again, taking the largest pivot in each column
+            buildRows();
+            for (int c = 0; c < na; ++c)
+            {
+                int pr = c; double best = std::abs (a[c * st + c]);
+                for (int r = c + 1; r < na; ++r) { const double t = std::abs (a[r * st + c]); if (t > best) { best = t; pr = r; } }
+                if (! (best > 1e-30)) return false;
+                if (pr != c) { for (int k = c; k < na; ++k) std::swap (a[pr * st + k], a[c * st + k]); std::swap (di[pr], di[c]); }
+                const double inv = 1.0 / a[c * st + c];
+                const double* SOLDER_RESTRICT pc = a + c * st;
+                const double rc = di[c];
+                for (int r = c + 1; r < na; ++r)
+                {
+                    double* SOLDER_RESTRICT ar = a + r * st;
+                    const double f = ar[c] * inv;
+                    if (std::abs (f) < 1e-13) continue;
+                    for (int k = c + 1; k < na; ++k) ar[k] -= f * pc[k];
+                    di[r] -= f * rc;
+                }
+            }
+            for (int r = na - 1; r >= 0; --r)
+            {
+                double t = di[r];
+                const double* ar = a + r * st;
+                for (int k = r + 1; k < na; ++k) t -= ar[k] * di[k];
+                di[r] = t / ar[r];
             }
         }
-        for (int r = na - 1; r >= 0; --r)
-        {
-            double t = di[r];
-            const double* ar = a + r * st;
-            for (int k = r + 1; k < na; ++k) t -= ar[k] * di[k];
-            di[r] = t / ar[r];
-        }
         for (int r = 0; r < st; ++r) dv[r] = -F[r];
-        for (int c = 0; c < na; ++c)
         {
-            const double x = di[c];
-            const double* SOLDER_RESTRICT z = &ZnnCol[(size_t) (act[c] * st)];
-            for (int r = 0; r < st; ++r) dv[r] -= z[r] * x;
+            int c = 0;
+            for (; c + 4 <= na; c += 4)
+            {
+                const double *SOLDER_RESTRICT z0 = &ZnnCol[(size_t) (act[c] * st)], *SOLDER_RESTRICT z1 = &ZnnCol[(size_t) (act[c+1] * st)], *SOLDER_RESTRICT z2 = &ZnnCol[(size_t) (act[c+2] * st)], *SOLDER_RESTRICT z3 = &ZnnCol[(size_t) (act[c+3] * st)];
+                const double x0 = di[c], x1 = di[c+1], x2 = di[c+2], x3 = di[c+3];
+                for (int r = 0; r < st; ++r) dv[r] = dv[r] - z0[r] * x0 - z1[r] * x1 - z2[r] * x2 - z3[r] * x3;
+            }
+            for (; c < na; ++c) { const double x = di[c]; const double* SOLDER_RESTRICT z = &ZnnCol[(size_t) (act[c] * st)]; for (int r = 0; r < st; ++r) dv[r] -= z[r] * x; }
         }
 
         // Converged when the last step is small enough that the linear prediction i + D dv is exact for audio purposes.

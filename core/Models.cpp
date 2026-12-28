@@ -57,6 +57,7 @@ const std::vector<DeviceModel>& modelLibrary()
         diode ("1N4007", "Rectifier diode, 1000 V",       7.0e-9,  1.80, 0),
         diode ("1N4148", "Silicon signal diode",          4.35e-9, 1.906, 0),
         diode ("1N34A",  "Germanium signal diode",        2.0e-7,  1.30, 0),
+        diode ("BAT42",  "Small Schottky diode",          5.0e-8,  1.03, 0),
         diode ("LED Red", "Red LED",                      9.3e-20, 1.70, 0),
         { "2N3904",  ModelKind::BJT, "NPN silicon, medium gain", { {"is",6.73e-15},{"bf",300},{"br",0.74},{"n",1.0},{"pnp",0} } },
         { "2N5088",  ModelKind::BJT, "NPN silicon, high gain",   { {"is",5.91e-15},{"bf",700},{"br",1.27},{"n",1.0},{"pnp",0} } },
@@ -64,6 +65,7 @@ const std::vector<DeviceModel>& modelLibrary()
         { "BC108C",  ModelKind::BJT, "NPN silicon, later Fuzz Faces",{ {"is",1.8e-14},{"bf",500},{"br",4.0},{"n",1.0},{"pnp",0} } },
         { "2N3906",  ModelKind::BJT, "PNP silicon",              { {"is",1.41e-15},{"bf",180},{"br",4.98},{"n",1.0},{"pnp",1} } },
         { "AC128",   ModelKind::BJT, "PNP germanium",            { {"is",1.0e-6}, {"bf",85}, {"br",5.0}, {"n",1.0},{"pnp",1} } },
+        { "OC44",    ModelKind::BJT, "PNP germanium, Rangemaster", { {"is",5.0e-7}, {"bf",100},{"br",5.0}, {"n",1.0},{"pnp",1} } },
         { "J201",    ModelKind::JFET, "N-channel, Vp -0.8 V",    { {"beta",1.0e-3},{"vto",-0.8},{"lambda",0.02} } },
         { "2N5458",  ModelKind::JFET, "N-channel, Vp -3.4 V",    { {"beta",5.2e-4},{"vto",-3.4},{"lambda",0.01} } },
         { "2N5457",  ModelKind::JFET, "N-channel, Vp -1.8 V",    { {"beta",1.1e-3},{"vto",-1.8},{"lambda",0.01} } },
@@ -74,6 +76,7 @@ const std::vector<DeviceModel>& modelLibrary()
         { "LM308",   ModelKind::OpAmp, "Slow precision type, with 30 pF (RAT)",    { {"gain",3.0e5},{"gbw",1.0e6},{"slew",0.3e6},{"drop",1.0},{"rout",200} } },
         { "OP07",    ModelKind::OpAmp, "Slow precision type (later RATs)",         { {"gain",4.0e5},{"gbw",0.6e6},{"slew",0.3e6},{"drop",1.5},{"rout",60} } },
         { "LM741",   ModelKind::OpAmp, "General purpose, slow",                    { {"gain",2.0e5},{"gbw",1.0e6},{"slew",0.5e6},{"drop",1.2},{"rout",75} } },
+        { "LM386",   ModelKind::OpAmp, "Small power amplifier; add its internal feedback", { {"gain",1.0e4},{"gbw",6.0e6},{"slew",2.0e6},{"drop",0.9},{"rout",1} } },
     };
     return lib;
 }
