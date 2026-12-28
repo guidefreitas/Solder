@@ -75,9 +75,10 @@ namespace theme
             const float R = d * (big ? 0.31f : 0.36f), ang = a0 + pos * (a1 - a0);
             auto at = [&] (float an, float rad) { return juce::Point<float> (c.x + std::sin (an) * rad, c.y - std::cos (an) * rad); };
             const auto scale = big ? chalk : chalkDim;
-            for (int i = big ? 1 : 0; i <= 10; ++i)
+            const int steps = (int) s.getProperties().getWithDefault ("steps", 0);  // a rotary switch: numbered 1 to steps
+            for (int i = big ? 1 : 0; i <= (steps > 0 ? steps : 10); ++i)
             {
-                const float an = a0 + (a1 - a0) * (float) i / 10.0f;
+                const float an = a0 + (a1 - a0) * (steps > 1 ? (float) (i - 1) / (float) (steps - 1) : (float) i / 10.0f);
                 g.setColour (scale.withAlpha (s.isEnabled() ? 0.9f : 0.3f));
                 if (big) { g.setFont (font (d * 0.105f, 500)); const auto p = at (an, R * 1.42f); g.drawText (juce::String (i), juce::Rectangle<float> (24, 14).withCentre (p), juce::Justification::centred); }
                 else if (i % 5 == 0) g.drawLine ({ at (an, R * 1.16f), at (an, R * 1.34f) }, 1.2f);

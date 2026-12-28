@@ -18,6 +18,17 @@ private:
     juce::String unused, prefix, label; juce::CriticalSection lock;
 };
 
+/** Ties a slider to a panel parameter as a rotary switch: whole positions from 1 to steps. */
+inline std::unique_ptr<juce::ParameterAttachment> attachRotary (juce::RangedAudioParameter& prm, juce::Slider& s, int steps)
+{
+    s.setRange (1, steps, 1); s.setNumDecimalPlacesToDisplay (0);
+    auto a = std::make_unique<juce::ParameterAttachment> (prm, [&s, steps] (float v) { s.setValue (1 + v * (float) (steps - 1), juce::dontSendNotification); });
+    auto* p = a.get();
+    s.onDragStart = [p] { p->beginGesture(); }; s.onDragEnd = [p] { p->endGesture(); };
+    s.onValueChange = [p, &s, steps] { const auto v = (float) ((s.getValue() - 1) / (steps - 1)); if (s.isMouseButtonDown()) p->setValueAsPartOfGesture (v); else p->setValueAsCompleteGesture (v); };
+    a->sendInitialUpdate(); return a;
+}
+
 class CircuitSlot
 {
 public:
