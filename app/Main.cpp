@@ -279,7 +279,7 @@ private:
         {
             if (! juce::StringArray { "amp", "amp_cab", "pedals", "pedals_amp", "all" }.contains (capture)) return say ("capture has to be amp, amp_cab, pedals, pedals_amp or all");
             if (! capture.startsWith ("p") && capture != "all") for (int i = 0; i < SolderProcessor::numPedals; ++i) p.pedal (i).clear(); else if (! p.anyPedalOn()) return say ("No pedal is switched on.");
-            p.pedalsOnly = capture == "pedals"; p.params.getParameter ("cab")->setValueNotifyingHost (capture == "amp_cab" || capture == "all" ? 1.0f : 0.0f); p.set ("roomon", 0);        // a NAM model can't hold a room's long decay
+            p.pedalsOnly = capture == "pedals"; p.params.getParameter ("cab")->setValueNotifyingHost (capture == "amp_cab" || capture == "all" ? 1.0f : 0.0f); p.set ("roomon", 0); p.set ("autoLevel", 0);        // a model needs one fixed input level, and a NAM model can't hold a room's long decay
         }
         constexpr int B = 512; const double sr = r->sampleRate; for (auto& [what, to] : exports) { const auto res = p.exportIR (what, path (to), sr); if (res.failed()) return say (res.getErrorMessage()); }
         p.setNonRealtime (true); p.setRateAndBufferSizeDetails (sr, B); p.prepareToPlay (sr, B); for (int i = 0; i <= SolderProcessor::numPedals; ++i) if (p.slot (i).loaded()) for (auto& d : p.slot (i).engine.diagnostics()) say (p.slot (i).title() + ": " + juce::String::fromUTF8 (d.message.c_str()));
@@ -333,7 +333,7 @@ private:
                     else if (stage < 8 + (int) SolderProcessor::factoryPedals().size())
                     {
                         const int k = stage - 8; auto& all = SolderProcessor::factoryPedals();
-                        if (k == 0) { host->processor.nam.clear(); for (int i = 0; i < 2; ++i) e.loadPedal (i, all[(size_t) (i * 2)].amp, false); host->processor.pedal (1).on->setValueNotifyingHost (0.0f); e.showPage (SolderEditor::pedalsPage); gen (SignalGenerator::sine, 220, 0.05f); e.pedalPage().setGuitar (host->processor.inPeak.load() * SolderProcessor::inputVolts); shot ("pedals"); }
+                        if (k == 0) { host->processor.nam.clear(); for (int i = 0; i < 2; ++i) e.loadPedal (i, all[(size_t) (i * 2)].amp, false); host->processor.pedal (1).on->setValueNotifyingHost (0.0f); e.showPage (SolderEditor::pedalsPage); gen (SignalGenerator::sine, 220, 0.05f); auto page = [&] (const char* n) { e.pedalPage().setGuitar (host->processor.inPeak.exchange (0) * SolderProcessor::inputVolts, host->processor.rawPeak.exchange (0)); shot (n); }; page ("pedals"); p.set ("autoLevel", 1); for (int i = 0; i < 3; ++i) feed(); page ("pedals-auto"); p.set ("autoLevel", 0); }
                         e.loadPedal (2, all[(size_t) k].amp, false); e.focusOn (3); e.showPage (SolderEditor::circuitPage); e.showScope (false); v.zoomToFit();
                         juce::Timer::callAfterDelay (700, [=, this]
                         {

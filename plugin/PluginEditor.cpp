@@ -2,6 +2,8 @@
 #include "../core/Spice.h"
 using namespace solder;
 
+static const char* const inputTip = "Input trim. At 0 dB, a signal peaking at full scale hits the amp with 2 V, like a hot humbucker.";
+
 SolderEditor::SolderEditor (SolderProcessor& p) : juce::AudioProcessorEditor (p), proc (p), inA (p.params, "input", inK), outA (p.params, "output", outK), amp (p), view (p), palette ([this] (PartType t) { view.beginPlacing (t); }), inspector (p, view), parts (p, view), scope (p, view), cab (p), waveScope (p), wear (p), nam (p), pedals (p)
 {
     setLookAndFeel (&look); setWantsKeyboardFocus (true);
@@ -12,7 +14,7 @@ SolderEditor::SolderEditor (SolderProcessor& p) : juce::AudioProcessorEditor (p)
     addAndMakeVisible (ampButton); addAndMakeVisible (saveButton); addAndMakeVisible (prev); addAndMakeVisible (next);
     ampButton.onClick = [this] { menu (target(), &ampButton); }; saveButton.onClick = [this] { save (target(), false); }; prev.onClick = [this] { step (-1); }; next.onClick = [this] { step (1); }; prev.setTooltip ("Previous"); next.setTooltip ("Next"); prev.setTitle ("Previous"); next.setTitle ("Next");
     for (auto pr : { std::tuple<juce::Slider*, juce::Label*, const char*> { &inK, &inL, "Input" }, { &outK, &outL, "Output" } }) { auto [s, l, t] = pr; s->setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag); s->setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0); s->setPopupDisplayEnabled (true, true, this); s->setTextValueSuffix (" dB"); s->setDoubleClickReturnValue (true, 0); s->setTitle (t); l->setText (t, juce::dontSendNotification); l->setFont (theme::font (14)); l->setColour (juce::Label::textColourId, theme::chalkDim); l->setJustificationType (juce::Justification::centredRight); addAndMakeVisible (s); addAndMakeVisible (l); }
-    inK.setTooltip ("Input trim. At 0 dB, a signal peaking at full scale hits the amp with 2 V, like a hot humbucker."); outK.setTooltip ("Output level after the cabinet.");
+    inK.setTooltip (inputTip); outK.setTooltip ("Output level after the cabinet.");
     quality.addItemList ({ "Auto (about 96 kHz)", "2x oversampling", "4x oversampling", "8x oversampling" }, 1); quality.setTitle ("Oversampling"); quality.setTooltip ("How finely the circuit is simulated. Higher is cleaner at extreme gain and costs more CPU."); addAndMakeVisible (quality); qA = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (p.params, "quality", quality);
     addAndMakeVisible (amp); addChildComponent (circuit); addChildComponent (cab); addChildComponent (parts2); parts2.addAndMakeVisible (wear); addChildComponent (nam); addChildComponent (pedals);
     for (auto* c : { &focusC, &focusP }) { c->setTitle ("Circuit to show"); c->setTooltip ("Which circuit to show: the amp or one of the pedals"); c->onChange = [this, c] { if (c->getSelectedId() > 0) focusOn (c->getSelectedId() - 1); }; } circuit.addAndMakeVisible (focusC); parts2.addAndMakeVisible (focusP);
@@ -55,7 +57,9 @@ void SolderEditor::changeListenerCallback (juce::ChangeBroadcaster*)
 }
 void SolderEditor::timerCallback()
 {
-    auto fall = [] (float& l, std::atomic<float>& p) { l = juce::jmax (l * 0.86f, p.exchange (0.0f)); }; const float in = proc.inPeak.load(); fall (inLevel, proc.inPeak); fall (outLevel, proc.outPeak); if (pedals.isShowing()) pedals.setGuitar (in * SolderProcessor::inputVolts); repaint (meterIn); repaint (meterOut); repaint (statusArea);
+    auto fall = [] (float& l, std::atomic<float>& p) { l = juce::jmax (l * 0.86f, p.exchange (0.0f)); }; const float in = proc.inPeak.load(); fall (inLevel, proc.inPeak); fall (outLevel, proc.outPeak); const float raw = proc.rawPeak.exchange (0.0f); if (pedals.isShowing()) pedals.setGuitar (in * SolderProcessor::inputVolts, raw);
+    if (const bool manual = ! proc.autoLevelOn(); manual != inK.isEnabled()) { inK.setEnabled (manual); inL.setEnabled (manual); inK.setTooltip (manual ? inputTip : "The automatic input level on the Pedals page is setting this. Switch it off there to use this knob."); }
+    repaint (meterIn); repaint (meterOut); repaint (statusArea);
     if (statusTicks > 0 && --statusTicks == 0) status.clear();
 }
 bool SolderEditor::keyPressed (const juce::KeyPress& k)

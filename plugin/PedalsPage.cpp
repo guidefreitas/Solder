@@ -55,11 +55,15 @@ void PedalBox::paint (juce::Graphics& g)
     if (controls.empty()) { g.setColour (theme::chalkDim); g.setFont (theme::font (14.5f)); g.drawFittedText ("No controls yet. Give a pot or switch a knob name on the Circuit page.", box.reduced (30).withTrimmedBottom (80), juce::Justification::centred, 3); }
 }
 
-PedalsPage::PedalsPage (SolderProcessor& p) : proc (p) { for (int i = 0; i < SolderProcessor::numPedals; ++i) { boxes[(size_t) i] = std::make_unique<PedalBox> (p, i); addAndMakeVisible (*boxes[(size_t) i]); } }
+PedalsPage::PedalsPage (SolderProcessor& p) : proc (p), autoA (p.params, "autoLevel", autoLevel)
+{
+    autoLevel.setTooltip ("Learns how loud your guitar is and sets the input so its loudest peaks reach 0.5 V and never pass it. Soft notes stay soft. Replaces the Input knob."); addAndMakeVisible (autoLevel);
+    for (int i = 0; i < SolderProcessor::numPedals; ++i) { boxes[(size_t) i] = std::make_unique<PedalBox> (p, i); addAndMakeVisible (*boxes[(size_t) i]); }
+}
 void PedalsPage::refresh() { for (auto& b : boxes) b->refresh(); repaint(); }
 void PedalsPage::resized()
 {
-    auto r = getLocalBounds().reduced (70, 14); levelArea = r.removeFromBottom (22).expanded (60, 0); r.removeFromBottom (6); const int gap = 44, w = juce::jmin (290, (r.getWidth() - 2 * gap) / 3), h = juce::jmin (470, r.getHeight()); r = r.withSizeKeepingCentre (3 * w + 2 * gap, h); for (auto& b : boxes) { b->setBounds (r.removeFromLeft (w)); r.removeFromLeft (gap); }
+    auto r = getLocalBounds().reduced (70, 14); levelArea = r.removeFromBottom (22).expanded (60, 0); autoLevel.setBounds (levelArea.removeFromLeft (170)); levelArea.removeFromLeft (14); r.removeFromBottom (6); const int gap = 44, w = juce::jmin (290, (r.getWidth() - 2 * gap) / 3), h = juce::jmin (470, r.getHeight()); r = r.withSizeKeepingCentre (3 * w + 2 * gap, h); for (auto& b : boxes) { b->setBounds (r.removeFromLeft (w)); r.removeFromLeft (gap); }
 }
 void PedalsPage::paint (juce::Graphics& g)
 {
@@ -69,10 +73,14 @@ void PedalsPage::paint (juce::Graphics& g)
     g.setFont (theme::font (14)); g.drawText ("Guitar", a.getX() - 66, (int) y - 28, 60, 18, juce::Justification::centredRight); g.drawText ("Amp", z.getRight() + 6, (int) y - 28, 60, 18, juce::Justification::centredLeft);
     g.drawText (level, levelArea, juce::Justification::centred, true);
 }
-void PedalsPage::setGuitar (float v)
+void PedalsPage::setGuitar (float v, float raw)
 {
+    clipped = raw >= 0.99f ? 60 : juce::jmax (0, clipped - 1); const bool on = proc.autoLevelOn();
     if (v >= peak || ++held > 60) { peak = v; held = 0; }          // holds a peak for about 3 s
     const auto size = peak < 0.9995f ? juce::String (juce::roundToInt (peak * 100) * 10) + " mV" : juce::String (peak, 1) + " V";
-    const auto now = peak < 0.002f ? juce::String ("Play to see how strong your guitar's signal is.") : "Guitar: " + size + " peak. " + (peak > 1.1f ? "That's hotter than most pickups. If the pedals distort too much, turn Input down." : peak < 0.06f ? "That's weak for a guitar. If the pedals barely distort, turn Input up." : "A real guitar peaks at roughly 0.1 to 1 V, so the pedals should react as they would to one.");
+    const float db = juce::Decibels::gainToDecibels (proc.autoGain.load());
+    const auto now = on && clipped > 0 ? juce::String ("The signal is clipping before it reaches Solder. Turn down the gain on your audio interface.")
+        : on && peak >= 0.002f ? "Guitar: " + size + " peak after " + (db >= 0 ? "+" : "") + juce::String (db, 1) + " dB. " + (proc.autoLearning.load() ? "Learning your level: play as hard as you will." : db > 23.9f ? "That's as far as it goes. Turn up the gain on your audio interface." : "The loudest notes reach 0.5 V.")
+        : peak < 0.002f ? juce::String ("Play to see how strong your guitar's signal is.") : "Guitar: " + size + " peak. " + (peak > 1.1f ? "That's hotter than most pickups. If the pedals distort too much, turn Input down." : peak < 0.06f ? "That's weak for a guitar. If the pedals barely distort, turn Input up." : "A real guitar peaks at roughly 0.1 to 1 V, so the pedals should react as they would to one.");
     if (now != level) { level = now; repaint (levelArea); }
 }

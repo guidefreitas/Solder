@@ -28,6 +28,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout SolderProcessor::layout()
         for (int i = 0; i < pedalKnobs; ++i) { auto p = std::make_unique<KnobParameter> ("pedal" + n + "knob" + juce::String (i + 1), "Pedal " + n + " knob " + juce::String (i + 1), "Pedal " + n + " "); pedalParams[(size_t) (d * pedalKnobs + i)] = p.get(); l.add (std::move (p)); }
     }
     addCabinetParameters (l);
+    l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID ("autoLevel", 1), "Automatic input level", false));
     return l;
 }
 
@@ -101,7 +102,7 @@ SolderProcessor::SolderProcessor()
       params (*this, nullptr, "solder", layout())
 {
     pIn = params.getRawParameterValue ("input"); pOut = params.getRawParameterValue ("output"); pCab = params.getRawParameterValue ("cab"); pCabLevel = params.getRawParameterValue ("cabLevel");
-    pLow = params.getRawParameterValue ("lowCut"); pHigh = params.getRawParameterValue ("highCut"); pQuality = params.getRawParameterValue ("quality"); pBypass = params.getRawParameterValue ("bypass"); pSplit = params.getRawParameterValue ("splitSim");
+    pLow = params.getRawParameterValue ("lowCut"); pHigh = params.getRawParameterValue ("highCut"); pQuality = params.getRawParameterValue ("quality"); pBypass = params.getRawParameterValue ("bypass"); pSplit = params.getRawParameterValue ("splitSim"); pAuto = params.getRawParameterValue ("autoLevel");
     auto raw = [this] (const juce::String& id) { auto* p = params.getRawParameterValue (id); jassert (p != nullptr); return p; };
     pc.speaker = raw ("cabSpeaker"); pc.count = raw ("cabCount"); pc.width = raw ("cabWidth"); pc.height = raw ("cabHeight"); pc.depth = raw ("cabDepth"); pc.open = raw ("cabOpen"); pc.align = raw ("micAlign");
     for (int i = 0; i < 2; ++i) { const juce::String d (stripId[i]); pc.mic[i] = { raw (d + "type"), raw (d + "x"), raw (d + "y"), raw (d + "dist"), raw (d + "angle") }; }
@@ -170,7 +171,7 @@ void SolderProcessor::prepareToPlay (double rate, int block)
     hostRate = rate; hostBlock = block; amp().engine.setSplit (pSplit->load() > 0.5f); for (auto& q : slots) q->prepare (rate, block, (int) pQuality->load());
     work.setSize (2, block); side.setSize (3, block); dry.setSize (2, block); for (auto& q : past) q.fill (0); bypassed = pBypass->load() > 0.5f ? 1.0f : 0.0f; nam.prepare (rate, block);
     cab.prepare ({ rate, (juce::uint32) block, 2 }, cabSettings());
-    inGain.reset (rate, 0.02); outGain.reset (rate, 0.02);
+    level.prepare (rate); inGain.reset (rate, 0.02); outGain.reset (rate, 0.02);
     inGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pIn->load())); outGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
     if (juce::MessageManager::existsAndIsCurrentThread()) for (auto& q : slots) q->engine.finishNow();        // so the delay reported below is this circuit's, also for the first render
     setLatencySamples (chainLatency());
@@ -196,7 +197,9 @@ void SolderProcessor::processBlock (juce::AudioBuffer<float>& b, juce::MidiBuffe
     for (auto& q : slots) q->pullKnobs();
     inGain.setTargetValue (juce::Decibels::decibelsToGain (pIn->load())); outGain.setTargetValue (juce::Decibels::decibelsToGain (pOut->load() - 6.0f));
 
-    float pkIn = 0, pkOut = 0;
+    if (autoLevelOn() != levelling) { levelling = ! levelling; if (levelling) level.start (inGain.getCurrentValue()); else { inGain.setCurrentAndTargetValue (level.gain()); inGain.setTargetValue (juce::Decibels::decibelsToGain (pIn->load())); } }      // no jump either way
+
+    float pkIn = 0, pkOut = 0, pkRaw = 0;
     for (int pos = 0; pos < total;)
     {
         const int n = juce::jmin (total - pos, work.getNumSamples());
@@ -205,7 +208,7 @@ void SolderProcessor::processBlock (juce::AudioBuffer<float>& b, juce::MidiBuffe
         if (wantBypass == 1.0f && bypassed == 1.0f) { cab.rest(); for (int c = 0; c < outCh; ++c) b.copyFrom (c, pos, dry, juce::jmin (c, 1), 0, n); pos += n; continue; }
         juce::FloatVectorOperations::copy (m, b.getReadPointer (0, pos), n);
         if (inCh > 1) { juce::FloatVectorOperations::add (m, b.getReadPointer (1, pos), n); juce::FloatVectorOperations::multiply (m, 0.5f, n); }
-        for (int i = 0; i < n; ++i) { m[i] = juce::jlimit (-16.0f, 16.0f, std::isfinite (m[i]) ? m[i] * inGain.getNextValue() : 0.0f); pkIn = juce::jmax (pkIn, std::abs (m[i])); waves.put (0, i, m[i] * voltsAtFullScale); }
+        for (int i = 0; i < n; ++i) { const float x = std::isfinite (m[i]) ? m[i] : 0.0f; pkRaw = juce::jmax (pkRaw, std::abs (x)); m[i] = levelling ? level.process (juce::jlimit (-16.0f, 16.0f, x), autoVolts / voltsAtFullScale) : juce::jlimit (-16.0f, 16.0f, x * inGain.getNextValue()); pkIn = juce::jmax (pkIn, std::abs (m[i])); waves.put (0, i, m[i] * voltsAtFullScale); }
         float *guitar = side.getWritePointer (0), *mod = side.getWritePointer (1), *ampIn = side.getWritePointer (2); juce::FloatVectorOperations::copy (guitar, m, n);
         const int region = nam.region.load(); int late = 0; auto lat = [] (CircuitSlot& q) { const auto* now = q.engine.live(); return q.loaded() && now != nullptr ? now->latencySamples() : 0; };
         for (int i = 0; i < numPedals; ++i) { pedal (i).processPedal (m, n, voltsAtFullScale); late += lat (pedal (i)); }
@@ -241,7 +244,7 @@ void SolderProcessor::processBlock (juce::AudioBuffer<float>& b, juce::MidiBuffe
         pos += n;
     }
     auto hold = [] (std::atomic<float>& a, float v) { if (v > a.load (std::memory_order_relaxed)) a.store (v, std::memory_order_relaxed); };
-    hold (inPeak, pkIn); hold (outPeak, pkOut);
+    hold (inPeak, pkIn); hold (rawPeak, pkRaw); autoGain = level.gain(); autoLearning = levelling && level.learning(); hold (outPeak, pkOut);
 }
 
 void SolderProcessor::getStateInformation (juce::MemoryBlock& mb)

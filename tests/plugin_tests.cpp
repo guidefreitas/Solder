@@ -237,6 +237,31 @@ static void savedFileNames()
     d.getChildFile ("b.wav").create(); check (withEnding (d.getChildFile ("b"), "wav") != d.getChildFile ("b.wav"), "a file the dialog didn't ask about isn't replaced"); d.deleteRecursively();
 }
 
+static void autoLevel()
+{
+    // Plucked notes: a hard attack that rings out. Returns the peak and the loudest note of the last part, in volts, and checks the limit.
+    Rig r; r.prepare(); auto& p = *r.p; p.pedalsOnly = true; const float volts = SolderProcessor::inputVolts; double t = 0;
+    auto pluck = [&] (double seconds, float level, const juce::String& what, float hum = 0)
+    {
+        juce::AudioBuffer<float> b (2, 256); float last = 0, top = 0, jump = 0, before = 0; const int blocks = (int) (seconds * r.rate / 256);
+        for (int k = 0; k < blocks; ++k)
+        {
+            b.clear(); for (int i = 0; i < 256; ++i, t += 1 / r.rate) { const double n = std::fmod (t, 0.5), w = juce::MathConstants<double>::twoPi * t; b.setSample (0, i, level * (float) (std::exp (-n * 5) * juce::jmin (1.0, n * 1000) * (0.7 * std::sin (w * 196) + 0.3 * std::sin (w * 1180))) + hum * (float) std::sin (w * 50)); }
+            juce::AudioBuffer<float> in (b); p.processBlock (b, r.midi); for (int i = 0; i < 256; ++i) { const float y = b.getSample (0, i); top = juce::jmax (top, std::abs (y)); if (k >= blocks - 200) last = juce::jmax (last, std::abs (y)); jump = juce::jmax (jump, std::abs (y - before)); before = y; }
+        }
+        if (p.autoLevelOn()) check (top * volts <= 0.50001f, what + ": never above 0.5 V (" + juce::String (top * volts, 4) + ")"); check (jump < 0.06f, what + ": no click (step of " + juce::String (jump, 3) + ")"); return last * volts;
+    };
+    auto near = [] (float v, float want, const juce::String& what) { check (std::abs (v / want - 1) < 0.12f, what + ": " + juce::String (v, 3) + " V, expected about " + juce::String (want, 3)); };
+    ui ([&] { p.set ("autoLevel", 1); });
+    near (pluck (8, 0.08f, "weak pickup"), 0.5f, "a weak pickup is raised");
+    const float g = p.autoGain.load(); pluck (20, 0, "hum", 0.003f); check (p.autoGain.load() == g, "hum and silence don't change the gain");
+    near (pluck (5, 0.02f, "soft playing"), 0.125f, "five seconds of playing at a quarter of the level stay that soft");
+    near (pluck (4, 0.95f, "active pickup"), 0.5f, "an active pickup comes down at once"); const float hot = p.autoGain.load(); pluck (4, 0.95f, "active pickup again"); check (std::abs (p.autoGain.load() / hot - 1) < 0.03f, "and the gain then stays put");
+    pluck (1, 4.0f, "far too hot"); near (pluck (50, 0.08f, "back to the weak pickup"), 0.5f, "changing guitars is followed");
+    ui ([&] { p.set ("autoLevel", 0); }); pluck (0.5, 0.08f, "switching off"); near (pluck (2, 0.08f, "off"), 0.08f * volts * 0.93f, "switched off, the Input knob is back in charge");
+    Rig q; q.prepare(); ui ([&] { q.p->set ("autoLevel", 1); }); q.p->pedalsOnly = true; q.play (3, 0.004f); check (q.p->autoGain.load() == 1.0f, "hum alone isn't raised");
+}
+
 #if JUCE_MAC
 namespace juce { extern void initialiseNSApplication(); }        // an app gets this from JUCE; without it the message loop below returns at once
 #endif
@@ -248,7 +273,7 @@ int main (int argc, char** argv)
    #endif
     juce::ScopedJuceInitialiser_GUI gui; const juce::String only (argc > 1 ? argv[1] : "");
     std::thread t ([&] {
-        struct T { const char* n; void (*f)(); }; const T all[] = { { "units", units }, { "undoAcrossAmps", undoAcrossAmps }, { "undoKeepsKnobsWithinOneAmp", undoKeepsKnobsWithinOneAmp }, { "renamedKnobPart", renamedKnobPart }, { "editorFollowsProcessor", editorFollowsProcessor }, { "movingWires", movingWires }, { "fitShowsTheWholeDrawing", fitShowsTheWholeDrawing }, { "unsavedEditsSurviveReopening", unsavedEditsSurviveReopening }, { "stateRoundTrip", stateRoundTrip }, { "removedPedalStaysSilent", removedPedalStaysSilent }, { "unbuildableAtANewRate", unbuildableAtANewRate }, { "savedFileNames", savedFileNames }, { "bypassing", bypassing }, { "oversamplingChange", oversamplingChange }, { "ratesAndBlocks", ratesAndBlocks }, { "busLayouts", busLayouts }, { "changingAmpsWhilePlaying", changingAmpsWhilePlaying }, { "cabinets", cabinets }, { "longConvolution", longConvolution }, { "roomAfterRateChange", roomAfterRateChange }, { "damagedCircuits", damagedCircuits } };
+        struct T { const char* n; void (*f)(); }; const T all[] = { { "units", units }, { "undoAcrossAmps", undoAcrossAmps }, { "undoKeepsKnobsWithinOneAmp", undoKeepsKnobsWithinOneAmp }, { "renamedKnobPart", renamedKnobPart }, { "editorFollowsProcessor", editorFollowsProcessor }, { "movingWires", movingWires }, { "fitShowsTheWholeDrawing", fitShowsTheWholeDrawing }, { "unsavedEditsSurviveReopening", unsavedEditsSurviveReopening }, { "stateRoundTrip", stateRoundTrip }, { "removedPedalStaysSilent", removedPedalStaysSilent }, { "unbuildableAtANewRate", unbuildableAtANewRate }, { "savedFileNames", savedFileNames }, { "autoLevel", autoLevel }, { "bypassing", bypassing }, { "oversamplingChange", oversamplingChange }, { "ratesAndBlocks", ratesAndBlocks }, { "busLayouts", busLayouts }, { "changingAmpsWhilePlaying", changingAmpsWhilePlaying }, { "cabinets", cabinets }, { "longConvolution", longConvolution }, { "roomAfterRateChange", roomAfterRateChange }, { "damagedCircuits", damagedCircuits } };
         for (auto& x : all) if (juce::String (x.n).containsIgnoreCase (only)) { testName = x.n; const auto t0 = juce::Time::getMillisecondCounter(); const int f = failed; x.f(); std::cout << (failed == f ? "ok    " : "      ") << x.n << " (" << (juce::Time::getMillisecondCounter() - t0) / 1000.0 << " s)" << std::endl; }
         juce::MessageManager::getInstance()->stopDispatchLoop();
     });
