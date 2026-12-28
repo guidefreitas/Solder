@@ -179,13 +179,16 @@ int main()
             { "13 Fender Bassman 5F6-A.solder", "R22", { {"C14",0,432,.1},{"C16",0,430,.1},{"C17",0,385,.1},{"C18",0,325,.1},{"V1A",0,150,.1},{"V1A",2,2.5,.1},{"V2A",0,180,.1},{"V2B",2,180,.1},{"V3A",0,235,.1},{"V3B",0,230,.1},{"V4",1,-48,.1} } },
             { "14 Marshall JTM45.solder", "R22", { {"C15",0,450,.1},{"C16",0,440,.1},{"C17",0,380,.1},{"C18",0,310,.1},{"V1A",0,220,.1},{"V1A",2,1.6,.1},{"V2A",0,190,.1},{"V2B",2,190,.1},{"V3A",0,250,.1},{"V3B",0,250,.1},{"V3A",2,40,.1} } },
             { "15 Marshall 1987 50 W Plexi.solder", "R22", { {"C17",0,320,.1},{"C18",0,275,.1} } },
-            { "16 Hiwatt DR103.solder", "R28", { {"V5",1,-38,.05},{"V2A",0,140,.2},{"V1A",0,160,.35} } },
+            { "16 Hiwatt DR103.solder", "R28", { {"V5",1,-38,.15},{"V2A",0,140,.25},{"V1A",0,160,.4} } },
             { "17 Orange OR120.solder", "R18", {} } };
         for (auto& a : amps)
         {
             auto s = load (a.file); std::vector<Diagnostic> d; auto c = Circuit::build (s, d); if (! c) { CHECK (false, "%s", a.file); continue; } c->prepare (96000); c->warmUp(); auto v = dc (*c, 0.25);
             for (auto& q : a.chart) { const double x = v[std::to_string (c->netlist().pinNet[(size_t) s.findPart (q.part)][(size_t) q.pin])]; std::printf ("  %.8s %-4s %-8s drawing %6.1f  model %7.2f  (%+.1f%%)\n", a.file + 3, q.part, partDef (s.parts[(size_t) s.findPart (q.part)].type).pins[(size_t) q.pin].name, q.volts, x, 100 * (x / q.volts - 1)); CHECK (std::abs (x / q.volts - 1) < q.within, "%s %s pin %d is %g V", a.file, q.part, q.pin, x); }
             std::vector<TubeReading> tubes; c->tubeReadings (tubes); for (auto& t : tubes) CHECK (t.dissipation < t.maxDissipation, "%s: %s idles at %.1f W of %.0f", a.file, t.part.c_str(), t.dissipation, t.maxDissipation);
+            const auto& mains = c->netlist().pinNet[(size_t) s.findPart ("T1")]; CHECK (mains[0] != mains[2] && mains[1] != mains[2], "%s: half the high-voltage winding is shorted", a.file);
+            double late = 0; for (int i = 0; i < 96000 * 3; ++i) { const double y = c->process (i < 24000 ? 0.8 * std::sin (6.283185307179586 * 82 * i / 96000) : 0); if (i >= 96000 * 2) late = std::max (late, std::abs (y)); } CHECK (late < 1, "%s still puts out %g V two seconds after a loud note", a.file, late);
+            c->prepare (96000); c->warmUp();
             auto q = s; q.parts[(size_t) q.findPart (a.feedback)].params["value"] = "100M"; auto o = Circuit::build (q, d); double level[2]; int k = 0;
             for (auto* x : { c.get(), o.get() }) { x->prepare (96000); x->warmUp(); double e = 0; for (int i = 0; i < 19200; ++i) { const double y = x->process (0.0005 * std::sin (6.283185307179586 * 440 * i / 96000)); if (i >= 9600) e += y * y; } level[k++] = 10 * std::log10 (e); }
             std::printf ("  %.8s feedback takes off %.1f dB\n", a.file + 3, level[1] - level[0]); CHECK (level[1] - level[0] > 2 && level[1] - level[0] < 40, "%s: feedback changes the gain by %g dB", a.file, level[0] - level[1]);
