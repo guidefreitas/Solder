@@ -6,7 +6,8 @@ SolderEditor::SolderEditor (SolderProcessor& p) : juce::AudioProcessorEditor (p)
 {
     setLookAndFeel (&look); setWantsKeyboardFocus (true);
     const char* names[] = { "Pedals", "Amp", "Circuit", "Parts", "Cabinet", "NAM" };
-    for (int i = 0; i < numPages; ++i) { tabs[i].setButtonText (names[i]); tabs[i].onClick = [this, i] { showPage (i); }; addAndMakeVisible (tabs[i]); }
+    for (int i = 0; i < numPages; ++i) { tabs[i].setButtonText (names[i]); tabs[i].onClick = [this, i] { showPage (i); }; if (i != circuitPage) addAndMakeVisible (tabs[i]); }      // schematics open from the amp and pedals themselves
+    amp.onEdit = [this] { focusOn (0); showPage (circuitPage); }; tBack.onClick = [this] { showPage (proc.focused() > 0 ? pedalsPage : ampPage); }; tBack.setTooltip ("Back to the knobs");
     addAndMakeVisible (scopeButton); scopeButton.onClick = [this] { showScope (! waveScope.isVisible()); }; scopeButton.setTooltip ("Show the input and output waves"); addChildComponent (waveScope);
     addAndMakeVisible (ampButton); addAndMakeVisible (saveButton); addAndMakeVisible (prev); addAndMakeVisible (next);
     ampButton.onClick = [this] { menu (target(), &ampButton); }; saveButton.onClick = [this] { save (target(), false); }; prev.onClick = [this] { step (-1); }; next.onClick = [this] { step (1); }; prev.setTooltip ("Previous"); next.setTooltip ("Next"); prev.setTitle ("Previous"); next.setTitle ("Next");
@@ -18,7 +19,7 @@ SolderEditor::SolderEditor (SolderProcessor& p) : juce::AudioProcessorEditor (p)
     for (int i = 0; i < SolderProcessor::numPedals; ++i) { auto& b = pedals.box (i); b.onMenu = [this] (int n, juce::Component* c) { menu (proc.pedal (n), c); }; b.onEdit = [this] (int n) { focusOn (n + 1); showPage (circuitPage); }; b.onMove = [this] (int n) { proc.swapPedals (n, n + 1); }; b.onRemove = [this] (int n) { confirmDiscard (proc.pedal (n), [this, n] { if (proc.focused() == n + 1) focusOn (0); proc.pedal (n).clear(); }); }; }
     wear.onShowPart = [this] (const juce::String& n) { const int i = proc.edit().schematic().findPart (n.toStdString()); if (i >= 0) { showPage (circuitPage); view.selectPart (i, true); } };
     const char* ln[] = { "Circuit", "NAM", "Difference" }; for (int i = 0; i < 3; ++i) { listenB[i].setButtonText (ln[i]); listenB[i].onClick = [this, i] { nam.setListen (i); }; addChildComponent (listenB[i]); } nam.onChange = [this] { for (int i = 0; i < 3; ++i) { listenB[i].setVisible (proc.nam.loaded()); listenB[i].setToggleState (proc.nam.listen.load() == i, juce::dontSendNotification); } }; nam.onChange();
-    for (auto* c : std::initializer_list<juce::Component*> { &view, &palette, &inspector, &parts, &scope, &tWire, &tUndo, &tRedo, &tFit, &tVolts, &problems }) circuit.addAndMakeVisible (c);
+    for (auto* c : std::initializer_list<juce::Component*> { &view, &palette, &inspector, &parts, &scope, &tBack, &tWire, &tUndo, &tRedo, &tFit, &tVolts, &problems }) circuit.addAndMakeVisible (c);
     const char* sn[] = { "Details", "Parts list" }; for (int i = 0; i < 2; ++i) { sideTabs[i].setButtonText (sn[i]); sideTabs[i].onClick = [this, i] { side = i; sideTabs[0].setToggleState (i == 0, juce::dontSendNotification); sideTabs[1].setToggleState (i == 1, juce::dontSendNotification); inspector.setVisible (i == 0); parts.setVisible (i == 1); if (i == 1) parts.refresh(); }; circuit.addAndMakeVisible (sideTabs[i]); } sideTabs[0].setToggleState (true, juce::dontSendNotification); parts.setVisible (false);
     tWire.setTooltip ("Draw wires (W). Click to start, click to turn a corner, finish on a pin or wire."); tUndo.setTooltip ("Undo (Cmd/Ctrl-Z)"); tRedo.setTooltip ("Redo (Cmd/Ctrl-Shift-Z)"); tFit.setTooltip ("Fit the drawing in the window (0)"); tVolts.setTooltip ("Show the live average voltage of every net");
     tWire.onClick = [this] { view.setWireTool (! view.wireTool()); }; tUndo.onClick = [this] { if (proc.edit().undo()) { view.schematicChanged (false); inspector.refresh(); } }; tRedo.onClick = [this] { if (proc.edit().redo()) { view.schematicChanged (false); inspector.refresh(); } }; tFit.onClick = [this] { view.zoomToFit(); }; tVolts.setToggleState (true, juce::dontSendNotification); tVolts.onClick = [this] { view.showVoltages = ! view.showVoltages; tVolts.setToggleState (view.showVoltages, juce::dontSendNotification); view.repaint(); };
@@ -29,11 +30,13 @@ SolderEditor::SolderEditor (SolderProcessor& p) : juce::AudioProcessorEditor (p)
 }
 SolderEditor::~SolderEditor() { proc.edit().engine.probeNode = 0; proc.removeChangeListener (this); setLookAndFeel (nullptr); }
 
-void SolderEditor::showPage (int i) { page = i; juce::Component* pages[] = { &pedals, &amp, &circuit, &parts2, &cab, &nam }; for (int k = 0; k < numPages; ++k) { tabs[k].setToggleState (k == i, juce::dontSendNotification); pages[k]->setVisible (k == i); } refreshFocus(); if (i == circuitPage) view.grabKeyboardFocus(); }
+void SolderEditor::showPage (int i) { page = i; juce::Component* pages[] = { &pedals, &amp, &circuit, &parts2, &cab, &nam }; for (int k = 0; k < numPages; ++k) { pages[k]->setVisible (k == i); } refreshFocus(); if (i == circuitPage) view.grabKeyboardFocus(); }
 CircuitSlot& SolderEditor::target() { return page == circuitPage || page == partsPage ? proc.edit() : proc.amp(); }
 void SolderEditor::focusOn (int s) { proc.setFocus (s); refreshFocus(); }
 void SolderEditor::refreshFocus()
 {
+    const int lit = page != circuitPage ? page : proc.focused() > 0 ? (int) pedalsPage : (int) ampPage; for (int k = 0; k < numPages; ++k) tabs[k].setToggleState (k == lit, juce::dontSendNotification);        // a schematic belongs to the page it opened from
+    tBack.setButtonText (proc.focused() > 0 ? "< Pedals" : "< Amp");
     // The name at the top is always the circuit that Save, the arrows and the menu act on
     ampButton.setButtonText (target().title() + (target().modified ? " (edited)" : ""));
     juce::StringArray names; names.add ("Amp: " + proc.amp().title()); for (int i = 0; i < SolderProcessor::numPedals; ++i) names.add (proc.pedal (i).loaded() ? "Pedal " + juce::String (i + 1) + ": " + proc.pedal (i).title() : juce::String());
@@ -57,7 +60,7 @@ void SolderEditor::timerCallback()
 }
 bool SolderEditor::keyPressed (const juce::KeyPress& k)
 {
-    if (k.getModifiers().isCommandDown()) { const int c = juce::CharacterFunctions::toLowerCase ((juce::juce_wchar) k.getKeyCode()); if (c == 's') { save (target(), k.getModifiers().isShiftDown()); return true; } if (c >= '1' && c <= '6') { showPage (c - '1'); return true; } }
+    if (k.getModifiers().isCommandDown()) { const int c = juce::CharacterFunctions::toLowerCase ((juce::juce_wchar) k.getKeyCode()); if (c == 's') { save (target(), k.getModifiers().isShiftDown()); return true; } if (c == 'e') { if (page == ampPage) focusOn (0); showPage (page == circuitPage ? (proc.focused() > 0 ? pedalsPage : ampPage) : circuitPage); return true; } if (c >= '1' && c <= '5') { const int p[] = { pedalsPage, ampPage, partsPage, cabPage, namPageIndex }; showPage (p[c - '1']); return true; } }
     if (k.getModifiers().isAnyModifierKeyDown() == false && juce::CharacterFunctions::toLowerCase ((juce::juce_wchar) k.getKeyCode()) == 'b' && proc.nam.loaded()) { nam.setListen (proc.nam.listen.load() == NamPlayer::circuit ? NamPlayer::model : NamPlayer::circuit); return true; }
     return false;
 }
@@ -116,12 +119,12 @@ void SolderEditor::resized()
     auto r = getLocalBounds(); auto top = r.removeFromTop (52).reduced (12, 10); top.removeFromLeft (84);
     const int W = getWidth(); const bool narrow = W < 1130;
     prev.setBounds (top.removeFromLeft (26)); top.removeFromLeft (4); ampButton.setBounds (top.removeFromLeft (juce::jlimit (150, 300, W / 6))); top.removeFromLeft (4); next.setBounds (top.removeFromLeft (26)); top.removeFromLeft (6); saveButton.setBounds (top.removeFromLeft (52)); top.removeFromLeft (12);
-    for (auto& t : tabs) { t.setBounds (top.removeFromLeft (narrow ? 54 : juce::jlimit (62, 80, (W - 760) / 7))); top.removeFromLeft (2); }
+    for (auto& t : tabs) { if (&t == &tabs[circuitPage]) continue; t.setBounds (top.removeFromLeft (narrow ? 54 : juce::jlimit (62, 80, (W - 760) / 7))); top.removeFromLeft (2); }
     auto meterBox = [&] { return narrow ? juce::Rectangle<int>() : top.removeFromRight (60).withSizeKeepingCentre (56, 8); };
     meterOut = meterBox(); outK.setBounds (top.removeFromRight (40).expanded (0, 5)); outL.setBounds (top.removeFromRight (56)); top.removeFromRight (6); meterIn = meterBox(); inK.setBounds (top.removeFromRight (40).expanded (0, 5)); inL.setBounds (top.removeFromRight (48));
     auto bot = r.removeFromBottom (26); quality.setBounds (bot.removeFromRight (180).reduced (2)); scopeButton.setBounds (bot.removeFromRight (70).reduced (2)); bot.removeFromRight (16); for (int k = 2; k >= 0; --k) listenB[k].setBounds (bot.removeFromRight (74).reduced (1, 3)); statusArea = bot; if (waveScope.isVisible()) waveScope.setBounds (r.removeFromBottom (juce::jlimit (150, 260, getHeight() * 26 / 100))); amp.setBounds (r); cab.setBounds (r); circuit.setBounds (r); parts2.setBounds (r); nam.setBounds (r); pedals.setBounds (r); wear.setBounds (parts2.getLocalBounds()); focusP.setBounds (24, 14, 300, 26);
     auto c = circuit.getLocalBounds(); palette.setBounds (c.removeFromLeft (150).withTrimmedLeft (8).withTrimmedTop (4)); auto right = c.removeFromRight (290); auto st = right.removeFromTop (32).reduced (8, 3); sideTabs[0].setBounds (st.removeFromLeft (st.getWidth() / 2 - 1)); st.removeFromLeft (2); sideTabs[1].setBounds (st); auto pr = right.removeFromBottom (96); problems.setBounds (pr.reduced (8, 6)); inspector.setBounds (right); parts.setBounds (right.reduced (8, 4));
-    auto bar = c.removeFromTop (32).reduced (4, 3); for (auto* b : { &tWire, &tUndo, &tRedo, &tFit, &tVolts }) { b->setBounds (bar.removeFromLeft (b == &tVolts ? 84 : 62)); bar.removeFromLeft (4); } focusC.setBounds (bar.removeFromRight (juce::jmin (260, bar.getWidth())));
+    auto bar = c.removeFromTop (32).reduced (4, 3); for (auto* b : { &tBack, &tWire, &tUndo, &tRedo, &tFit, &tVolts }) { b->setBounds (bar.removeFromLeft (b == &tVolts || b == &tBack ? 74 : c.getWidth() < 600 ? 44 : 60)); bar.removeFromLeft (b == &tBack ? 12 : 4); } focusC.setBounds (bar.removeFromRight (juce::jmin (260, bar.getWidth())));
     if (scope.isVisible()) { scope.setBounds (c.removeFromBottom (juce::jlimit (100, 170, getHeight() / 5))); c.removeFromBottom (4); } view.setBounds (c);
 }
 void SolderEditor::paint (juce::Graphics& g)

@@ -28,6 +28,6 @@ private:
     juce::TextButton tabs[6], listenB[3], scopeButton { "Scope" }, ampButton, saveButton { "Save" }, prev { "<" }, next { ">" };
     juce::Slider inK, outK; juce::Label inL, outL; juce::AudioProcessorValueTreeState::SliderAttachment inA, outA; juce::ComboBox quality; std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> qA;
     AmpPage amp; juce::Component circuit; SchematicView view; Palette palette; Inspector inspector; PartsTable parts; ScopeView scope; CabPage cab; WaveScope waveScope; WearPage wear; NamPage nam; PedalsPage pedals; juce::ComboBox focusC, focusP; juce::Component parts2;
-    juce::TextButton tWire { "Wire" }, tUndo { "Undo" }, tRedo { "Redo" }, tFit { "Fit" }, tVolts { "Voltages" }, sideTabs[2]; juce::TextEditor problems;
+    juce::TextButton tBack { "< Amp" }, tWire { "Wire" }, tUndo { "Undo" }, tRedo { "Redo" }, tFit { "Fit" }, tVolts { "Voltages" }, sideTabs[2]; juce::TextEditor problems;
     int page = 1, lastFocus = 0, side = 0; juce::String status; bool statusError = false; int statusTicks = 0; float inLevel = 0, outLevel = 0; std::unique_ptr<juce::FileChooser> chooser; std::string lastTitle; juce::Rectangle<int> meterIn, meterOut, statusArea; bool wasBuilding = false;
 };

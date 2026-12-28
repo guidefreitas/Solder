@@ -240,7 +240,7 @@ void ScopeView::paint (juce::Graphics& g)
 }
 
 // ------------------------------------------------------------------------------------------- Amp page
-AmpPage::AmpPage (SolderProcessor& p) : proc (p) { rebuild(); startTimerHz (8); }
+AmpPage::AmpPage (SolderProcessor& p) : proc (p) { circuit.setTooltip ("See and change this amp's schematic"); circuit.onClick = [this] { if (onEdit) onEdit(); }; addAndMakeVisible (circuit); rebuild(); startTimerHz (8); }
 void AmpPage::timerCallback() { if (isShowing()) repaint (cloth); }
 void AmpPage::rebuild()
 {
@@ -268,7 +268,7 @@ void AmpPage::rebuild()
 void AmpPage::resized()
 {
     auto r = getLocalBounds().reduced (24, 20); if (r.isEmpty()) return;
-    const int rowsN = controls.size() > 8 ? 2 : 1; panel = r.removeFromTop (juce::jlimit (150, 330, (int) ((float) getHeight() * (rowsN == 2 ? 0.55f : 0.4f)))); r.removeFromTop (14); cloth = r;
+    const int rowsN = controls.size() > 8 ? 2 : 1; panel = r.removeFromTop (juce::jlimit (150, 330, (int) ((float) getHeight() * (rowsN == 2 ? 0.55f : 0.4f)))); r.removeFromTop (14); cloth = r; circuit.setBounds (panel.getRight() - 136, panel.getY() + 10, 76, 30);
     auto a = panel.reduced (30, 14).withTrimmedTop (34); const int perRow = (int) std::ceil ((double) controls.size() / rowsN); const int rh = a.getHeight() / rowsN;
     for (size_t i = 0; i < controls.size(); ++i)
     {
@@ -283,7 +283,7 @@ void AmpPage::paint (juce::Graphics& g)
     g.fillAll (theme::enamel);
     {   // control panel
         auto p = panel.toFloat(); g.setGradientFill ({ juce::Colour (0xff101214), p.getTopLeft(), juce::Colour (0xff1b1e21), p.getBottomLeft(), false }); g.fillRoundedRectangle (p, 4); g.setColour (juce::Colour (0xff8d9296)); g.drawRoundedRectangle (p.reduced (1), 4, 1.4f);
-        g.setColour (theme::chalk); g.setFont (theme::font (22, 600)); g.drawText (juce::String::fromUTF8 (proc.amp().schematic().title.c_str()), panel.withTrimmedLeft (22).withTrimmedTop (12).withHeight (26).withTrimmedRight (60), juce::Justification::centredLeft, true);
+        g.setColour (theme::chalk); g.setFont (theme::font (22, 600)); g.drawText (juce::String::fromUTF8 (proc.amp().schematic().title.c_str()), panel.withTrimmedLeft (22).withTrimmedTop (12).withHeight (26).withTrimmedRight (150), juce::Justification::centredLeft, true);
         const juce::Point<float> j (p.getRight() - 30, p.getY() + 25); g.setGradientFill ({ juce::Colour (0xffffb494), j.x - 3, j.y - 4, theme::jewel.darker (0.3f), j.x + 6, j.y + 8, true }); g.fillEllipse (j.x - 8, j.y - 8, 16, 16); g.setColour (juce::Colour (0xffb9bec2)); g.drawEllipse (j.x - 9, j.y - 9, 18, 18, 2);
         g.setFont (theme::font (16, 600)); g.setColour (theme::chalk);
         for (auto& c : controls) { auto b = (c.knob ? c.knob->getBounds() : c.toggle->getBounds()); auto t = juce::Rectangle<int> (150, 20).withCentre ({ b.getCentreX(), 0 }); const int base = controls.size() > 8 ? b.getBottom() + 11 : panel.getBottom() - 25; g.drawText (c.name, t.withCentre ({ b.getCentreX(), base }), juce::Justification::centred, true); }

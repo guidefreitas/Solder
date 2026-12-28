@@ -71,7 +71,7 @@ On Linux or Windows: `cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --
 
 ## Using it
 
-**Pedals** is the pedalboard. **Amp** has the panel controls of the loaded amp and live tube readings. **Circuit** is the schematic; the menu at its top right picks the amp or one of the pedals, on the Parts page too. **Parts** and **NAM** are described below. **Cabinet** loads impulse responses (WAV, AIFF, FLAC; drag and drop works).
+**Pedals** is the pedalboard. **Amp** has the panel controls of the loaded amp and live tube readings. The **Circuit** button on the amp and on each pedal opens its schematic (`Cmd-E` goes there and back). The menu at the schematic's top right switches between the amp and the pedals; the Parts page has the same menu. **Parts** and **NAM** are described below. **Cabinet** loads impulse responses (WAV, AIFF, FLAC; drag and drop works).
 
 Editing a circuit:
 
