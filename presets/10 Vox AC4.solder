@@ -1,0 +1,182 @@
+solder 1
+title "Vox AC4"
+notes "Early-1960s 4 W practice amp, single-ended Class A: one EL84 driven straight from an EF86 pentode, with no phase inverter and no negative feedback. EZ80 rectifier.\n\nVibrato (really tremolo) feeds the oscillator's signal into the EF86's cathode through R9. The same current sets the EF86's bias, even with Vibrato off.\n\nComponent values are from Vox drawing V-1-1, the US version. Its voltages: supplies 270 and 260 V, EF86 plate 215 V and cathode 2.7 V, EL84 cathode 8.5 V, oscillator plate 145-165 V and cathode 1.7 V.\n\nEstimated: transformer internals (T1, T2), pot tapers and speaker (LS1). T1 is set to give the printed 270 V. The drawing marks the footswitch's grounded side ON, but grounding it stops the oscillator, so here ON opens it."
+cab 0
+
+part IN J1 4 20 r0 rs=1k
+part R R1 11 20 r0 value=100k
+part R R4 16 24 r1 value=1M
+part GND GND 16 28 r0
+part PENTODE V2 22 20 r0 model=EF86
+part R R6 22 12 r1 value=220k
+part R R7 22 28 r1 value=1.5k
+part C C3 26 28 r1 value=25u
+part GND GND 22 32 r0
+part NET NET 19 27 r2 value=VIB
+part R R8 33 12 r1 value=5.6M
+part NET NET 27 8 r0 value=PRE
+part C C4 33 24 r1 value=0.1u
+part GND GND 33 28 r0
+part C C6 39 16 r0 value=0.047u
+part C C8 47 20 r1 value=0.001u
+part POT R11 47 26 r3 value=1M taper=audio mid=15 knob=Tone order=2 set=7
+part GND GND 47 31 r0
+part POT R13 56 20 r3m value=1M taper=audio mid=15 knob=Volume order=1 set=8
+part GND GND 56 25 r0
+part R R16 64 20 r0 value=6.8k
+part PENTODE V4 72 20 r0 model=EL84
+part R R20 72 28 r1 value=150
+part C C12 76 28 r1 value=25u
+part GND GND 72 32 r0
+part XFMR T2 84 16 r0 zp=5k zs=3 lp=8 ll=20m rp=300 rs=0.3 cp=300p watts=5 fsat=90
+part NET NET 80 20 r2 value=B+
+part GND GND 90 20 r0
+part SPK LS1 96 16 r0 re=2.6 le=0.2m fs=110 qms=6 qes=1.5
+part OUT OUT1 96 9 r0 fs=8
+part TRIODE V3B 36 54 r0 model=12AX7
+part R R10 36 46 r1 value=220k
+part R R12 36 62 r1 value=3.3k
+part C C7 40 62 r1 value=25u
+part GND GND 36 66 r0
+part TRIODE V3A 50 50 r0 model=12AX7
+part NET NET 43 42 r0 value=B+
+part R R9 50 57 r1 value=100k
+part NET NET 50 61 r2 value=VIB
+part C C9 28 50 r0 value=0.02u
+part C C10 17 50 r0 value=0.01u
+part POT R15 21 54 r3m value=1M taper=linear knob=Speed order=4 set=6
+part GND GND 21 58 r0
+part R R14 26 57 r1 value=220k
+part GND GND 26 60 r0
+part SW SW2 4 54 r1 knob=Vibrato order=3 set=closed on=open
+part GND GND 4 58 r0
+part R R18 10 46 r1 value=10M
+part NET NET 10 42 r0 value=PRE
+part R R19 10 54 r1 value=1M
+part GND GND 10 58 r0
+part C C11 19 64 r0 value=0.01u
+part R R17 31 68 r1 value=1M
+part GND GND 31 72 r0
+part PT T1 64 52 r0 value=284 rs=125 freq=60
+part GND GND 68 52 r0
+part RECT V1 78 50 r0 model=EZ80
+part C C1 84 60 r1 value=32u
+part GND GND 84 64 r0
+part NET NET 84 54 r0 value=HT1
+part C C2 94 60 r1 value=32u
+part GND GND 94 64 r0
+part NET NET 94 54 r0 value=B+
+part C C5 104 60 r1 value=8u
+part GND GND 104 64 r0
+part NET NET 104 54 r0 value=PRE
+part R R3 89 56 r0 value=1k
+part R R5 99 56 r0 value=22k
+
+wire 6 20 9 20
+wire 13 20 19 20
+wire 16 20 16 22
+wire 16 26 16 28
+wire 22 8 22 10
+wire 22 14 22 17
+wire 22 23 22 26
+wire 22 25 26 25
+wire 26 25 26 26
+wire 26 30 26 31
+wire 26 31 22 31
+wire 22 30 22 31
+wire 22 31 22 32
+wire 22 25 19 25
+wire 19 25 19 27
+wire 25 20 33 20
+wire 22 8 33 8
+wire 33 8 33 10
+wire 33 14 33 22
+wire 33 26 33 28
+wire 22 16 37 16
+wire 41 16 56 16
+wire 56 16 56 18
+wire 47 16 47 18
+wire 47 22 47 24
+wire 49 26 49 29
+wire 49 29 47 29
+wire 47 28 47 31
+wire 56 22 56 25
+wire 58 20 62 20
+wire 66 20 69 20
+wire 72 23 72 26
+wire 72 25 76 25
+wire 76 25 76 26
+wire 76 30 76 31
+wire 76 31 72 31
+wire 72 30 72 31
+wire 72 31 72 32
+wire 72 17 72 14
+wire 72 14 82 14
+wire 75 20 80 20
+wire 82 18 80 18
+wire 80 18 80 20
+wire 86 14 90 14
+wire 90 14 90 15
+wire 90 15 94 15
+wire 86 18 90 18
+wire 90 18 90 17
+wire 90 17 94 17
+wire 90 18 90 20
+wire 90 14 90 9
+wire 90 9 94 9
+wire 36 42 36 44
+wire 36 48 36 51
+wire 36 57 36 60
+wire 36 59 40 59
+wire 40 59 40 60
+wire 40 64 40 65
+wire 40 65 36 65
+wire 36 64 36 65
+wire 36 65 36 66
+wire 36 50 47 50
+wire 36 42 50 42
+wire 50 42 50 47
+wire 50 53 50 55
+wire 50 59 50 61
+wire 36 50 30 50
+wire 26 50 19 50
+wire 15 50 10 50
+wire 10 50 4 50
+wire 4 50 4 52
+wire 21 50 21 52
+wire 21 56 21 58
+wire 23 54 26 54
+wire 26 54 26 55
+wire 26 59 26 60
+wire 4 56 4 58
+wire 10 42 10 44
+wire 10 48 10 52
+wire 10 56 10 58
+wire 15 50 15 64
+wire 15 64 17 64
+wire 21 64 31 64
+wire 33 54 31 54
+wire 31 54 31 66
+wire 31 70 31 72
+wire 66 49 68 49
+wire 68 49 68 44
+wire 68 44 77 44
+wire 77 44 77 47
+wire 66 55 70 55
+wire 70 55 70 45
+wire 70 45 79 45
+wire 79 45 79 47
+wire 66 52 68 52
+wire 78 53 78 56
+wire 78 56 87 56
+wire 84 56 84 58
+wire 84 62 84 64
+wire 84 54 84 56
+wire 94 56 94 58
+wire 94 62 94 64
+wire 94 54 94 56
+wire 104 56 104 58
+wire 104 62 104 64
+wire 104 54 104 56
+wire 91 56 97 56
+wire 101 56 104 56

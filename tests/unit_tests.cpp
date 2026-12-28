@@ -63,7 +63,7 @@ int main()
         s.unit = { 37, 0, 10, true }; applyUnit (s, &ch); for (auto& c : ch) if (c.what == "Emission") CHECK (c.percent < -5, "old tube %s gained emission", c.part.c_str());
         s.unit = { 5, 5, 5, true }; const auto only = applyUnit (s, &ch, "V4"); CHECK (ch.size() == 1 && ch[0].part == "V4", "varying one part changed %d", (int) ch.size());
     }
-    for (auto* f : { "01 Fender Princeton AA964.solder", "02 Fender Princeton Reverb AA1164.solder", "03 Fender Champ 5F1.solder", "04 Marshall JCM800 2203.solder", "05 Vox AC30 Top Boost.solder", "06 Fender Twin 5F8-A.solder", "07 Marshall 1959 Slash SIR 34-36.solder", "09 Fender 65 Deluxe Reverb AB763.solder" })
+    for (auto* f : { "01 Fender Princeton AA964.solder", "02 Fender Princeton Reverb AA1164.solder", "03 Fender Champ 5F1.solder", "04 Marshall JCM800 2203.solder", "05 Vox AC30 Top Boost.solder", "06 Fender Twin 5F8-A.solder", "07 Marshall 1959 Slash SIR 34-36.solder", "09 Fender 65 Deluxe Reverb AB763.solder", "10 Vox AC4.solder" })
     {
         const auto s = load (f); const auto ref = testPhrase (s); std::string line;
         for (auto un : { Unit { 1, 5, 0, true }, Unit { 2, 5, 0, true }, Unit { 3, 10, 10, true }, Unit { 4, 0, 10, true } })
@@ -76,7 +76,7 @@ int main()
         std::printf ("%-46s vs drawing:%s\n", f, line.c_str());
     }
 
-    const char* files[] = { "01 Fender Princeton AA964.solder", "02 Fender Princeton Reverb AA1164.solder", "03 Fender Champ 5F1.solder", "08 Starter - one gain stage.solder", "04 Marshall JCM800 2203.solder", "05 Vox AC30 Top Boost.solder", "06 Fender Twin 5F8-A.solder", "07 Marshall 1959 Slash SIR 34-36.solder", "09 Fender 65 Deluxe Reverb AB763.solder" };
+    const char* files[] = { "01 Fender Princeton AA964.solder", "02 Fender Princeton Reverb AA1164.solder", "03 Fender Champ 5F1.solder", "08 Starter - one gain stage.solder", "04 Marshall JCM800 2203.solder", "05 Vox AC30 Top Boost.solder", "06 Fender Twin 5F8-A.solder", "07 Marshall 1959 Slash SIR 34-36.solder", "09 Fender 65 Deluxe Reverb AB763.solder", "10 Vox AC4.solder" };
     for (auto* f : files)
     {
         auto s = load (f); Schematic t; std::string e; CHECK (Schematic::fromText (s.toText(), t, e) && t.toText() == s.toText(), "round trip %s", f);
@@ -151,6 +151,17 @@ int main()
         // The channel switch moves the guitar: only the channel it's plugged into may pass it
         auto level = [&] { double e = 0; for (int i = 0; i < 9600; ++i) { const double y = c->process (0.01 * std::sin (2 * pi * 1000 * i / fs)); if (i >= 4800) e += y * y; } return 10 * std::log10 (e / 4800); };
         set ("Volume", 0); set ("Normal volume", 0.5); c->applyControls(); const double off = level(); set ("Normal channel", 1); c->applyControls(); level(); const double on = level(); CHECK (on > off + 25, "normal channel: %.1f dB on, %.1f dB off", on, off);
+    }
+    {   // Vox AC4: the voltages printed on drawing V-1-1. C2, the 270 V supply, is what T1 was set by; the rest follow from the circuit
+        auto s = load ("10 Vox AC4.solder"); std::vector<Diagnostic> d; auto c = Circuit::build (s, d); c->prepare (96000); c->warmUp(); auto v = dc (*c);
+        struct { const char* part; int pin; double volts; } chart[] = { {"C2",0,270},{"C5",0,260},{"V2",0,215},{"V2",2,2.7},{"V4",2,8.5},{"V3B",0,155},{"V3B",2,1.7} };
+        for (auto& q : chart) { const double x = v[std::to_string (c->netlist().pinNet[(size_t) s.findPart (q.part)][(size_t) q.pin])]; std::printf ("  AC4 %-4s %-8s drawing %6.1f  model %7.2f  (%+.1f%%)\n", q.part, partDef (s.parts[(size_t) s.findPart (q.part)].type).pins[(size_t) q.pin].name, q.volts, x, 100 * (x / q.volts - 1)); CHECK (std::abs (x / q.volts - 1) < 0.12, "AC4 %s pin %d", q.part, q.pin); }
+        auto knob = [&] (const char* n, double x) { for (size_t k = 0; k < c->controls().size(); ++k) if (c->controls()[k].label == n) c->setControl ((int) k, x); c->applyControls(); };
+        const auto& pn = c->netlist().pinNet; const int kat = pn[(size_t) s.findPart ("V2")][2]; knob ("Vibrato", 1);
+        // Tremolo: with Vibrato on the oscillator must start by itself and swing the EF86's cathode; off, it must stop
+        auto swing = [&] (double& hz) { for (int i = 0; i < 96000 * 3; ++i) c->process (0); double lo = 1e9, hi = -1e9, sum = 0; std::vector<double> t; for (int i = 0; i < 96000 * 3; ++i) { c->process (0); const double x = c->probe (kat); lo = std::min (lo, x); hi = std::max (hi, x); sum += x; if (i % 96 == 0) t.push_back (x); } const double mean = sum / (96000 * 3); int up = 0; for (size_t i = 1; i < t.size(); ++i) up += t[i-1] < mean && t[i] >= mean; hz = up / 3.0; return hi - lo; };
+        double hz = 0; for (double sp : { 0.0, 0.5, 1.0 }) { knob ("Speed", sp); const double w = swing (hz); std::printf ("  AC4 vibrato, speed %2.0f: EF86 cathode swings %.2f V at %.1f Hz\n", sp * 10, w, hz); CHECK (w > 0.3 && hz > 1.5 && hz < 15, "AC4 vibrato at speed %g: %g V, %g Hz", sp, w, hz); }
+        knob ("Vibrato", 0); CHECK (swing (hz) < 0.05, "AC4 vibrato doesn't stop");
     }
     {   // Every part type builds with its defaults, and bad input is reported rather than simulated
         for (int t = 0; t < (int) PartType::NumTypes; ++t)

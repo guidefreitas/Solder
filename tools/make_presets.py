@@ -325,6 +325,32 @@ x+=22; s.net(x,64,'NEG'); s.wire((x,64),(x,66),(x,68)); s.C('C65',x,70,'25u',1);
 s.part('D','D1',x+5,66,model='1N4007'); s.wire((x+7,66),(x+9,66)); s.R('R83',x+11,66,'470'); s.wire((x+13,66),(x+17,66),(x+17,68)); s.part('VAC','V20',x+17,70,value='44',rs='30',freq='60'); s.wire((x+17,72),(x+17,74)); s.gnd(x+17,74)
 s.save('09 Fender 65 Deluxe Reverb AB763.solder',OUT)
 
+# ---------------------------------------------------------------- Vox AC4
+s=S('Vox AC4','Early-1960s 4 W practice amp, single-ended Class A: one EL84 driven straight from an EF86 pentode, with no phase inverter and no negative feedback. EZ80 rectifier.\n\nVibrato (really tremolo) feeds the oscillator\'s signal into the EF86\'s cathode through R9. The same current sets the EF86\'s bias, even with Vibrato off.\n\nComponent values are from Vox drawing V-1-1, the US version. Its voltages: supplies 270 and 260 V, EF86 plate 215 V and cathode 2.7 V, EL84 cathode 8.5 V, oscillator plate 145-165 V and cathode 1.7 V.\n\nEstimated: transformer internals (T1, T2), pot tapers and speaker (LS1). T1 is set to give the printed 270 V. The drawing marks the footswitch\'s grounded side ON, but grounding it stops the oscillator, so here ON opens it.')
+s.part('IN','J1',4,20,rs='1k'); s.wire((6,20),(9,20)); s.R('R1',11,20,'100k'); s.wire((13,20),(19,20)); s.R('R4',16,24,'1M',1); s.wire((16,20),(16,22)); s.wire((16,26),(16,28)); s.gnd(16,28)
+s.part('PENTODE','V2',22,20,model='EF86'); s.R('R6',22,12,'220k',1); s.wire((22,8),(22,10)); s.wire((22,14),(22,17)); b=cathode_rc(s,22,23,'1.5k','25u','R7','C3'); s.wire((22,b),(22,b+1)); s.gnd(22,b+1); s.wire((22,25),(19,25),(19,27)); s.net(19,27,'VIB',2)
+s.wire((25,20),(33,20)); s.R('R8',33,12,'5.6M',1); s.wire((22,8),(33,8),(33,10)); s.net(27,8,'PRE'); s.wire((33,14),(33,22)); s.C('C4',33,24,'0.1u',1); s.wire((33,26),(33,28)); s.gnd(33,28)
+s.wire((22,16),(37,16)); s.C('C6',39,16,'0.047u'); s.wire((41,16),(56,16),(56,18)); s.wire((47,16),(47,18)); s.C('C8',47,20,'0.001u',1); s.wire((47,22),(47,24)); s.part('POT','R11',47,26,3,value='1M',taper='audio',mid='15',knob='Tone',order=2,set=7); s.wire((49,26),(49,29),(47,29)); s.wire((47,28),(47,31)); s.gnd(47,31)
+s.part('POT','R13',56,20,3,True,value='1M',taper='audio',mid='15',knob='Volume',order=1,set=8); s.wire((56,22),(56,25)); s.gnd(56,25); s.wire((58,20),(62,20)); s.R('R16',64,20,'6.8k'); s.wire((66,20),(69,20))
+s.part('PENTODE','V4',72,20,model='EL84'); b=cathode_rc(s,72,23,'150','25u','R20','C12'); s.wire((72,b),(72,b+1)); s.gnd(72,b+1); s.wire((72,17),(72,14),(82,14)); s.part('XFMR','T2',84,16,zp='5k',zs='3',lp='8',ll='20m',rp='300',rs='0.3',cp='300p',watts='5',fsat='90')
+s.wire((75,20),(80,20)); s.wire((82,18),(80,18),(80,20)); s.net(80,20,'B+',2); s.wire((86,14),(90,14),(90,15),(94,15)); s.wire((86,18),(90,18),(90,17),(94,17)); s.wire((90,18),(90,20)); s.gnd(90,20)
+s.part('SPK','LS1',96,16,re='2.6',le='0.2m',fs='110',qms='6',qes='1.5'); s.wire((90,14),(90,9),(94,9)); s.part('OUT','OUT1',96,9,fs='8')
+# vibrato: phase-shift oscillator V3B, cathode follower V3A
+s.dx=6
+s.part('TRIODE','V3B',30,54,model='12AX7'); s.R('R10',30,46,'220k',1); s.wire((30,42),(30,44)); s.wire((30,48),(30,51)); b=cathode_rc(s,30,57,'3.3k','25u','R12','C7'); s.wire((30,b),(30,b+1)); s.gnd(30,b+1)
+s.part('TRIODE','V3A',44,50,model='12AX7'); s.wire((30,50),(41,50)); s.wire((30,42),(44,42),(44,47)); s.net(37,42,'B+'); s.wire((44,53),(44,55)); s.R('R9',44,57,'100k',1); s.wire((44,59),(44,61)); s.net(44,61,'VIB',2)
+s.wire((30,50),(24,50)); s.C('C9',22,50,'0.02u'); s.wire((20,50),(13,50)); s.C('C10',11,50,'0.01u'); s.wire((9,50),(4,50),(-2,50),(-2,52))
+s.part('POT','R15',15,54,3,True,value='1M',taper='linear',knob='Speed',order=4,set=6); s.wire((15,50),(15,52)); s.wire((15,56),(15,58)); s.gnd(15,58); s.wire((17,54),(20,54),(20,55)); s.R('R14',20,57,'220k',1); s.wire((20,59),(20,60)); s.gnd(20,60)
+s.part('SW','SW2',-2,54,1,knob='Vibrato',order=3,set='closed',on='open'); s.wire((-2,56),(-2,58)); s.gnd(-2,58); s.R('R18',4,46,'10M',1); s.wire((4,42),(4,44)); s.net(4,42,'PRE'); s.wire((4,48),(4,52)); s.R('R19',4,54,'1M',1); s.wire((4,56),(4,58)); s.gnd(4,58)
+s.wire((9,50),(9,64),(11,64)); s.C('C11',13,64,'0.01u'); s.wire((15,64),(25,64)); s.wire((27,54),(25,54),(25,66)); s.R('R17',25,68,'1M',1); s.wire((25,70),(25,72)); s.gnd(25,72)
+# supply
+s.dx=56
+s.part('PT','T1',8,52,value='284',rs='125',freq='60'); s.wire((10,49),(12,49),(12,44),(21,44),(21,47)); s.wire((10,55),(14,55),(14,45),(23,45),(23,47)); s.wire((10,52),(12,52)); s.gnd(12,52)
+s.part('RECT','V1',22,50,model='EZ80'); s.wire((22,53),(22,56),(31,56))
+for i,x,n,c in ((1,28,'HT1','32u'),(2,38,'B+','32u'),(5,48,'PRE','8u')): s.C(f'C{i}',x,60,c,1); s.wire((x,56),(x,58)); s.wire((x,62),(x,64)); s.gnd(x,64); s.wire((x,54),(x,56)); s.net(x,54,n)
+s.R('R3',33,56,'1k'); s.wire((35,56),(41,56)); s.R('R5',43,56,'22k'); s.wire((45,56),(48,56))
+s.save('10 Vox AC4.solder',OUT)
+
 # ---------------------------------------------------------------- Starter
 s=S('Starter: one gain stage','The smallest complete amp: input, one triode, a volume control and an output. Use it as a starting point for your own design.')
 s.part('IN','J1',6,20,rs='1k'); s.wire((8,20),(15,20)); s.R('R1',11,24,'1M',1); s.wire((11,20),(11,22)); s.wire((11,26),(11,28)); s.gnd(11,28)
