@@ -49,6 +49,12 @@ public:
     void applyControls() noexcept;                         // recomputes the reduced matrices if any control moved
     const std::vector<ControlInfo>& controls() const { return controlInfos; }
 
+    // For joining two circuits: a DC source driven from outside, and a capacitor's voltage. -1 when there is no such part.
+    int dcSource (const std::string& part) const { for (size_t i = 0; i < sources.size(); ++i) if (sources[i].kind == Src::DC && sources[i].part == part) return (int) i; return -1; }
+    void setDcCurrent (int source, double amps) noexcept { sources[(size_t) source].amp = amps; }      // the source's voltage over its series resistance
+    int capacitor (const std::string& part) const { for (size_t i = 0; i < states.size(); ++i) if (states[i].key == part) return (int) i; return -1; }
+    double capacitorVolts (int state) const noexcept { return y[(size_t) (nn + state)]; }
+
     int numNodes() const { return nNodes; }                // including ground (index 0)
     void nodeVoltages (double* out) const noexcept;        // numNodes() values
     double probe (int node) const noexcept;
