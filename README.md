@@ -29,6 +29,10 @@ A guitar amp and pedal simulator that simulates the actual circuits. Every resis
 | Fender Twin 5F8-A | Fender schematic |
 | Marshall 1959 Slash S.I.R. #34/#36 | Marshall 1959 drawing (July 1970), published #34 mod instructions, and builders' accounts of #36, which has no verified schematic |
 | Mesa/Boogie Mark IIC+ (100 W, graphic EQ, no reverb) | Owners' schematic traced from real amps, posted on the Boogie forum; Mesa's own drawing is reported to have errors |
+| Peavey 5150 (original 120 W head) | Peavey drawing 81501510, February 1992 |
+| Fender Twin Reverb AB763 | Fender schematic |
+| Matchless DC-30 | Owner's hand-drawn schematic of an early amp, with voltages |
+| Mesa/Boogie Dual Rectifier (four 6L6s) | Owner's schematic traced from an RF-1F board, June 1993, with voltages |
 
 Each amp's notes list what isn't on the drawings and had to be estimated.
 
@@ -81,7 +85,7 @@ Editing a circuit:
 - Click a part to change its value, tube type or model parameters. The Parts list tab shows everything as an editable table.
 - Click a wire to see its voltage and waveform.
 - Pick a part on the left and click the board to place it. `W` draws wires, `R` rotates, `F` flips, `Backspace` deletes, `Cmd-Z` undoes, `0` fits the view.
-- Give a pot or switch a panel name and it becomes a knob, and a host-automatable parameter (up to 16). Controls of the same kind with the same name are ganged and share one knob.
+- Give a pot or switch a panel name and it becomes a knob, and a host-automatable parameter (up to 16). A rotary switch with a name becomes a knob that steps through its contacts. Controls of the same kind with the same name are ganged and share one knob.
 - If an edit doesn't work electrically, the problem is listed and the last working version keeps playing.
 - New amps: amp name menu > New empty amp, or start from "Starter: one gain stage". A circuit needs one Guitar input and one Output probe. Amps save as readable text files in `Documents/Solder Amps`.
 - Export SPICE netlist (same menu) writes a deck for ngspice with the same device equations.
@@ -170,7 +174,9 @@ The whole amp is one system of equations, solved with the methods SPICE uses: mo
 
 - Against ngspice at 96 kHz: 0.004 to 0.02 % RMS error for 110 to 440 Hz tones, clean to fully driven; 0.85 % for a 3 kHz tone in heavy overdrive (0.19 % at 192 kHz).
 - JCM800, AC30, 5F8-A and S.I.R. amps against ngspice at 96 kHz: 0.001 to 0.07 % RMS error (220 or 330 Hz tones).
-- Mark IIC+ against ngspice at 96 kHz: 0.02 % RMS error on the rhythm channel, 0.03 % on the lead channel. It is the heaviest amp to run, about a quarter more work than the S.I.R. Marshall.
+- Mark IIC+ against ngspice at 96 kHz: 0.02 % RMS error on the rhythm channel, 0.03 % on the lead channel. The Dual Rectifier is the heaviest amp to run and the Mark IIC+ comes next, at about a quarter more work than the S.I.R. Marshall.
+- 5150, Twin Reverb, DC-30 and Dual Rectifier against ngspice at 96 kHz: 0.003 to 0.1 % RMS error on every channel, except 0.2 % on the Twin's Vibrato channel.
+- Twin Reverb: supplies and bias within 2 % of Fender's printed voltages, preamp and phase inverter plates within 5 %. DC-30: all six supply voltages within 3 % of the drawing. Dual Rectifier: all 13 supply, bias and plate voltages checked are within 5 %. Peavey's drawing has no voltages, so the 5150's supply and bias were set to what owners measure (487 V and -55 V).
 - Pedals against ngspice at 96 kHz: 0.05 to 0.2 % RMS error, and 0.6 to 0.7 % for the RAT and Fuzz Face at full distortion.
 - Fuzz Face bias: Q1 at -0.6 V and Q2 at -4.9 V, where the published targets are -0.5 to -0.7 V and about -4.5 V.
 - Twin 5F8-A: supplies, bias and stage voltages within 5 % of the figures on Fender's schematic.

@@ -41,7 +41,7 @@ struct Palette::Content : public juce::Component
 };
 Palette::Palette (std::function<void (PartType)> cb) : content (std::make_unique<Content>())
 {
-    static const PartType order[] = { PartType::Resistor, PartType::Capacitor, PartType::Inductor, PartType::Pot, PartType::Switch, PartType::Triode, PartType::Pentode, PartType::Rectifier, PartType::Ground, PartType::Label,
+    static const PartType order[] = { PartType::Resistor, PartType::Capacitor, PartType::Inductor, PartType::Pot, PartType::Switch, PartType::Rotary, PartType::Triode, PartType::Pentode, PartType::Rectifier, PartType::Ground, PartType::Label,
         PartType::OutputTransformer, PartType::Transformer, PartType::PowerTransformer, PartType::VDC, PartType::VAC, PartType::Input, PartType::Output, PartType::Speaker, PartType::SpringTank, PartType::Diode, PartType::BJT, PartType::JFET, PartType::OpAmp, PartType::Optocoupler };
     for (auto t : order) { auto i = std::make_unique<Item> (t); i->onClick = [cb, t] { cb (t); }; content->addAndMakeVisible (*i); content->items.push_back (std::move (i)); }
     vp.setViewedComponent (content.get(), false); vp.setScrollBarsShown (true, false); vp.setScrollBarThickness (8); addAndMakeVisible (vp);
@@ -245,7 +245,7 @@ void AmpPage::timerCallback() { if (isShowing()) repaint (cloth); }
 void AmpPage::rebuild()
 {
     struct E { double order; juce::String part, label; bool sw; }; std::vector<E> e; juce::String sig;
-    for (auto& q : proc.amp().schematic().parts) if ((q.type == PartType::Pot || q.type == PartType::Switch) && ! q.get ("knob").empty()) e.push_back ({ juce::String (q.get ("order")).getDoubleValue(), juce::String (q.name), juce::String::fromUTF8 (q.get ("knob").c_str()), q.type == PartType::Switch });
+    for (auto& q : proc.amp().schematic().parts) if (isPanelControl (q.type) && ! q.get ("knob").empty()) e.push_back ({ juce::String (q.get ("order")).getDoubleValue(), juce::String (q.name), juce::String::fromUTF8 (q.get ("knob").c_str()), q.type == PartType::Switch });
     std::stable_sort (e.begin(), e.end(), [] (auto& a, auto& b) { return a.order < b.order; }); dropGanged (e); if (e.size() > 16) e.resize (16); for (auto& x : e) sig << x.part << x.label << (int) x.sw << ";";
     repaint(); if (sig == signature && ! controls.empty()) return; signature = sig; controls.clear();
     for (size_t i = 0; i < e.size(); ++i)

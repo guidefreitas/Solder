@@ -63,7 +63,7 @@ int main()
         s.unit = { 37, 0, 10, true }; applyUnit (s, &ch); for (auto& c : ch) if (c.what == "Emission") CHECK (c.percent < -5, "old tube %s gained emission", c.part.c_str());
         s.unit = { 5, 5, 5, true }; const auto only = applyUnit (s, &ch, "V4"); CHECK (ch.size() == 1 && ch[0].part == "V4", "varying one part changed %d", (int) ch.size());
     }
-    for (auto* f : { "01 Fender Princeton AA964.solder", "02 Fender Princeton Reverb AA1164.solder", "03 Fender Champ 5F1.solder", "04 Marshall JCM800 2203.solder", "05 Vox AC30 Top Boost.solder", "06 Fender Twin 5F8-A.solder", "07 Marshall 1959 Slash SIR 34-36.solder", "09 Fender 65 Deluxe Reverb AB763.solder", "10 Vox AC4.solder", "11 Mesa Boogie Mark IIC+.solder" })
+    for (auto* f : { "01 Fender Princeton AA964.solder", "02 Fender Princeton Reverb AA1164.solder", "03 Fender Champ 5F1.solder", "04 Marshall JCM800 2203.solder", "05 Vox AC30 Top Boost.solder", "06 Fender Twin 5F8-A.solder", "07 Marshall 1959 Slash SIR 34-36.solder", "09 Fender 65 Deluxe Reverb AB763.solder", "10 Vox AC4.solder", "11 Mesa Boogie Mark IIC+.solder", "18 Peavey 5150.solder", "19 Fender Twin Reverb AB763.solder", "20 Matchless DC-30.solder", "21 Mesa Boogie Dual Rectifier.solder" })
     {
         const auto s = load (f); const auto ref = testPhrase (s); std::string line;
         for (auto un : { Unit { 1, 5, 0, true }, Unit { 2, 5, 0, true }, Unit { 3, 10, 10, true }, Unit { 4, 0, 10, true } })
@@ -76,7 +76,7 @@ int main()
         std::printf ("%-46s vs drawing:%s\n", f, line.c_str());
     }
 
-    const char* files[] = { "01 Fender Princeton AA964.solder", "02 Fender Princeton Reverb AA1164.solder", "03 Fender Champ 5F1.solder", "08 Starter - one gain stage.solder", "04 Marshall JCM800 2203.solder", "05 Vox AC30 Top Boost.solder", "06 Fender Twin 5F8-A.solder", "07 Marshall 1959 Slash SIR 34-36.solder", "09 Fender 65 Deluxe Reverb AB763.solder", "10 Vox AC4.solder", "11 Mesa Boogie Mark IIC+.solder" };
+    const char* files[] = { "01 Fender Princeton AA964.solder", "02 Fender Princeton Reverb AA1164.solder", "03 Fender Champ 5F1.solder", "08 Starter - one gain stage.solder", "04 Marshall JCM800 2203.solder", "05 Vox AC30 Top Boost.solder", "06 Fender Twin 5F8-A.solder", "07 Marshall 1959 Slash SIR 34-36.solder", "09 Fender 65 Deluxe Reverb AB763.solder", "10 Vox AC4.solder", "11 Mesa Boogie Mark IIC+.solder", "18 Peavey 5150.solder", "19 Fender Twin Reverb AB763.solder", "20 Matchless DC-30.solder", "21 Mesa Boogie Dual Rectifier.solder" };
     for (auto* f : files)
     {
         auto s = load (f); Schematic t; std::string e; CHECK (Schematic::fromText (s.toText(), t, e) && t.toText() == s.toText(), "round trip %s", f);
@@ -172,6 +172,37 @@ int main()
         const int in = pin ("C41", 0), out = pin ("C48", 1); double worst = 0; for (double hz : { 90.0, 375.0, 725.0, 1575.0, 4825.0 }) worst = std::max (worst, std::abs (level (hz, out) - level (hz, in))); CHECK (worst < 0.3, "IIC+ EQ is %g dB from flat", worst);
         set ("750 Hz", 1); c->applyControls(); const double up = level (725, out) - level (725, in); set ("750 Hz", 0); c->applyControls(); const double down = level (725, out) - level (725, in); CHECK (up > 11 && up < 16 && std::abs (up + down) < 0.5, "IIC+ 750 Hz slider: %g and %g dB", up, down);
         std::printf ("  Mark IIC+: bias %.1f V, lead %+.0f dB over rhythm, 750 Hz slider %+.1f / %+.1f dB\n", bias, lead - rhythm, up, down);
+    }
+    {   // 5150, Twin Reverb, DC-30 and Dual Rectifier: voltages from the drawings (5150: plate and bias as owners measure them), and what their channel and mode switches do
+        struct Q { const char* part; int pin; double volts; }; struct Amp { const char *file, *what; double tolerance; std::vector<Q> chart; };
+        const std::vector<Amp> amps { { "18 Peavey 5150.solder", "5150", 0.05, { {"V5",0,487},{"V5",1,-55} } },
+            { "19 Fender Twin Reverb AB763.solder", "Twin", 0.2, { {"C60",0,460},{"C62",0,450},{"C63",0,410},{"V7",1,-52},{"V6A",0,245},{"V6B",0,235},{"V1A",0,270} } },
+            { "20 Matchless DC-30.solder", "DC-30", 0.05, { {"C23",0,350},{"C24",0,338},{"C25",0,308},{"C26",0,317},{"C27",0,319},{"C28",0,320} } },
+            { "21 Mesa Boogie Dual Rectifier.solder", "Rectifier", 0.05, { {"C30",0,460},{"C31",0,454},{"C32",0,422},{"C33",0,406},{"C34",0,402},{"V7",1,-51},{"V1A",0,200},{"V2A",0,280},{"V2B",0,384},{"V3A",0,213},{"V3B",2,216},{"V5B",0,280},{"V5A",0,280} } } };
+        for (auto& a : amps)
+        {
+            auto s = load (a.file); std::vector<Diagnostic> d; auto c = Circuit::build (s, d); auto pin = [&] (const char* p, int i) { return c->netlist().pinNet[(size_t) s.findPart (p)][(size_t) i]; };
+            auto set = [&] (const char* n, double x) { for (size_t k = 0; k < c->controls().size(); ++k) if (c->controls()[k].label == n) c->setControl ((int) k, x); c->applyControls(); };
+            auto level = [&] (double hz, int net) { double re = 0, im = 0; for (int i = 0; i < 67200; ++i) { const double w = 6.283185307179586 * hz * i / 96000, x = c->process (0.0002 * std::sin (w)), y = net < 0 ? x : c->probe (net); if (i >= 48000) { re += y * std::sin (w); im += y * std::cos (w); } } return 20 * std::log10 (std::max (1e-12, std::sqrt (re * re + im * im))); };
+            c->prepare (96000); c->warmUp(); auto v = dc (*c);
+            for (auto& q : a.chart) { const double x = v[std::to_string (pin (q.part, q.pin))]; std::printf ("  %-9s %-4s %-8s drawing %6.1f  model %7.2f  (%+.1f%%)\n", a.what, q.part, partDef (s.parts[(size_t) s.findPart (q.part)].type).pins[(size_t) q.pin].name, q.volts, x, 100 * (x / q.volts - 1)); CHECK (std::abs (x / q.volts - 1) < a.tolerance, "%s %s pin %d is %g V, wanted %g", a.what, q.part, q.pin, x, q.volts); }
+            const std::string amp = a.what;
+            if (amp == "5150") { set ("Lead Gain", 0.5); set ("Rhythm Gain", 0.5); set ("Lead Volume", 0.3); set ("Rhythm Volume", 0.3); set ("Ultra", 1); const double lead = level (750, -1); set ("Ultra", 0); const double rhythm = level (750, -1); std::printf ("  5150: lead %+.0f dB over rhythm\n", lead - rhythm); CHECK (lead - rhythm > 10, "5150 lead only adds %g dB", lead - rhythm); }
+            if (amp == "Twin") { set ("Reverb", 0); set ("Volume", 0); set ("Normal volume", 0.5); const double off = level (400, pin ("V1B", 0)); set ("Normal channel", 1); const double on = level (400, pin ("V1B", 0)); CHECK (on > off + 25, "Twin normal channel: %.1f dB on, %.1f dB off", on, off); }
+            if (amp == "DC-30")
+            {   // the rotary switch: each step clockwise lets more bass through, and it only ever closes one contact
+                const int plate = pin ("V3", 0), out = pin ("S3", 6); set ("EF86 channel", 1); double last = -1e9;
+                for (int k = 0; k < 6; ++k) { set ("Tone", k / 5.0); const double low = level (80, out); CHECK (low > last + 0.5, "DC-30 tone position %d: %g dB after %g dB", k + 1, low, last); last = low; for (int j = 0; j < 6; ++j) { const double gap = level (400, pin ("S3", j)) - level (400, out); CHECK ((std::abs (gap) < 1e-3) == (j == k), "DC-30 tone position %d: contact %d is %g dB from C", k + 1, j + 1, gap); } }
+                CHECK (std::abs (level (80, plate) - last) < 1, "DC-30 full tone loses %g dB of bass", level (80, plate) - last);
+                set ("Half power", 1); auto w = dc (*c, 3); CHECK (w[std::to_string (pin ("V6", 2))] > 50 && w[std::to_string (pin ("V5", 2))] < 20, "DC-30 half power leaves cathodes at %g and %g V", w[std::to_string (pin ("V5", 2))], w[std::to_string (pin ("V6", 2))]);
+            }
+            if (amp == "Rectifier")
+            {
+                set ("Red Gain", 0.6); set ("Orange Gain", 0.6); const int v3 = pin ("V3B", 2); const double redGain = level (750, v3); set ("Red channel", 0); const double orange = level (750, v3); set ("Clean mode", 1); const double clean = level (750, v3);
+                std::printf ("  Rectifier: red %+.0f dB over clean, orange %+.0f dB\n", redGain - clean, orange - clean); CHECK (redGain - clean > 10 && orange - clean > 10, "Rectifier clean mode only takes out %g dB", orange - clean);
+                set ("Tube rectifier", 1); for (int i = 0; i < 96000 * 4; ++i) c->process (0); auto w = dc (*c); const double tube = w[std::to_string (pin ("C30", 0))]; CHECK (tube < v[std::to_string (pin ("C30", 0))] - 15 && tube > 400, "Rectifier on tubes gives %g V", tube);
+            }
+        }
     }
     {   // Every part type builds with its defaults, and bad input is reported rather than simulated
         for (int t = 0; t < (int) PartType::NumTypes; ++t)

@@ -24,6 +24,7 @@ void drawPartSymbol (juce::Graphics& g, const Part& part, PF org, float u, juce:
         case PartType::Inductor: L ({ {-2,0},{-1.2f,0} }); for (int i = 0; i < 4; ++i) p.addCentredArc (-0.9f + 0.6f * (float) i, 0, 0.3f, 0.5f, 0, -juce::MathConstants<float>::halfPi, juce::MathConstants<float>::halfPi, i == 0); L ({ {1.2f,0},{2,0} }); break;
         case PartType::Pot: zig(); L ({ {0,2},{0,0.9f} }); arrow ({ 0, 0.45f }, { 0, -1 }, 0.6f); break;
         case PartType::Switch: L ({ {-2,0},{-0.9f,0} }); L ({ {2,0},{0.9f,0} }); dot (-0.8f, 0); dot (0.8f, 0); L ({ {-0.8f,0},{0.7f,-0.75f} }); break;
+        case PartType::Rotary: for (float y = -5; y < 6; y += 2) { L ({ {-3,y},{-2,y} }); dot (-1.9f, y); } L ({ {3,0},{1.2f,0},{-1.6f,-4.7f} }); dot (1.2f, 0); break;
         case PartType::VDC: L ({ {0,-2},{0,-0.3f} }); L ({ {0,2},{0,0.3f} }); thick.startNewSubPath (-0.9f, -0.3f); thick.lineTo (0.9f, -0.3f); thick.startNewSubPath (-0.45f, 0.3f); thick.lineTo (0.45f, 0.3f); L ({ {-1.1f,-1.1f},{-0.6f,-1.1f} }); L ({ {-0.85f,-1.35f},{-0.85f,-0.85f} }); break;
         case PartType::VAC: L ({ {0,-2},{0,-1} }); L ({ {0,2},{0,1} }); circle (0, 0, 1); p.startNewSubPath (-0.55f, 0); p.cubicTo (-0.3f, -0.8f, 0.3f, 0.8f, 0.55f, 0); break;
         case PartType::Input: L ({ {2,0},{0.4f,0},{-0.1f,0.5f},{-0.6f,0} }); p.addRectangle (-1.9f, -0.75f, 0.55f, 1.5f); break;

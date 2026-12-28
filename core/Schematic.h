@@ -8,8 +8,9 @@
 namespace solder {
 
 enum class PartType { Resistor, Capacitor, Inductor, Pot, Switch, VDC, VAC, Input, Output, Triode, Pentode, Rectifier,
-                      Diode, BJT, JFET, OpAmp, OutputTransformer, Transformer, PowerTransformer, Speaker, SpringTank, Optocoupler,
+                      Diode, BJT, JFET, OpAmp, OutputTransformer, Transformer, PowerTransformer, Speaker, SpringTank, Optocoupler, Rotary,
                       Ground, Label, NumTypes };
+inline bool isPanelControl (PartType t) { return t == PartType::Pot || t == PartType::Switch || t == PartType::Rotary; }
 
 struct PinDef   { const char* name; int x, y; };
 struct ParamDef

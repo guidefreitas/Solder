@@ -54,6 +54,8 @@ static std::vector<PartDef> buildDefs()
     d.push_back ({ PartType::Optocoupler, "OPTO", "Optocoupler (neon and LDR)", "OP", "Semiconductors", "A neon lamp shining on a light-dependent resistor: the tremolo of the bigger blackface Fenders. The lamp strikes at one voltage and goes out at a lower one; the resistor reacts quickly to light and recovers slowly in the dark.",
                    { {"lamp 1",-2,-2},{"lamp 2",-2,2},{"LDR 1",2,-2},{"LDR 2",2,2} }, { num ("rlit","LDR resistance at 1 mA lamp current","ohm","5k"), num ("rdark","LDR resistance in the dark","ohm","10M"), num ("rise","LDR recovery in the dark","ohm/ms","1k"),
                      num ("strike","Lamp strikes at","V","80"), num ("burn","Lamp voltage when lit","V","58"), num ("rlamp","Lamp resistance when lit","ohm","4k") }, -2,-2,2,2 });
+    d.push_back ({ PartType::Rotary, "ROTARY", "Rotary switch", "S", "Controls", "Connects C to one of up to six contacts. Appears as a knob on the amp panel when it has a knob name; contact 1 is fully counter-clockwise.",
+                   { {"1",-3,-5},{"2",-3,-3},{"3",-3,-1},{"4",-3,1},{"5",-3,3},{"6",-3,5},{"C",3,0} }, { num ("positions","Positions (2-6)","","6"), txt ("knob","Knob name",""), num ("order","Panel position","","0"), num ("set","Setting (contact)","","1") }, -3,-6,3,6 });
     d.push_back ({ PartType::Ground, "GND", "Ground", "GND", "Connections", "Circuit ground (0 V).", { {"gnd",0,0} }, {}, -1,0,1,1 });
     d.push_back ({ PartType::Label, "NET", "Net label", "NET", "Connections", "Labels with the same name are connected.", { {"net",0,0} }, { txt ("value","Net name","B+") }, -1,-1,1,0 });
     return d;

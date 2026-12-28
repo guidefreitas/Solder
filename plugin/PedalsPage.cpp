@@ -19,7 +19,7 @@ PedalBox::PedalBox (SolderProcessor& p, int n) : proc (p), number (n)
 void PedalBox::refresh()
 {
     const bool on = slot().loaded(); struct E { double order; juce::String part, label; bool sw; }; std::vector<E> e; juce::String sig ((int) on);
-    for (auto& q : slot().schematic().parts) if ((q.type == PartType::Pot || q.type == PartType::Switch) && ! q.get ("knob").empty()) e.push_back ({ juce::String (q.get ("order")).getDoubleValue(), juce::String (q.name), juce::String::fromUTF8 (q.get ("knob").c_str()), q.type == PartType::Switch });
+    for (auto& q : slot().schematic().parts) if (isPanelControl (q.type) && ! q.get ("knob").empty()) e.push_back ({ juce::String (q.get ("order")).getDoubleValue(), juce::String (q.name), juce::String::fromUTF8 (q.get ("knob").c_str()), q.type == PartType::Switch });
     std::stable_sort (e.begin(), e.end(), [] (auto& a, auto& b) { return a.order < b.order; }); dropGanged (e); if (e.size() > (size_t) SolderProcessor::pedalKnobs) e.resize ((size_t) SolderProcessor::pedalKnobs); for (auto& x : e) sig << x.part << x.label << (int) x.sw << ";";
     choose.setButtonText (on ? slot().title() + (slot().modified ? " (edited)" : "") : "Add a pedal..."); for (auto* c : std::initializer_list<juce::Component*> { &circuit, &remove, &foot, &left, &right }) c->setVisible (on); left.setEnabled (number > 0); right.setEnabled (number + 1 < SolderProcessor::numPedals); repaint();
     if (sig == signature) return; signature = sig; controls.clear();
