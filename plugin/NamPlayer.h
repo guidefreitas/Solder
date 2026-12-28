@@ -29,6 +29,10 @@ public:
     void match (const float* reference, const float* modelOut, int n) noexcept;
     float gain (int listen) const noexcept { return listen == difference ? (float) exact.load() : (float) loud.load(); }
 
+    struct Match { int listen = circuit, lag = 0; double loud = 1, exact = 1; };       // what is heard and how it was lined up, for a render that sounds the same from its first note
+    Match matched() const { return { listen.load(), lag.load(), loud.load(), exact.load() }; }
+    void setMatch (const Match& m) { listen = m.listen; lag = m.lag; loud = m.loud; exact = m.exact; }
+
     enum Region { ampOnly = 0, pedals = 1, rig = 2 };
     std::atomic<int> region { ampOnly };        // which part of the chain the model stands in for
     std::atomic<int> listen { circuit };

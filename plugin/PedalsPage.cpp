@@ -18,16 +18,16 @@ PedalBox::PedalBox (SolderProcessor& p, int n) : proc (p), number (n)
 }
 void PedalBox::refresh()
 {
-    const bool on = slot().loaded(); struct E { double order; juce::String part, label; bool sw; }; std::vector<E> e; juce::String sig ((int) on);
-    for (auto& q : slot().schematic().parts) if ((q.type == PartType::Pot || q.type == PartType::Switch) && ! q.get ("knob").empty()) e.push_back ({ juce::String (q.get ("order")).getDoubleValue(), juce::String (q.name), juce::String::fromUTF8 (q.get ("knob").c_str()), q.type == PartType::Switch });
-    std::stable_sort (e.begin(), e.end(), [] (auto& a, auto& b) { return a.order < b.order; }); dropGanged (e); if (e.size() > (size_t) SolderProcessor::pedalKnobs) e.resize ((size_t) SolderProcessor::pedalKnobs); for (auto& x : e) sig << x.part << x.label << (int) x.sw << ";";
+    const bool on = slot().loaded(); struct E { double order; juce::String part, label; bool sw; int steps; }; std::vector<E> e; juce::String sig ((int) on);
+    for (auto& q : slot().schematic().parts) if (isPanelControl (q.type) && ! q.get ("knob").empty()) e.push_back ({ juce::String (q.get ("order")).getDoubleValue(), juce::String (q.name), juce::String::fromUTF8 (q.get ("knob").c_str()), q.type == PartType::Switch, q.type == PartType::Pot ? 0 : SwitchSetting (q).steps });
+    std::stable_sort (e.begin(), e.end(), [] (auto& a, auto& b) { return a.order < b.order; }); dropGanged (e); if (e.size() > (size_t) SolderProcessor::pedalKnobs) e.resize ((size_t) SolderProcessor::pedalKnobs); for (auto& x : e) sig << x.part << x.label << (int) x.sw << x.steps << ";";
     choose.setButtonText (on ? slot().title() + (slot().modified ? " (edited)" : "") : "Add a pedal..."); for (auto* c : std::initializer_list<juce::Component*> { &circuit, &remove, &foot, &left, &right }) c->setVisible (on); left.setEnabled (number > 0); right.setEnabled (number + 1 < SolderProcessor::numPedals); repaint();
     if (sig == signature) return; signature = sig; controls.clear();
     for (size_t i = 0; i < e.size(); ++i)
     {
         Control c; c.name = e[i].label; auto& prm = *slot().knobs[i];
-        if (e[i].sw) { c.toggle = std::make_unique<juce::ToggleButton> (""); c.toggle->setTitle (c.name); auto* t = c.toggle.get(); c.ta = std::make_unique<juce::ParameterAttachment> (prm, [t] (float v) { t->setToggleState (v > 0.5f, juce::dontSendNotification); }); auto* a = c.ta.get(); t->onClick = [t, a] { a->setValueAsCompleteGesture (t->getToggleState() ? 1.0f : 0.0f); }; c.ta->sendInitialUpdate(); addAndMakeVisible (*c.toggle); }
-        else { c.knob = std::make_unique<juce::Slider> (juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox); c.knob->getProperties().set ("panel", true); c.knob->setTitle (c.name); c.knob->setPopupDisplayEnabled (true, true, this); c.knob->setWantsKeyboardFocus (true); c.ka = std::make_unique<juce::SliderParameterAttachment> (prm, *c.knob); c.knob->setDoubleClickReturnValue (true, 0.5); addAndMakeVisible (*c.knob); }
+        if (e[i].sw && e[i].steps == 2) { c.toggle = std::make_unique<juce::ToggleButton> (""); c.toggle->setTitle (c.name); auto* t = c.toggle.get(); c.ta = std::make_unique<juce::ParameterAttachment> (prm, [t] (float v) { t->setToggleState (v > 0.5f, juce::dontSendNotification); }); auto* a = c.ta.get(); t->onClick = [t, a] { a->setValueAsCompleteGesture (t->getToggleState() ? 1.0f : 0.0f); }; c.ta->sendInitialUpdate(); addAndMakeVisible (*c.toggle); }
+        else { c.knob = std::make_unique<juce::Slider> (juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox); c.knob->getProperties().set ("panel", true); c.knob->setTitle (c.name); c.knob->setPopupDisplayEnabled (true, true, this); c.knob->setWantsKeyboardFocus (true); if (e[i].steps > 2) { c.knob->getProperties().set ("steps", e[i].steps); c.ta = attachRotary (prm, *c.knob, e[i].steps); } else { c.ka = std::make_unique<juce::SliderParameterAttachment> (prm, *c.knob); c.knob->setDoubleClickReturnValue (true, 0.5); } addAndMakeVisible (*c.knob); }
         controls.push_back (std::move (c));
     }
     resized();
@@ -55,11 +55,15 @@ void PedalBox::paint (juce::Graphics& g)
     if (controls.empty()) { g.setColour (theme::chalkDim); g.setFont (theme::font (14.5f)); g.drawFittedText ("No controls yet. Give a pot or switch a knob name on the Circuit page.", box.reduced (30).withTrimmedBottom (80), juce::Justification::centred, 3); }
 }
 
-PedalsPage::PedalsPage (SolderProcessor& p) : proc (p) { for (int i = 0; i < SolderProcessor::numPedals; ++i) { boxes[(size_t) i] = std::make_unique<PedalBox> (p, i); addAndMakeVisible (*boxes[(size_t) i]); } }
+PedalsPage::PedalsPage (SolderProcessor& p) : proc (p), autoA (p.params, "autoLevel", autoLevel)
+{
+    autoLevel.setTooltip ("Learns how loud your guitar is and sets the input so its loudest peaks reach 0.5 V and never pass it. Soft notes stay soft. Replaces the Input knob."); addAndMakeVisible (autoLevel);
+    for (int i = 0; i < SolderProcessor::numPedals; ++i) { boxes[(size_t) i] = std::make_unique<PedalBox> (p, i); addAndMakeVisible (*boxes[(size_t) i]); }
+}
 void PedalsPage::refresh() { for (auto& b : boxes) b->refresh(); repaint(); }
 void PedalsPage::resized()
 {
-    auto r = getLocalBounds().reduced (70, 14); levelArea = r.removeFromBottom (22).expanded (60, 0); r.removeFromBottom (6); const int gap = 44, w = juce::jmin (290, (r.getWidth() - 2 * gap) / 3), h = juce::jmin (470, r.getHeight()); r = r.withSizeKeepingCentre (3 * w + 2 * gap, h); for (auto& b : boxes) { b->setBounds (r.removeFromLeft (w)); r.removeFromLeft (gap); }
+    auto r = getLocalBounds().reduced (70, 14); levelArea = r.removeFromBottom (22).expanded (60, 0); autoLevel.setBounds (levelArea.removeFromLeft (170)); levelArea.removeFromLeft (14); r.removeFromBottom (6); const int gap = 44, w = juce::jmin (290, (r.getWidth() - 2 * gap) / 3), h = juce::jmin (470, r.getHeight()); r = r.withSizeKeepingCentre (3 * w + 2 * gap, h); for (auto& b : boxes) { b->setBounds (r.removeFromLeft (w)); r.removeFromLeft (gap); }
 }
 void PedalsPage::paint (juce::Graphics& g)
 {
@@ -69,10 +73,14 @@ void PedalsPage::paint (juce::Graphics& g)
     g.setFont (theme::font (14)); g.drawText ("Guitar", a.getX() - 66, (int) y - 28, 60, 18, juce::Justification::centredRight); g.drawText ("Amp", z.getRight() + 6, (int) y - 28, 60, 18, juce::Justification::centredLeft);
     g.drawText (level, levelArea, juce::Justification::centred, true);
 }
-void PedalsPage::setGuitar (float v)
+void PedalsPage::setGuitar (float v, float raw)
 {
+    clipped = raw >= 0.99f ? 60 : juce::jmax (0, clipped - 1); const bool on = proc.autoLevelOn();
     if (v >= peak || ++held > 60) { peak = v; held = 0; }          // holds a peak for about 3 s
     const auto size = peak < 0.9995f ? juce::String (juce::roundToInt (peak * 100) * 10) + " mV" : juce::String (peak, 1) + " V";
-    const auto now = peak < 0.002f ? juce::String ("Play to see how strong your guitar's signal is.") : "Guitar: " + size + " peak. " + (peak > 1.1f ? "That's hotter than most pickups. If the pedals distort too much, turn Input down." : peak < 0.06f ? "That's weak for a guitar. If the pedals barely distort, turn Input up." : "A real guitar peaks at roughly 0.1 to 1 V, so the pedals should react as they would to one.");
+    const float db = juce::Decibels::gainToDecibels (proc.autoGain.load());
+    const auto now = on && clipped > 0 ? juce::String ("The signal is clipping before it reaches Solder. Turn down the gain on your audio interface.")
+        : on && peak >= 0.002f ? "Guitar: " + size + " peak after " + (db >= 0 ? "+" : "") + juce::String (db, 1) + " dB. " + (proc.autoLearning.load() ? "Learning your level: play as hard as you will." : db > 23.9f ? "That's as far as it goes. Turn up the gain on your audio interface." : "The loudest notes reach 0.5 V.")
+        : peak < 0.002f ? juce::String ("Play to see how strong your guitar's signal is.") : "Guitar: " + size + " peak. " + (peak > 1.1f ? "That's hotter than most pickups. If the pedals distort too much, turn Input down." : peak < 0.06f ? "That's weak for a guitar. If the pedals barely distort, turn Input up." : "A real guitar peaks at roughly 0.1 to 1 V, so the pedals should react as they would to one.");
     if (now != level) { level = now; repaint (levelArea); }
 }

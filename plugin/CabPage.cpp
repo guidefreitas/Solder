@@ -183,7 +183,7 @@ void CabPage::exportIR (Cabinet::Export what)
     chooser = std::make_unique<juce::FileChooser> ("Export the " + juce::String (names[(int) what]) + " impulse response", SolderProcessor::userFolder (false).getParentDirectory().getChildFile (juce::File::createLegalFileName (name)), "*.wav");
     chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting, [this, what] (auto& c)
     {
-        auto f = c.getResult(); if (f == juce::File()) return; f = f.withFileExtension ("wav"); juce::MouseCursor::showWaitCursor();
+        auto f = c.getResult(); if (f == juce::File()) return; f = withEnding (f, "wav"); juce::MouseCursor::showWaitCursor();
         const auto r = proc.exportIR (what, f, exportRate); juce::MouseCursor::hideWaitCursor(); isError = r.failed(); message = isError ? r.getErrorMessage() : "Exported " + f.getFileName(); repaint();
     });
 }

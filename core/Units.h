@@ -75,6 +75,7 @@ inline bool parseValue (const std::string& text, double& out)
 inline std::string formatValue (double v, int sig = 3)
 {
     if (v == 0) return "0";
+    char r[48]; std::snprintf (r, sizeof r, "%.*e", sig - 1, v); v = std::strtod (r, nullptr);      // rounded first, so 999.9 becomes 1k and not 1e+03
     static const struct { double m; const char* s; } tab[] = {
         {1e9,"G"},{1e6,"M"},{1e3,"k"},{1,""},{1e-3,"m"},{1e-6,"u"},{1e-9,"n"},{1e-12,"p"} };
     const double a = std::abs (v);

@@ -40,7 +40,8 @@ public:
             {
                 // channel numbers count only the enabled inputs
                 int k = 0; const int want = inputChannel.load();
-                for (int c = 0; c < nIn; ++c) if (in[c] != nullptr && k++ == want) { b.copyFrom (0, 0, in[c] + pos, n); break; }
+                const float* guitar = nullptr; for (int c = 0; c < nIn && k <= want; ++c) if (in[c] != nullptr) { guitar = in[c]; ++k; }       // the last one if this device has fewer than the one it was set on
+                if (guitar != nullptr) b.copyFrom (0, 0, guitar + pos, n);
             }
             b.clear (1, 0, n);
             juce::MidiBuffer midi; const juce::ScopedLock sl (processor.getCallbackLock());
@@ -72,13 +73,13 @@ class RenderJob : public juce::ThreadWithProgressWindow
 public:
     RenderJob (AudioHost& h, juce::File out, juce::Component* parent) : ThreadWithProgressWindow ("Rendering " + out.getFileName(), true, true, 5000, "Cancel", parent), dest (out)
     {
-        h.processor.getStateInformation (state); name = h.fileName;
+        h.processor.getStateInformation (state); match = h.processor.nam.matched(); name = h.fileName;
         reader.reset (h.file == juce::File() ? h.formats.createReaderFor (std::make_unique<juce::MemoryInputStream> (BinaryData::demo_riff_flac, (size_t) BinaryData::demo_riff_flacSize, false)) : h.formats.createReaderFor (h.file));
     }
     void run() override
     {
         if (reader == nullptr) { error = "Couldn't read " + name + "."; return; }
-        SolderProcessor p; p.setStateInformation (state.getData(), (int) state.getSize()); p.setNonRealtime (true);
+        SolderProcessor p; p.setStateInformation (state.getData(), (int) state.getSize()); if (p.nam.loaded()) p.nam.setMatch (match); p.setNonRealtime (true);
         constexpr int B = 512; const double sr = reader->sampleRate; p.setRateAndBufferSizeDetails (sr, B); p.prepareToPlay (sr, B);
         juce::TemporaryFile tmp (dest); juce::WavAudioFormat wav; std::unique_ptr<juce::OutputStream> os = tmp.getFile().createOutputStream(); if (os == nullptr) { error = "Couldn't write to " + dest.getFullPathName() + "."; return; }
         auto w = wav.createWriterFor (os, juce::AudioFormatWriterOptions().withSampleRate (sr).withNumChannels (2).withBitsPerSample (24)); if (w == nullptr) { error = "Couldn't create the WAV file."; return; }
@@ -92,7 +93,7 @@ public:
         w.reset(); if (! tmp.overwriteTargetFileWithTemporary()) error = "Couldn't write to " + dest.getFullPathName() + "."; else done = true;
     }
     void threadComplete (bool) override { if (error.isNotEmpty()) juce::AlertWindow::showAsync (juce::MessageBoxOptions().withTitle ("Render failed").withMessage (error).withButton ("OK", 0), nullptr); else if (done) dest.revealToUser(); delete this; }
-    juce::File dest; juce::MemoryBlock state; std::unique_ptr<juce::AudioFormatReader> reader; juce::String name, error; bool done = false;
+    juce::File dest; juce::MemoryBlock state; NamPlayer::Match match; std::unique_ptr<juce::AudioFormatReader> reader; juce::String name, error; bool done = false;
 };
 
 class TransportBar : public juce::Component, public juce::FileDragAndDropTarget, private juce::Timer, private juce::ChangeListener
@@ -176,7 +177,7 @@ public:
 private:
     void load (std::unique_ptr<juce::AudioFormatReader> r, const juce::String& n, const juce::File& f) { const auto res = host.openFile (std::move (r), n, f); if (res.failed()) juce::AlertWindow::showAsync (juce::MessageBoxOptions().withTitle ("Can't open that file").withMessage (res.getErrorMessage()).withButton ("OK", 0).withAssociatedComponent (this), nullptr); update(); }
     void choose() { chooser = std::make_unique<juce::FileChooser> ("Choose an audio file to play through the amp", juce::File(), host.formats.getWildcardForAllFormats()); chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [this] (auto& c) { if (c.getResult().existsAsFile()) loadFile (c.getResult()); }); }
-    void doRender() { chooser = std::make_unique<juce::FileChooser> ("Render to", juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile (juce::File (host.fileName).getFileNameWithoutExtension() + " - " + juce::File::createLegalFileName (host.processor.amp().title()) + ".wav"), "*.wav"); chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting, [this] (auto& c) { if (c.getResult() != juce::File()) (new RenderJob (host, c.getResult().withFileExtension ("wav"), this))->launchThread(); }); }
+    void doRender() { chooser = std::make_unique<juce::FileChooser> ("Render to", juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile (juce::File (host.fileName).getFileNameWithoutExtension() + " - " + juce::File::createLegalFileName (host.processor.amp().title()) + ".wav"), "*.wav"); chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting, [this] (auto& c) { if (c.getResult() != juce::File()) (new RenderJob (host, withEnding (c.getResult(), "wav"), this))->launchThread(); }); }
     void changeListenerCallback (juce::ChangeBroadcaster*) override { refreshDevice(); }
     void refreshDevice()
     {
@@ -204,7 +205,7 @@ public:
     TransportBar bar; SolderEditor editor;
 };
 
-class SolderApplication : public juce::JUCEApplication
+class SolderApplication : public juce::JUCEApplication, private juce::Timer
 {
 public:
     const juce::String getApplicationName() override { return "Solder"; }
@@ -220,15 +221,20 @@ public:
         juce::MemoryBlock st; if (st.fromBase64Encoding (props->getValue ("state"))) host->processor.setStateInformation (st.getData(), (int) st.getSize());
         host->inputChannel = props->getIntValue ("inputChannel", 0);
         host->generator.wave = juce::jlimit (0, SignalGenerator::numWaves - 1, props->getIntValue ("genWave", 0)); host->generator.frequency = juce::jlimit (20.0f, 20000.0f, (float) props->getDoubleValue ("genFrequency", 220)); host->generator.peak = juce::jlimit (0.0005f, 1.0f, (float) props->getDoubleValue ("genPeak", 0.05));
-        window = std::make_unique<Window> (*host);
+        window = std::make_unique<Window> (*host); startTimer (60000);
         juce::RuntimePermissions::request (juce::RuntimePermissions::recordAudio, [this] (bool) { if (host == nullptr) return; auto xml = props->getXmlValue ("audio"); host->start (xml.get()); });
         const juce::File f (cmd.trim().unquoted().isNotEmpty() && juce::File::isAbsolutePath (cmd.trim().unquoted()) ? cmd.trim().unquoted() : juce::String()); if (f.existsAsFile()) open (f);
     }
     void anotherInstanceStarted (const juce::String& c) override { const juce::File f (c.unquoted()); if (f.existsAsFile()) open (f); }
     void shutdown() override
     {
-        if (host && window) { juce::MemoryBlock st; host->processor.getStateInformation (st); props->setValue ("state", st.toBase64Encoding()); if (auto x = host->devices.createStateXml()) props->setValue ("audio", x.get()); props->setValue ("inputChannel", host->inputChannel.load()); props->setValue ("genWave", host->generator.wave.load()); props->setValue ("genFrequency", host->generator.frequency.load()); props->setValue ("genPeak", host->generator.peak.load()); props->saveIfNeeded(); }
+        stopTimer(); save();
         window = nullptr; host = nullptr; props = nullptr; juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
+    }
+    void timerCallback() override { save(); }       // so a crash or a power cut costs a minute at most
+    void save()
+    {
+        if (host && window) { juce::MemoryBlock st; host->processor.getStateInformation (st); props->setValue ("state", st.toBase64Encoding()); if (auto x = host->devices.createStateXml()) props->setValue ("audio", x.get()); props->setValue ("inputChannel", host->inputChannel.load()); props->setValue ("genWave", host->generator.wave.load()); props->setValue ("genFrequency", host->generator.frequency.load()); props->setValue ("genPeak", host->generator.peak.load()); props->saveIfNeeded(); }
     }
     void systemRequestedQuit() override { quit(); }
 private:
@@ -273,7 +279,7 @@ private:
         {
             if (! juce::StringArray { "amp", "amp_cab", "pedals", "pedals_amp", "all" }.contains (capture)) return say ("capture has to be amp, amp_cab, pedals, pedals_amp or all");
             if (! capture.startsWith ("p") && capture != "all") for (int i = 0; i < SolderProcessor::numPedals; ++i) p.pedal (i).clear(); else if (! p.anyPedalOn()) return say ("No pedal is switched on.");
-            p.pedalsOnly = capture == "pedals"; p.mixAmp = true; p.params.getParameter ("cab")->setValueNotifyingHost (capture == "amp_cab" || capture == "all" ? 1.0f : 0.0f); p.set ("roomon", 0);        // a NAM model can't hold a room's long decay
+            p.pedalsOnly = capture == "pedals"; p.mixAmp = true; p.params.getParameter ("cab")->setValueNotifyingHost (capture == "amp_cab" || capture == "all" ? 1.0f : 0.0f); p.set ("roomon", 0); p.set ("autoLevel", 0);        // a model needs one fixed input level, and a NAM model can't hold a room's long decay
         }
         constexpr int B = 512; const double sr = r->sampleRate; for (auto& [what, to] : exports) { const auto res = p.exportIR (what, path (to), sr); if (res.failed()) return say (res.getErrorMessage()); }
         p.setNonRealtime (true); p.setRateAndBufferSizeDetails (sr, B); p.prepareToPlay (sr, B); for (int i = 0; i <= SolderProcessor::numPedals; ++i) if (p.slot (i).loaded()) for (auto& d : p.slot (i).engine.diagnostics()) say (p.slot (i).title() + ": " + juce::String::fromUTF8 (d.message.c_str()));
@@ -327,7 +333,7 @@ private:
                     else if (stage < 8 + (int) SolderProcessor::factoryPedals().size())
                     {
                         const int k = stage - 8; auto& all = SolderProcessor::factoryPedals();
-                        if (k == 0) { host->processor.nam.clear(); for (int i = 0; i < 2; ++i) e.loadPedal (i, all[(size_t) (i * 2)].amp, false); host->processor.pedal (1).on->setValueNotifyingHost (0.0f); e.showPage (SolderEditor::pedalsPage); gen (SignalGenerator::sine, 220, 0.05f); e.pedalPage().setGuitar (host->processor.inPeak.load() * SolderProcessor::inputVolts); shot ("pedals"); }
+                        if (k == 0) { host->processor.nam.clear(); for (int i = 0; i < 2; ++i) e.loadPedal (i, all[(size_t) (i * 2)].amp, false); host->processor.pedal (1).on->setValueNotifyingHost (0.0f); e.showPage (SolderEditor::pedalsPage); gen (SignalGenerator::sine, 220, 0.05f); auto page = [&] (const char* n) { e.pedalPage().setGuitar (host->processor.inPeak.exchange (0) * SolderProcessor::inputVolts, host->processor.rawPeak.exchange (0)); shot (n); }; page ("pedals"); p.set ("autoLevel", 1); for (int i = 0; i < 3; ++i) feed(); page ("pedals-auto"); p.set ("autoLevel", 0); }
                         e.loadPedal (2, all[(size_t) k].amp, false); e.focusOn (3); e.showPage (SolderEditor::circuitPage); e.showScope (false); v.zoomToFit();
                         juce::Timer::callAfterDelay (700, [=, this]
                         {

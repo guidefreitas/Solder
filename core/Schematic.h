@@ -8,8 +8,9 @@
 namespace solder {
 
 enum class PartType { Resistor, Capacitor, Inductor, Pot, Switch, VDC, VAC, Input, Output, Triode, Pentode, Rectifier,
-                      Diode, BJT, JFET, OpAmp, OutputTransformer, Transformer, PowerTransformer, Speaker, SpringTank, Optocoupler, BucketBrigade,
+                      Diode, BJT, JFET, OpAmp, OutputTransformer, Transformer, PowerTransformer, Speaker, SpringTank, Optocoupler, Rotary, BucketBrigade,
                       Ground, Label, NumTypes };
+inline bool isPanelControl (PartType t) { return t == PartType::Pot || t == PartType::Switch || t == PartType::Rotary; }
 
 struct PinDef   { const char* name; int x, y; };
 struct ParamDef
@@ -48,6 +49,13 @@ struct Part
 
 struct Wire { int x1 = 0, y1 = 0, x2 = 0, y2 = 0; };
 
+/** A switch on the panel: plain on/off, one contact of a rotary switch that is on from position `from` of `steps`, or a whole Rotary part. */
+struct SwitchSetting
+{
+    int steps = 2; double threshold = 0.5, value = 0;   // value: the saved setting, 0..1
+    explicit SwitchSetting (const Part&);
+};
+
 struct Netlist
 {
     // pinNet[part][pin] = net index; net 0 is ground
@@ -73,6 +81,7 @@ struct Schematic
     int cab = -1;                // suggested built-in cabinet, -1 = none
     bool pedal = false;          // a stompbox: goes in front of the amp
     Unit unit;
+    std::string splitSignal, splitSupply;       // parts where the simulation may be cut in two, see SplitCircuit.h. Empty: nowhere
     std::vector<Part> parts;
     std::vector<Wire> wires;
 

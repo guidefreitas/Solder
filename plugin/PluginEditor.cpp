@@ -2,6 +2,8 @@
 #include "../core/Spice.h"
 using namespace solder;
 
+static const char* const inputTip = "Input trim. At 0 dB, a signal peaking at full scale hits the amp with 2 V, like a hot humbucker.";
+
 SolderEditor::SolderEditor (SolderProcessor& p) : juce::AudioProcessorEditor (p), proc (p), inA (p.params, "input", inK), outA (p.params, "output", outK), amp (p), view (p), palette ([this] (PartType t) { view.beginPlacing (t); }), inspector (p, view), parts (p, view), scope (p, view), cab (p), waveScope (p), wear (p), nam (p), pedals (p)
 {
     setLookAndFeel (&look); setWantsKeyboardFocus (true);
@@ -12,7 +14,7 @@ SolderEditor::SolderEditor (SolderProcessor& p) : juce::AudioProcessorEditor (p)
     addAndMakeVisible (ampButton); addAndMakeVisible (saveButton); addAndMakeVisible (prev); addAndMakeVisible (next);
     ampButton.onClick = [this] { menu (target(), &ampButton); }; saveButton.onClick = [this] { save (target(), false); }; prev.onClick = [this] { step (-1); }; next.onClick = [this] { step (1); }; prev.setTooltip ("Previous"); next.setTooltip ("Next"); prev.setTitle ("Previous"); next.setTitle ("Next");
     for (auto pr : { std::tuple<juce::Slider*, juce::Label*, const char*> { &inK, &inL, "Input" }, { &outK, &outL, "Output" } }) { auto [s, l, t] = pr; s->setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag); s->setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0); s->setPopupDisplayEnabled (true, true, this); s->setTextValueSuffix (" dB"); s->setDoubleClickReturnValue (true, 0); s->setTitle (t); l->setText (t, juce::dontSendNotification); l->setFont (theme::font (14)); l->setColour (juce::Label::textColourId, theme::chalkDim); l->setJustificationType (juce::Justification::centredRight); addAndMakeVisible (s); addAndMakeVisible (l); }
-    inK.setTooltip ("Input trim. At 0 dB, a signal peaking at full scale hits the amp with 2 V, like a hot humbucker."); outK.setTooltip ("Output level after the cabinet.");
+    inK.setTooltip (inputTip); outK.setTooltip ("Output level after the cabinet.");
     quality.addItemList ({ "Auto (about 96 kHz)", "2x oversampling", "4x oversampling", "8x oversampling" }, 1); quality.setTitle ("Oversampling"); quality.setTooltip ("How finely the circuit is simulated. Higher is cleaner at extreme gain and costs more CPU."); addAndMakeVisible (quality); qA = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (p.params, "quality", quality);
     addAndMakeVisible (amp); addChildComponent (circuit); addChildComponent (cab); addChildComponent (parts2); parts2.addAndMakeVisible (wear); addChildComponent (nam); addChildComponent (pedals);
     for (auto* c : { &focusC, &focusP }) { c->setTitle ("Circuit to show"); c->setTooltip ("Which circuit to show: the amp or one of the pedals"); c->onChange = [this, c] { if (c->getSelectedId() > 0) focusOn (c->getSelectedId() - 1); }; } circuit.addAndMakeVisible (focusC); parts2.addAndMakeVisible (focusP);
@@ -22,7 +24,7 @@ SolderEditor::SolderEditor (SolderProcessor& p) : juce::AudioProcessorEditor (p)
     for (auto* c : std::initializer_list<juce::Component*> { &view, &palette, &inspector, &parts, &scope, &tBack, &tWire, &tUndo, &tRedo, &tFit, &tVolts, &problems }) circuit.addAndMakeVisible (c);
     const char* sn[] = { "Details", "Parts list" }; for (int i = 0; i < 2; ++i) { sideTabs[i].setButtonText (sn[i]); sideTabs[i].onClick = [this, i] { side = i; sideTabs[0].setToggleState (i == 0, juce::dontSendNotification); sideTabs[1].setToggleState (i == 1, juce::dontSendNotification); inspector.setVisible (i == 0); parts.setVisible (i == 1); if (i == 1) parts.refresh(); }; circuit.addAndMakeVisible (sideTabs[i]); } sideTabs[0].setToggleState (true, juce::dontSendNotification); parts.setVisible (false);
     tWire.setTooltip ("Draw wires (W). Click to start, click to turn a corner, finish on a pin or wire."); tUndo.setTooltip ("Undo (Cmd/Ctrl-Z)"); tRedo.setTooltip ("Redo (Cmd/Ctrl-Shift-Z)"); tFit.setTooltip ("Fit the drawing in the window (0)"); tVolts.setTooltip ("Show the live average voltage of every net");
-    tWire.onClick = [this] { view.setWireTool (! view.wireTool()); }; tUndo.onClick = [this] { if (proc.edit().undo()) { view.schematicChanged (false); inspector.refresh(); } }; tRedo.onClick = [this] { if (proc.edit().redo()) { view.schematicChanged (false); inspector.refresh(); } }; tFit.onClick = [this] { view.zoomToFit(); }; tVolts.setToggleState (true, juce::dontSendNotification); tVolts.onClick = [this] { view.showVoltages = ! view.showVoltages; tVolts.setToggleState (view.showVoltages, juce::dontSendNotification); view.repaint(); };
+    tWire.onClick = [this] { view.setWireTool (! view.wireTool()); }; tUndo.onClick = [this] { if (proc.edit().undo()) view.sync(); }; tRedo.onClick = [this] { if (proc.edit().redo()) view.sync(); }; tFit.onClick = [this] { view.zoomToFit(); }; tVolts.setToggleState (true, juce::dontSendNotification); tVolts.onClick = [this] { view.showVoltages = ! view.showVoltages; tVolts.setToggleState (view.showVoltages, juce::dontSendNotification); view.repaint(); };
     view.onToolChange = [this] { tWire.setToggleState (view.wireTool(), juce::dontSendNotification); }; view.onSelection = [this] { inspector.refresh(); if (side == 1) parts.refresh(); const bool s = view.selectedNet() > 0; if (s != scope.isVisible()) { scope.setVisible (s); resized(); } }; scope.setVisible (false);
     problems.setMultiLine (true); problems.setReadOnly (true); problems.setCaretVisible (false); problems.setFont (theme::font (14)); problems.setColour (juce::TextEditor::backgroundColourId, theme::enamelLo); problems.setTitle ("Problems");
     proc.addChangeListener (this); showPage (ampPage); changeListenerCallback (nullptr); startTimerHz (20);
@@ -48,14 +50,16 @@ void SolderEditor::message (const juce::String& m, bool err) { status = m; statu
 
 void SolderEditor::changeListenerCallback (juce::ChangeBroadcaster*)
 {
-    refreshFocus(); pedals.refresh(); amp.rebuild(); inspector.refresh(); cab.refresh(); wear.refresh(); nam.refresh(); nam.onChange(); if (side == 1) parts.refresh(); tUndo.setEnabled (proc.edit().canUndo()); tRedo.setEnabled (proc.edit().canRedo());
+    refreshFocus(); view.sync(); pedals.refresh(); amp.rebuild(); inspector.refresh(); cab.refresh(); wear.refresh(); nam.refresh(); nam.onChange(); if (side == 1) parts.refresh(); tUndo.setEnabled (proc.edit().canUndo()); tRedo.setEnabled (proc.edit().canRedo());
     juce::String t; int errs = 0, warns = 0; auto list = proc.edit().engine.diagnostics(); std::stable_sort (list.begin(), list.end(), [] (auto& a, auto& b) { return a.error && ! b.error; }); for (auto& d : list) { if (d.error) ++errs; else ++warns; t << (d.error ? "Problem" : "Note") << (d.part.empty() ? juce::String() : " with " + juce::String::fromUTF8 (d.part.c_str())) << ": " << juce::String::fromUTF8 (d.message.c_str()) << "\n"; }
     if (errs) t = "You're still hearing the last working version.\n" + t; if (t.isEmpty()) t = "No problems found."; if (problems.getText() != t) { problems.setColour (juce::TextEditor::textColourId, errs ? juce::Colour (0xffff8f72) : theme::chalkDim); problems.setText (t, false); problems.applyColourToAllText (errs ? juce::Colour (0xffff8f72) : theme::chalkDim); }
     juce::ignoreUnused (warns);
 }
 void SolderEditor::timerCallback()
 {
-    auto fall = [] (float& l, std::atomic<float>& p) { l = juce::jmax (l * 0.86f, p.exchange (0.0f)); }; const float in = proc.inPeak.load(); fall (inLevel, proc.inPeak); fall (outLevel, proc.outPeak); if (pedals.isShowing()) pedals.setGuitar (in * SolderProcessor::inputVolts); repaint (meterIn); repaint (meterOut); repaint (statusArea);
+    auto fall = [] (float& l, std::atomic<float>& p) { l = juce::jmax (l * 0.86f, p.exchange (0.0f)); }; const float in = proc.inPeak.load(); fall (inLevel, proc.inPeak); fall (outLevel, proc.outPeak); const float raw = proc.rawPeak.exchange (0.0f); if (pedals.isShowing()) pedals.setGuitar (in * SolderProcessor::inputVolts, raw);
+    if (const bool manual = ! proc.autoLevelOn(); manual != inK.isEnabled()) { inK.setEnabled (manual); inL.setEnabled (manual); inK.setTooltip (manual ? inputTip : "The automatic input level on the Pedals page is setting this. Switch it off there to use this knob."); }
+    repaint (meterIn); repaint (meterOut); repaint (statusArea);
     if (statusTicks > 0 && --statusTicks == 0) status.clear();
 }
 bool SolderEditor::keyPressed (const juce::KeyPress& k)
@@ -106,7 +110,7 @@ void SolderEditor::save (CircuitSlot& t, bool as)
     if (! t.loaded()) return;
     if (! as && t.file != juce::File()) { const auto r = proc.saveSlot (t, t.file); message (r.wasOk() ? "Saved " + t.file.getFileName() : r.getErrorMessage(), r.failed()); return; }
     const auto folder = SolderProcessor::userFolder (t.isPedal()); folder.createDirectory(); auto nm = juce::File::createLegalFileName (t.title()); if (nm.isEmpty()) nm = t.isPedal() ? "My pedal" : "My amp";
-    chooser = std::make_unique<juce::FileChooser> (t.isPedal() ? "Save pedal" : "Save amp", folder.getChildFile (nm + ".solder"), "*.solder"); chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting, [this, &t] (auto& c) { auto f = c.getResult(); if (f == juce::File()) return; f = f.withFileExtension ("solder"); const auto r = proc.saveSlot (t, f); message (r.wasOk() ? "Saved " + f.getFileName() : r.getErrorMessage(), r.failed()); });
+    chooser = std::make_unique<juce::FileChooser> (t.isPedal() ? "Save pedal" : "Save amp", folder.getChildFile (nm + ".solder"), "*.solder"); chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting, [this, &t] (auto& c) { auto f = c.getResult(); if (f == juce::File()) return; f = withEnding (f, "solder"); const auto r = proc.saveSlot (t, f); message (r.wasOk() ? "Saved " + f.getFileName() : r.getErrorMessage(), r.failed()); });
 }
 void SolderEditor::exportSpiceFile (CircuitSlot& t)
 {

@@ -22,6 +22,7 @@ struct ControlInfo
     double defaultValue = 0.5;   // 0..1
     double order = 0;
     bool isSwitch = false;
+    int steps = 2;               // positions of a rotary switch; 2 is plain on/off
 };
 
 struct Diagnostic { bool error = false; std::string part, message; };
@@ -52,6 +53,12 @@ public:
     void applyControls() noexcept;                         // recomputes the reduced matrices if any control moved
     const std::vector<ControlInfo>& controls() const { return controlInfos; }
 
+    // For joining two circuits (SplitCircuit): a DC source driven from outside, and a capacitor's voltage. -1 when there is no such part.
+    int dcSource (const std::string& part) const { for (size_t i = 0; i < sources.size(); ++i) if (sources[i].kind == Src::DC && sources[i].part == part) return (int) i; return -1; }
+    void setDcCurrent (int source, double amps) noexcept { sources[(size_t) source].amp = amps; }      // the source's voltage over its series resistance
+    int capacitor (const std::string& part) const { for (size_t i = 0; i < states.size(); ++i) if (states[i].key == part) return (int) i; return -1; }
+    double capacitorVolts (int state) const noexcept { return y[(size_t) (nn + state)]; }
+
     int numNodes() const { return nNodes; }                // including ground (index 0)
     void nodeVoltages (double* out) const noexcept;        // numNodes() values
     double probe (int node) const noexcept;
@@ -73,7 +80,7 @@ private:
     struct TriodeBatch { int port[4]; double k[36]; };          // four tubes, solved side by side: k[n * 4 + tube]
     struct Port   { int a, b; };
     struct State  { int a, b; bool inductor; double value; std::string key; double phys = 0; };
-    struct VarR   { int a, b; int control; int role; double r, mid; int taper; double offR = 1e9; bool invert = false; };
+    struct VarR   { int a, b; int control; int role; double r, mid; int taper; double offR = 1e9; bool invert = false; double threshold = 0.5; int contact = 0, last = 0; };   // contact, last: rotary switch, from 0
     enum class Src { DC, AC, In, Spring, Bucket };
     struct Source { int a, b; Src kind; double amp; double freq; int index; std::string part; };  // Norton current amp*x injected into a, out of b
     struct Cond   { int a, b; double g; };

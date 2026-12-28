@@ -3,11 +3,13 @@
 #include "CircuitSlot.h"
 #include "Cabinet.h"
 #include "NamPlayer.h"
+#include "AutoLevel.h"
 
 class SolderProcessor : public juce::AudioProcessor, public juce::ChangeBroadcaster, private juce::Timer
 {
 public:
     static constexpr float inputVolts = 2.0f;      // amp input volts for a full-scale input at 0 dB trim
+    static constexpr float autoVolts = 0.5f;       // where the automatic input level puts the loudest peaks
 
     SolderProcessor();
     ~SolderProcessor() override { stopTimer(); }
@@ -29,6 +31,7 @@ public:
     void setCurrentProgram (int) override {}
     const juce::String getProgramName (int) override { return "Default"; }
     void changeProgramName (int, const juce::String&) override {}
+    juce::AudioProcessorParameter* getBypassParameter() const override { return params.getParameter ("bypass"); }
     void getStateInformation (juce::MemoryBlock&) override;
     void setStateInformation (const void*, int) override;
 
@@ -68,11 +71,13 @@ public:
     std::array<KnobParameter*, 16> knobParams {};     // filled while params is constructed: keep this order
     std::array<KnobParameter*, (size_t) (numPedals * pedalKnobs)> pedalParams {}; std::array<juce::AudioParameterBool*, (size_t) numPedals> pedalOn {};
     juce::AudioProcessorValueTreeState params;
-    std::atomic<float> inPeak { 0 }, outPeak { 0 };
+    std::atomic<float> inPeak { 0 }, outPeak { 0 }, rawPeak { 0 }, autoGain { 1 };       // rawPeak: before any gain, 1 = the interface's full scale
+    std::atomic<bool> autoLearning { false };
+    bool autoLevelOn() const { return pAuto->load() > 0.5f; }
     WaveTap waves;
 
 private:
-    void timerCallback() override { cab.update (cabSettings()); if (++ticks % 8 == 0) for (auto& s : slots) if (s->loaded()) s->engine.setOversampling ((int) pQuality->load()); }
+    void timerCallback() override { cab.update (cabSettings()); if (++ticks % 8 == 0) for (auto& s : slots) if (s->loaded()) s->engine.setOversampling ((int) pQuality->load()); if (ticks % 2 == 0) amp().engine.setSplit (pSplit->load() > 0.5f); }
     juce::AudioProcessorValueTreeState::ParameterLayout layout(); static void addCabinetParameters (juce::AudioProcessorValueTreeState::ParameterLayout&);
     static const std::vector<Factory>& library (bool pedals);
     /** Mixes a NAM model with the part of the chain it stands in for. */
@@ -80,10 +85,11 @@ private:
 
     void splitMics(); void joinMics(); std::vector<float> beforeSplit;       // the close microphones as they were before a stereo amp got one per side
     std::array<std::unique_ptr<CircuitSlot>, (size_t) numPedals + 1> slots; int focus = 0;
-    std::atomic<float>*pIn, *pOut, *pCab, *pCabLevel, *pLow, *pHigh, *pQuality, *pBypass; int ticks = 0;
+    std::atomic<float>*pIn, *pOut, *pCab, *pCabLevel, *pLow, *pHigh, *pQuality, *pBypass, *pSplit, *pAuto; int ticks = 0;
     struct CabPointers { std::atomic<float> *speaker, *count, *width, *height, *depth, *open, *align; struct Mic { std::atomic<float> *type, *x, *y, *dist, *angle; } mic[2]; struct Strip { std::atomic<float> *on, *level, *pan, *solo, *invert; } strip[Cabinet::numStrips];
         std::atomic<float> *rw, *rl, *rh, *floor, *walls, *ceiling, *panels, *thickness, *traps, *diffusers, *cabX, *cabY, *micX, *micY, *micH, *mic3, *stereo; } pc {}; Cabinet::Mix mix() const noexcept;
     juce::AudioBuffer<float> work, side; double hostRate = 0; int hostBlock = 0; float mixC = 1, mixN = 0;
-    juce::SmoothedValue<float> inGain, outGain;
+    std::array<std::array<float, 512>, 2> past {}; int pastPos = 0; float bypassed = 0; juce::AudioBuffer<float> dry;       // the untouched input, as late as the chain
+    juce::SmoothedValue<float> inGain, outGain; AutoLevel level; bool levelling = false;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SolderProcessor)
 };

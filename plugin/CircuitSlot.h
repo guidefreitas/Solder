@@ -18,6 +18,17 @@ private:
     juce::String unused, prefix, label; juce::CriticalSection lock;
 };
 
+/** Ties a slider to a panel parameter as a rotary switch: whole positions from 1 to steps. */
+inline std::unique_ptr<juce::ParameterAttachment> attachRotary (juce::RangedAudioParameter& prm, juce::Slider& s, int steps)
+{
+    s.setRange (1, steps, 1); s.setNumDecimalPlacesToDisplay (0);
+    auto a = std::make_unique<juce::ParameterAttachment> (prm, [&s, steps] (float v) { s.setValue (1 + v * (float) (steps - 1), juce::dontSendNotification); });
+    auto* p = a.get();
+    s.onDragStart = [p] { p->beginGesture(); }; s.onDragEnd = [p] { p->endGesture(); };
+    s.onValueChange = [p, &s, steps] { const auto v = (float) ((s.getValue() - 1) / (steps - 1)); if (s.isMouseButtonDown()) p->setValueAsPartOfGesture (v); else p->setValueAsCompleteGesture (v); };
+    a->sendInitialUpdate(); return a;
+}
+
 class CircuitSlot
 {
 public:
@@ -46,12 +57,13 @@ public:
     juce::Result save (const juce::File&, int cabinet = -1);
     juce::File file;                        // last opened or saved file
     bool modified = false;
+    int drawing = 0;                        // changes when a different circuit comes in, not when this one is edited
     void keepKnobs() { useDefaults = false; }
     int latency() const { auto r = engine.current(); return loaded() && r ? r->latencySamples() : 0; }
 
     std::vector<KnobParameter*> knobs; juce::AudioParameterBool* on;
     AmpEngine engine;
-    std::function<void()> onChange, onLatency, onRename; std::function<void (const solder::Schematic&)> onNew;
+    std::function<void()> onChange, onLatency, onRename; std::function<void (const solder::Schematic&)> onNew; std::function<int()> cabinetNow;      // which cabinet preset is in use, or -1
 
     // Audio thread
     void pullKnobs() noexcept { for (size_t i = 0; i < knobs.size(); ++i) engine.knobs[i].store (knobs[i]->get(), std::memory_order_relaxed); }
@@ -62,8 +74,11 @@ public:
 private:
     void alignKnobs (Runner&);
     solder::Schematic sch; std::atomic<bool> filled { false };
-    std::vector<std::string> undoStack, redoStack;
+    struct Step { std::string text; juce::File file; bool modified = false, other = false; int cab = -1; };      // other: a different circuit, so its knobs, file and cabinet come back as well
+    Step now (bool other) const;
+    bool restore (std::vector<Step>& from, std::vector<Step>& to);
+    std::vector<Step> undoStack, redoStack;
     std::vector<juce::String> slotParts;    // which part each knob slot belonged to
     bool useDefaults = true, restoring = false;
-    std::vector<float> wet; std::array<float, 64> past {}; int pp = 0; float mix = 0, step = 0.004f;
+    std::vector<float> wet; std::array<float, 64> past {}; std::atomic<const Runner*> removed { nullptr }; int pp = 0; float mix = 0, step = 0.004f;
 };

@@ -5,6 +5,7 @@
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_events/juce_events.h>
 #include "../core/RoomSim.h"
+#include "LongConvolver.h"
 
 /** Everything the impulse responses depend on. */
 struct CabSettings
@@ -26,6 +27,7 @@ public:
     void prepare (const juce::dsp::ProcessSpec&, const CabSettings&);
     /** in: one channel, or the left speakers' with the right ones' in `right`. out: stereo, replaced. */
     void process (const float* in, const float* right, juce::AudioBuffer<float>& out, int n, const Mix&, float lowCutHz, float highCutHz) noexcept;
+    void rest() noexcept { for (auto& p : players) p.playing = false; }       // audio thread: not played for a while, so what was ringing is forgotten
     std::array<std::atomic<float>, numStrips> peaks {};
 
     // Message thread
@@ -66,6 +68,9 @@ private:
 
     struct Ready { Buffer ir; double rate; };
     struct Player { std::unique_ptr<juce::dsp::Convolution> conv; std::atomic<Ready*> next { nullptr }, done { nullptr }; std::array<float, 2> gain {}; bool playing = false, fresh = true; };
+    /** The room microphone has its own convolution: its response lasts seconds. A new one fades in over the one before. */
+    struct RoomPlayer { std::unique_ptr<LongConvolver> now, before; std::atomic<LongConvolver*> next { nullptr }, done { nullptr }; float fade = 1; } hall; Buffer fading, sum;
+    void playRoom (const float* in, int n) noexcept;
     juce::dsp::ConvolutionMessageQueue queue { 64 }; std::array<Player, numStrips> players; Buffer wet;
     juce::dsp::IIR::Filter<float> lo[2], hi[2]; float lastLo = 0, lastHi = 0; double rate = 48000;
 

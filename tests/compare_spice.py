@@ -19,6 +19,23 @@ cases=[('AA964 clean','01 Fender Princeton AA964.solder',.05,440,['Volume=4']),
        ('AC4 full','10 Vox AC4.solder',.5,330,['Volume=10']),
        ('IIC+ rhythm','11 Mesa Boogie Mark IIC+.solder',.05,330,['Lead=0','Volume 1=5']),
        ('IIC+ lead','11 Mesa Boogie Mark IIC+.solder',.02,220,[]),
+       ('SLO normal','12 Soldano SLO-100.solder',.1,330,['Overdrive=0','Crunch=10']),
+       ('SLO overdrive','12 Soldano SLO-100.solder',.02,220,[]),
+       ('5F6-A','13 Fender Bassman 5F6-A.solder',.2,220,[]),
+       ('JTM45','14 Marshall JTM45.solder',.1,330,[]),
+       ('1987','15 Marshall 1987 50 W Plexi.solder',.05,220,[]),
+       ('DR103','16 Hiwatt DR103.solder',.2,330,[]),
+       ('OR120','17 Orange OR120.solder',.05,220,[]),
+       ('OR120 F.A.C.','17 Orange OR120.solder',.02,330,['F.A.C.=6','H.F. Drive=10']),
+       ('5150 lead','18 Peavey 5150.solder',.005,220,['Lead Gain=4']),
+       ('5150 rhythm','18 Peavey 5150.solder',.05,330,['Ultra=0','Rhythm Gain=4']),
+       ('Twin Reverb','19 Fender Twin Reverb AB763.solder',.1,330,['Volume=5','Reverb=0']),
+       ('Twin normal','19 Fender Twin Reverb AB763.solder',.2,220,['Normal channel=10','Normal volume=6','Normal bright=10','Reverb=0']),
+       ('DC-30','20 Matchless DC-30.solder',.02,220,[]),
+       ('DC-30 EF86','20 Matchless DC-30.solder',.03,330,['EF86 channel=10','Tone=8','Half power=10']),
+       ('Recto red','21 Mesa Boogie Dual Rectifier.solder',.005,220,['Red Gain=4']),
+       ('Recto orange','21 Mesa Boogie Dual Rectifier.solder',.01,330,['Red channel=0','Orange Gain=4','Tube rectifier=10']),
+       ('Recto clean','21 Mesa Boogie Dual Rectifier.solder',.03,330,['Red channel=0','Clean mode=10']),
        ('JC-120','22 Roland JC-120.solder',.1,330,['Chorus=0','Reverb=0','Volume=3']),
        ('JC-120 drive','22 Roland JC-120.solder',.05,220,['Chorus=0','Reverb=0','Distortion on=10','Distortion=7','Volume=1']),
        ('TS-808','../pedals/01 Tube Screamer TS-808.solder',.1,330,['Drive=5']),
@@ -45,12 +62,15 @@ for name,f,a,fr,k in cases:
         pre=os.path.join(d,str(fs)); subprocess.run([B,os.path.join(P,f),str(a),str(fr),str(T),str(fs),pre,*k],check=True)
         t0=time.time(); deck=open(pre+'.cir').read(); net=re.search(r'\* output: (v\(\w+\))',deck).group(1)
         deck=deck.replace('.end\n',f'.control\nset filetype=ascii\nset wr_singlescale\nset numdgt=10\nrun\nwrdata {pre}.out {net}\nquit\n.endc\n.end\n'); open(pre+'.cir','w').write(deck)
-        r=subprocess.run(['ngspice','-b',pre+'.cir'],capture_output=True,text=True)
-        if not os.path.exists(pre+'.out'): print(r.stdout[-2000:],r.stderr[-2000:]); sys.exit(1)
-        s=np.loadtxt(pre+'.out')
-        if s[-1,0]<T*.99:                 # ngspice gave up ("timestep too small"): its other integration method gets through
-            open(pre+'.cir','w').write(deck.replace('.tran','.options method=gear\n.tran',1)); subprocess.run(['ngspice','-b',pre+'.cir'],capture_output=True); s=np.loadtxt(pre+'.out')
-            if s[-1,0]<T*.99: print(name,fs,'ngspice did not finish'); row.append(float('nan')); continue
+        # When ngspice gives up ("timestep too small") or crawls, its other integration method or slightly looser tolerances get through
+        for old,new in (('',''),('.tran','.options method=gear\n.tran'),('reltol=1e-5 abstol=1e-12 vntol=1e-7','reltol=1e-4 abstol=1e-11 vntol=1e-6')):
+            open(pre+'.cir','w').write(deck.replace(old,new,1)); s=np.zeros((1,2))
+            try: r=subprocess.run(['ngspice','-b',pre+'.cir'],capture_output=True,text=True,timeout=60)
+            except subprocess.TimeoutExpired: continue
+            if not os.path.exists(pre+'.out'): print(r.stdout[-2000:],r.stderr[-2000:]); sys.exit(1)
+            s=np.loadtxt(pre+'.out')
+            if s[-1,0]>=T*.99: break
+        if s[-1,0]<T*.99: print(name,fs,'ngspice did not finish'); row.append(float('nan')); continue
         e=np.loadtxt(pre+'.txt'); ref=np.interp(e[:,0],s[:,0],s[:,1])
         m=e[:,0]>.005; err=e[m,1]-ref[m]
         row.append(100*np.sqrt(np.mean(err**2)/np.mean(ref[m]**2)))

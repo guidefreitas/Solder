@@ -2,6 +2,7 @@
 #include "Units.h"
 #include <sstream>
 #include <algorithm>
+#include <cmath>
 #include <functional>
 #include <set>
 
@@ -24,8 +25,8 @@ static std::vector<PartDef> buildDefs()
     d.push_back ({ PartType::Pot, "POT", "Potentiometer", "P", "Controls", "Appears as a knob on the amp panel when it has a knob name. Pin 3 is the clockwise (10) end.",
                    { {"3",-2,0},{"w",0,2},{"1",2,0} }, { num ("value","Resistance","ohm","1M"), cho ("taper","Taper","audio",{"linear","audio","reverse audio"}),
                      num ("mid","Resistance at half turn","%","15"), txt ("knob","Knob name",""), num ("order","Panel position","","0"), num ("set","Setting (0-10)","","5") }, -2,-1,2,2 });
-    d.push_back ({ PartType::Switch, "SW", "Switch", "S", "Controls", "On/off switch. Appears on the amp panel when it has a name.",
-                   { {"1",-2,0},{"2",2,0} }, { txt ("knob","Panel name",""), num ("order","Panel position","","0"), cho ("set","Default","open",{"open","closed"}), cho ("on","Panel 'on' means","closed",{"closed","open"}) }, -2,-1,2,1 });
+    d.push_back ({ PartType::Switch, "SW", "Switch", "S", "Controls", "On/off switch. Appears on the amp panel when it has a name. For a rotary switch, give several of these the same panel name and more than two positions; each one is on from its own position upwards.",
+                   { {"1",-2,0},{"2",2,0} }, { txt ("knob","Panel name",""), num ("order","Panel position","","0"), cho ("set","Default","open",{"open","closed"}), cho ("on","Panel 'on' means","closed",{"closed","open"}), num ("steps","Positions (2 = on/off)","","2"), num ("from","On from position","","2"), num ("pos","Rotary setting","","1") }, -2,-1,2,1 });
     d.push_back ({ PartType::VDC, "VDC", "DC supply", "V", "Sources", "Ideal DC voltage with internal resistance.", { {"+",0,-2},{"-",0,2} }, { num ("value","Voltage","V","300"), num ("rs","Internal resistance","ohm","0.1") }, -1,-2,1,2 });
     d.push_back ({ PartType::VAC, "VAC", "AC supply", "V", "Sources", "Sine source (RMS volts).", { {"+",0,-2},{"-",0,2} }, { num ("value","Voltage (RMS)","V","6.3"), num ("freq","Frequency","Hz","60"), num ("rs","Internal resistance","ohm","1") }, -1,-2,1,2 });
     d.push_back ({ PartType::Input, "IN", "Guitar input", "J", "Input / output", "Where the instrument signal enters.", { {"tip",2,0} }, { num ("rs","Source resistance","ohm","1k") }, -2,-1,2,1 });
@@ -54,6 +55,8 @@ static std::vector<PartDef> buildDefs()
     d.push_back ({ PartType::Optocoupler, "OPTO", "Optocoupler (neon and LDR)", "OP", "Semiconductors", "A neon lamp shining on a light-dependent resistor: the tremolo of the bigger blackface Fenders. The lamp strikes at one voltage and goes out at a lower one; the resistor reacts quickly to light and recovers slowly in the dark.",
                    { {"lamp 1",-2,-2},{"lamp 2",-2,2},{"LDR 1",2,-2},{"LDR 2",2,2} }, { num ("rlit","LDR resistance at 1 mA lamp current","ohm","5k"), num ("rdark","LDR resistance in the dark","ohm","10M"), num ("rise","LDR recovery in the dark","ohm/ms","1k"),
                      num ("strike","Lamp strikes at","V","80"), num ("burn","Lamp voltage when lit","V","58"), num ("rlamp","Lamp resistance when lit","ohm","4k") }, -2,-2,2,2 });
+    d.push_back ({ PartType::Rotary, "ROTARY", "Rotary switch", "S", "Controls", "Connects C to one of up to six contacts. Appears as a knob on the amp panel when it has a knob name; contact 1 is fully counter-clockwise.",
+                   { {"1",-3,-5},{"2",-3,-3},{"3",-3,-1},{"4",-3,1},{"5",-3,3},{"6",-3,5},{"C",3,0} }, { num ("positions","Positions (2-6)","","6"), txt ("knob","Knob name",""), num ("order","Panel position","","0"), num ("set","Setting (contact)","","1") }, -3,-6,3,6 });
     d.push_back ({ PartType::BucketBrigade, "BBD", "Bucket-brigade delay", "U", "Semiconductors", "Analogue delay chip together with its clock, as in choruses and flangers. The voltage at the clock pin sets the delay: a straight line through two points, levelling off at a shortest and a longest delay.",
                    { {"in",-3,-1},{"clock",-3,1},{"out",3,-1},{"gnd",3,1} }, { num ("v1","Clock voltage 1","V","3"), num ("d1","Delay at voltage 1","s","7m"), num ("v2","Clock voltage 2","V","9"), num ("d2","Delay at voltage 2","s","3m"),
                      num ("dmin","Shortest delay","s","1.5m"), num ("dmax","Longest delay","s","8m"), num ("bias","Input sits at","V","4.5"), num ("limit","Input limit (peak, around that)","V","3.8"), num ("rout","Output resistance","ohm","1k") }, -2,-2,2,2 });
@@ -80,6 +83,15 @@ Point Part::transform (int px, int py) const
     return { x + px, y + py };
 }
 Point Part::pin (int i) const { auto& p = partDef (type).pins[(size_t) i]; return transform (p.x, p.y); }
+
+SwitchSetting::SwitchSetting (const Part& p)
+{
+    auto num = [&] (const char* k, double lo, double hi) { double v = lo; parseValue (p.get (k), v); return std::clamp (std::round (v), lo, hi); };
+    if (p.type == PartType::Rotary) { steps = (int) num ("positions", 2, 6); value = (num ("set", 1, steps) - 1) / (steps - 1); return; }
+    steps = (int) num ("steps", 2, 24);
+    threshold = (num ("from", 1, steps) - 1.5) / (steps - 1);
+    value = steps > 2 ? (num ("pos", 1, steps) - 1) / (steps - 1) : (p.get ("set") == "closed") != (p.get ("on") == "open") ? 1.0 : 0.0;
+}
 
 static bool onSegment (const Wire& w, Point p)
 {
@@ -174,7 +186,7 @@ static std::vector<std::string> tokens (const std::string& line)
 std::string Schematic::toText() const
 {
     std::ostringstream o;
-    o << "solder 1\ntitle " << quote (title) << "\nnotes " << quote (notes) << "\n"; if (pedal) o << "kind pedal\n"; if (cab >= 0) o << "cab " << cab << "\n"; if (unit.set()) o << "unit " << unit.number << " " << formatValue (unit.tolerance, 4) << " " << formatValue (unit.wear, 4) << (unit.on ? "" : " off") << "\n"; o << "\n";
+    o << "solder 1\ntitle " << quote (title) << "\nnotes " << quote (notes) << "\n"; if (pedal) o << "kind pedal\n"; if (cab >= 0) o << "cab " << cab << "\n"; if (unit.set()) o << "unit " << unit.number << " " << formatValue (unit.tolerance, 4) << " " << formatValue (unit.wear, 4) << (unit.on ? "" : " off") << "\n"; if (! splitSignal.empty()) o << "split " << quote (splitSignal) << " " << quote (splitSupply) << "\n"; o << "\n";
     for (auto& p : parts)
     {
         o << "part " << partDef (p.type).id << " " << quote (p.name) << " " << p.x << " " << p.y << " r" << (p.rot & 3) << (p.mirror ? "m" : "");
@@ -208,6 +220,7 @@ bool Schematic::fromText (const std::string& text, Schematic& out, std::string& 
         else if (t[0] == "cab") { if (t.size() != 2 || ! toInt (t[1], s.cab) || s.cab < 0) return fail ("bad cabinet number"); }
         else if (t[0] == "kind") { if (t.size() != 2 || (t[1] != "pedal" && t[1] != "amp")) return fail ("the kind has to be amp or pedal"); s.pedal = t[1] == "pedal"; }
         else if (t[0] == "unit") { if (t.size() < 4 || t.size() > 5 || ! toInt (t[1], s.unit.number) || ! parseValue (t[2], s.unit.tolerance) || ! parseValue (t[3], s.unit.wear) || s.unit.tolerance < 0 || s.unit.tolerance > 10 || s.unit.wear < 0 || s.unit.wear > 10) return fail ("bad unit setting"); s.unit.on = t.size() == 4 || t[4] != "off"; }
+        else if (t[0] == "split") { if (t.size() != 3 || t[1].empty() || t[2].empty()) return fail ("split needs the names of two parts"); s.splitSignal = t[1]; s.splitSupply = t[2]; }
         else if (t[0] == "wire")
         {
             Wire w;

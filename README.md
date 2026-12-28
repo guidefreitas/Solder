@@ -4,7 +4,7 @@ A guitar amp and pedal simulator that simulates the actual circuits. Every resis
 
 ![The amp page with panel controls, live tube readings and the input/output scope](docs/amp.png)
 
-- **Eleven amps, drawn part by part** from factory schematics (two from tracings of real amps), and an editor for changing them or drawing your own.
+- **Twenty-one amps, drawn part by part** from factory schematics (five from owners' and builders' drawings), and an editor for changing them or drawing your own.
 - **Eight pedals, simulated the same way**: Tube Screamer, SD-1, RAT, Fuzz Face, Klon Centaur, Nobels ODR-Mini 2, Rangemaster and Schaffer Replica, plus a starter circuit for building your own.
 - **Real circuit simulation in real time.** The whole amp, power supply included, is solved as one system with the methods SPICE uses, and matches ngspice closely (figures below).
 - **Live measurements.** Click any wire for its voltage and waveform, watch tube currents and dissipation, and compare input and output on a two-channel scope.
@@ -29,6 +29,16 @@ A guitar amp and pedal simulator that simulates the actual circuits. Every resis
 | Fender Twin 5F8-A | Fender schematic |
 | Marshall 1959 Slash S.I.R. #34/#36 | Marshall 1959 drawing (July 1970), published #34 mod instructions, and builders' accounts of #36, which has no verified schematic |
 | Mesa/Boogie Mark IIC+ (100 W, graphic EQ, no reverb) | Owners' schematic traced from real amps, posted on the Boogie forum; Mesa's own drawing is reported to have errors |
+| Soldano SLO-100 | [Rob Robinette's schematic](https://robrobinette.com/How_the_Saldano_SLO-100_Works.htm), a builder's redrawing with voltages; no factory drawing was found |
+| Peavey 5150 (original 120 W head) | Peavey drawing 81501510, February 1992 |
+| Fender Twin Reverb AB763 | Fender schematic |
+| Matchless DC-30 | Owner's hand-drawn schematic of an early amp, with voltages |
+| Mesa/Boogie Dual Rectifier (four 6L6s) | Owner's schematic traced from an RF-1F board, June 1993, with voltages |
+| Fender Bassman 5F6-A | Fender schematic |
+| Marshall JTM45 | Marshall "JTM 45 basic schematic for trem amps", without the tremolo |
+| Marshall 1987 50 W Plexi | Unicord/Marshall drawing 70-19-11, July 1970 |
+| Hiwatt DR103 | Drawing in the Hiwatt owner's manual |
+| Orange OR120 (Graphic, MkII) | 1972 circuit as redrawn by B. Hickmott, 2004 |
 | Roland JC-120 Jazz Chorus (channel 2, stereo) | S. Nagata's traced schematic of a JC-120U, revision b, at juggbox.blog.jp |
 
 Each amp's notes list what isn't on the drawings and had to be estimated.
@@ -52,6 +62,8 @@ Each amp's notes list what isn't on the drawings and had to be estimated.
 The Pedals page holds up to three, played left to right into the amp. Click a pedal's name to change it, the footswitch to turn it on or off, and **Circuit** to open its schematic.
 
 The pedals start at about the same loudness as with them switched off, except the Rangemaster, which is a booster and starts about 6 dB louder. If they distort more than you expect, look at the guitar level at the bottom of the page: an interface set too hot makes every pedal and amp clip early. Turn Input down until it reads what a guitar gives, roughly 0.1 to 1 V peak.
+
+**Auto level to 0.5 V**, at the bottom left of the page, does that for you. It learns how loud you play and sets one gain so that your loudest peaks reach 0.5 V and never pass it, with passive or active pickups. Soft notes stay soft, and silence and hum aren't raised. It adds no delay, so the first note louder than any before it is flattened for a moment while the gain comes down. When you change to a quieter guitar it comes up again after about ten seconds of playing. It replaces the Input knob while it's on, and it can't repair clipping inside the audio interface, so the page tells you when the signal arrives at full scale. NAM training always uses the Input knob instead.
 
 **Making your own:** click a pedal's name (or Add a pedal) and choose *New pedal from the starter circuit*. It opens on the Circuit page as a complete working pedal: input, op-amp gain stage with a Drive knob, clipping diodes, Level, output, and a 9 V supply with its 4.5 V midpoint. Its notes suggest first changes. Give a pot or switch a name and it becomes a knob on the pedal, up to eight, and a host-automatable parameter. Pedals save as text files in `Documents/Solder Pedals`.
 
@@ -87,6 +99,8 @@ Editing a circuit:
 - Click a wire to see its voltage and waveform.
 - Pick a part on the left and click the board to place it. `W` draws wires, `R` rotates, `F` flips, `Backspace` deletes, `Cmd-Z` undoes, `0` fits the view.
 - Give a pot or switch a panel name and it becomes a knob, and a host-automatable parameter (up to 16). Controls of the same kind with the same name are ganged and share one knob.
+- A rotary switch that connects one contact at a time is a part of its own: name it and it becomes a stepped knob. The Matchless DC-30's Tone is one.
+- A rotary switch whose contacts stay closed as you turn further is several switches with the same panel name. Set `steps` to its number of positions, and `from` on each switch to the first position in which it is closed. The Orange OR120's F.A.C. is one.
 - If an edit doesn't work electrically, the problem is listed and the last working version keeps playing.
 - New amps: amp name menu > New empty amp, or start from "Starter: one gain stage". A circuit needs one Guitar input and one Output probe. Amps save as readable text files in `Documents/Solder Amps`.
 - Export SPICE netlist (same menu) writes a deck for ngspice with the same device equations.
@@ -161,6 +175,8 @@ It also runs without the app window:
 
 The whole amp is one system of equations, solved with the methods SPICE uses: modified nodal analysis, trapezoidal-family integration, Newton-Raphson at every sample (about 96 kHz by default). To make that real time, the linear part of the circuit is reduced in advance to a small matrix seen from the nonlinear devices, and only the devices that are conducting take part in each solve. Turning a knob is a low-rank update of that matrix. Because nothing is split into blocks, effects such as supply sag, grid blocking, feedback, speaker loading and bias-shift tremolo come out of the circuit itself.
 
+**Split simulation** is a switch on the amp panel, off by default, for amps that can be cut in two. So far that is the Mark IIC+. The preamp and the power amp are then solved as two smaller systems, which takes about a third less processor time (36 % of a core instead of 58 % on an M5 Max, driven hard) and adds no delay. The cut is where the parts hardly load each other: the coupling capacitor after the EQ's op-amp, and the 5.6k resistor feeding the preamp's supply. The preamp still sags with the power amp, one sample late. The difference from the full simulation is 60 dB or more below the signal with parts as drawn, and 54 dB or more for a worn amp. A line in the amp's file, `split C66 R85`, names the two parts. If you change the circuit so that the halves are joined some other way, the full simulation plays instead.
+
 - Pedals run the same way, each as its own system, and hand their output voltage to the next.
 - Tubes: Koren-type equations fitted to datasheet operating points, with grid current, screen current and interelectrode capacitance.
 - Op-amps: gain-bandwidth, slew rate and output swing from datasheets. The RAT's LM308 is as slow as the real one (1 MHz, 0.3 V/us). Transistors: Ebers-Moll; JFETs: square law.
@@ -173,11 +189,17 @@ The whole amp is one system of equations, solved with the methods SPICE uses: mo
 
 ## Accuracy
 
-`tests/compare_spice.py` compares the engine with ngspice; `tests/unit_tests.cpp` checks operating points against Fender's published voltages. Results from the build this was shipped with:
+`tests/compare_spice.py` compares the engine with ngspice; `tests/unit_tests.cpp` checks operating points against Fender's published voltages, and `tests/plugin_tests.cpp` tests the plugin itself: saved sessions, undo, the drawing board, bypass, sample rates and buffer sizes, cabinets and damaged files. Results from the build this was shipped with:
 
 - Against ngspice at 96 kHz: 0.004 to 0.02 % RMS error for 110 to 440 Hz tones, clean to fully driven; 0.85 % for a 3 kHz tone in heavy overdrive (0.19 % at 192 kHz).
 - JCM800, AC30, 5F8-A and S.I.R. amps against ngspice at 96 kHz: 0.001 to 0.07 % RMS error (220 or 330 Hz tones).
-- Mark IIC+ against ngspice at 96 kHz: 0.02 % RMS error on the rhythm channel, 0.03 % on the lead channel. It is the heaviest amp to run, about a quarter more work than the S.I.R. Marshall.
+- Mark IIC+ against ngspice at 96 kHz: 0.02 % RMS error on the rhythm channel, 0.03 % on the lead channel. The Dual Rectifier is the heaviest amp to run and the Mark IIC+ comes next, at about a quarter more work than the S.I.R. Marshall.
+- Soldano SLO-100: the five supply voltages on the drawing and five published preamp plate voltages all come out within 5 %. Against ngspice at 96 kHz: 0.13 % RMS error on the Normal channel, 0.26 % on Overdrive. It takes about as much work to run as the Mark IIC+.
+- 5150, Twin Reverb, DC-30 and Dual Rectifier against ngspice at 96 kHz: 0.003 to 0.1 % RMS error on every channel, except 0.2 % on the Twin's Vibrato channel.
+- Twin Reverb: supplies and bias within 2 % of Fender's printed voltages, preamp and phase inverter plates within 5 %. DC-30: all six supply voltages within 3 % of the drawing. Dual Rectifier: all 13 supply, bias and plate voltages checked are within 5 %. Peavey's drawing has no voltages, so the 5150's supply and bias were set to what owners measure (487 V and -55 V).
+- Bassman 5F6-A, JTM45, 1987, DR103 and OR120 against ngspice at 96 kHz: 0.01 to 0.08 % RMS error.
+- Bassman 5F6-A and JTM45: supplies, plates and bias within 10 % of the voltages on their drawings, leaving out two readings: the Bassman's phase inverter cathode, 26 % higher than drawn, and a JTM45 bias figure of 10.5 V, too low for KT66s at these voltages.
+- Hiwatt DR103: second stage plate 19 % and first stage plates 38 % above the drawing's figures. The bias is set to -42 V on purpose, not the drawing's -38 V, at which the modelled output tubes idle above their rating. The 1987 and OR120 drawings give no voltages to check.
 - JC-120 against ngspice at 96 kHz, chorus and reverb off: 0.03 % RMS error clean, 0.06 % with its distortion on. The delay chip and the reverb springs aren't SPICE parts, so those two are checked on their own.
 - Pedals against ngspice at 96 kHz: 0.05 to 0.2 % RMS error, and 0.6 to 0.7 % for the RAT and Fuzz Face at full distortion. The Klon, ODR-Mini 2, Rangemaster and Schaffer: 0.004 to 0.3 %, and 1.5 % for the Schaffer with its limiter working hard.
 - Rangemaster bias: collector at -6.8 V, where the published target is about -7 V.
@@ -191,12 +213,12 @@ That shows the equations are solved correctly and the DC conditions are right. I
 
 Known limits:
 
-- The factory drawings don't give transformer internals. Those values are estimates (usually parts T1, T2, T3), and so are the reverb tank, the Deluxe Reverb's optocoupler, bias tap and speaker, the Champ's HT voltage and speaker, and the AC4's speaker and winding voltage. In the pedals, the ODR-Mini 2's bass parts, the Rangemaster's transistor gain and the Schaffer's optocoupler and output chip are estimates too; the optocoupler reacts faster than its data sheet says.
+- The factory drawings don't give transformer internals. Those values are estimates (usually parts T1, T2, T3), and so are the reverb tank, the Deluxe Reverb's optocoupler, bias tap and speaker, the Champ's HT voltage and speaker, the AC4's speaker and winding voltage, and the 1987's and OR120's high voltage and bias. In the pedals, the ODR-Mini 2's bass parts, the Rangemaster's transistor gain and the Schaffer's optocoupler and output chip are estimates too; the optocoupler reacts faster than its data sheet says.
 - The JC-120's power amps are simplified and their supply doesn't sag. How its delay chip's clock follows the control voltage is calculated from the clock chip's timing parts, not measured.
 - Pedals don't load each other or see the amp's input impedance, except where a drawing includes the load.
 - The cabinets are models, not measurements, and haven't been compared with recordings. The speaker models are corrected by up to about 10 dB towards typical published curves, and the microphone curves are drawn by hand from memory of the makers' charts. They are not data for one speaker or microphone. A good measured IR may still sound more real.
 - The room is an empty box with flat walls, and a microphone doesn't disturb the sound around it.
-- All four strips together took about 4 to 7 % of a core at 48 kHz on the test machine. At 192 kHz with 64-sample buffers they couldn't keep up; use 256.
+- Two close mics and a stereo room mic in a large, bright room take about 2.5 % of a core at 48 kHz on the test machine, and 15 % at 192 kHz. With 64-sample buffers at 192 kHz single buffers can still take 70 % of the time there is, before the amp is added; use 256 there.
 - Not modelled: heater warm-up, transformer hysteresis, tube noise, speaker distortion.
 
 ## Files
@@ -207,4 +229,4 @@ Known limits:
 
 This project's own code has no licence yet, so all rights are reserved until one is added.
 
-NAM export uses [neural-amp-modeler](https://github.com/sdatkinson/neural-amp-modeler) by Steven Atkinson (MIT), downloaded at first use. NAM playback uses his [NeuralAmpModelerCore](https://github.com/sdatkinson/NeuralAmpModelerCore) (MIT) with [Eigen](https://eigen.tuxfamily.org) (MPL 2.0) and [JSON for Modern C++](https://github.com/nlohmann/json) (MIT). Built on [JUCE](https://juce.com) 9, which is dual-licensed: AGPLv3 or a commercial licence. Personal use is fine; if you distribute builds, one of those applies. The demo guitar is from [DryGuitarSamples](https://github.com/mikeoliphant/DryGuitarSamples) by Mike Oliphant ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), edited: see `assets/LICENSE-demo-riff.txt`. Fonts: Barlow and IBM Plex Mono (SIL Open Font License, texts in `assets/`). Fender, Princeton, Champ, Twin, Marshall, JCM800, Mesa/Boogie, Mark IIC+, Vox, AC30, AC4, Ibanez, Tube Screamer, Boss, ProCo, RAT and Fuzz Face are trademarks of their owners, and Slash is the guitarist's name; all are used only to identify the circuits being modelled. This project isn't affiliated with or endorsed by any of them.
+NAM export uses [neural-amp-modeler](https://github.com/sdatkinson/neural-amp-modeler) by Steven Atkinson (MIT), downloaded at first use. NAM playback uses his [NeuralAmpModelerCore](https://github.com/sdatkinson/NeuralAmpModelerCore) (MIT) with [Eigen](https://eigen.tuxfamily.org) (MPL 2.0) and [JSON for Modern C++](https://github.com/nlohmann/json) (MIT). Built on [JUCE](https://juce.com) 9, which is dual-licensed: AGPLv3 or a commercial licence. Personal use is fine; if you distribute builds, one of those applies. The demo guitar is from [DryGuitarSamples](https://github.com/mikeoliphant/DryGuitarSamples) by Mike Oliphant ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), edited: see `assets/LICENSE-demo-riff.txt`. Fonts: Barlow and IBM Plex Mono (SIL Open Font License, texts in `assets/`). Fender, Princeton, Champ, Twin, Bassman, Marshall, JCM800, Hiwatt, Orange, Mesa/Boogie, Mark IIC+, Vox, AC30, AC4, Ibanez, Tube Screamer, Boss, ProCo, RAT and Fuzz Face are trademarks of their owners, and Slash is the guitarist's name; all are used only to identify the circuits being modelled. This project isn't affiliated with or endorsed by any of them.

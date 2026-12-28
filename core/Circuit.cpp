@@ -241,7 +241,7 @@ std::unique_ptr<Circuit> Circuit::build (const Schematic& sch, std::vector<Diagn
             if (p.type == PartType::Label || p.type == PartType::Ground) continue;
             auto& pins = partDef (p.type).pins;
             for (size_t k = 0; k < pins.size(); ++k)
-                if (c.nets.pinNet[i][k] != 0 && pinCount[(size_t) c.nets.pinNet[i][k]] < 2 && p.type != PartType::Pot)
+                if (c.nets.pinNet[i][k] != 0 && pinCount[(size_t) c.nets.pinNet[i][k]] < 2 && p.type != PartType::Pot && p.type != PartType::Rotary)
                     warn (p, std::string ("Pin ") + pins[k].name + " isn't connected to anything.");
         }
     }
@@ -369,10 +369,22 @@ std::unique_ptr<Circuit> Circuit::build (const Schematic& sch, std::vector<Diagn
             {
                 const double order = val ("order", -1000, 1000);
                 if (bad) break;
-                const bool invert = p.get ("on") == "open", closed = p.get ("set") == "closed";
-                c.controlInfos.push_back ({ p.name, p.get ("knob"), closed != invert ? 1.0 : 0.0, order, true });
-                VarR vr { nt[0], nt[1], (int) c.controlInfos.size() - 1, 2, 0.05, 0.5, 0 }; vr.invert = invert;
+                const bool invert = p.get ("on") == "open"; const SwitchSetting sw (p);
+                c.controlInfos.push_back ({ p.name, p.get ("knob"), sw.value, order, true, sw.steps });
+                VarR vr { nt[0], nt[1], (int) c.controlInfos.size() - 1, 2, 0.05, 0.5, 0 }; vr.invert = invert; vr.threshold = sw.threshold;
                 c.vars.push_back (vr);
+                break;
+            }
+            case PartType::Rotary:
+            {
+                const double order = val ("order", -1000, 1000), n = std::round (val ("positions", 2, 6)), set = std::round (val ("set", 1, 6));
+                if (bad) break;
+                c.controlInfos.push_back ({ p.name, p.get ("knob"), std::min (1.0, (set - 1) / (n - 1)), order, false, (int) n });
+                for (int k = 0; k < (int) n; ++k)
+                {
+                    VarR vr { nt[k], nt[6], (int) c.controlInfos.size() - 1, 3, 0.05, 0.5, 0 }; vr.contact = k; vr.last = (int) n - 1;
+                    c.vars.push_back (vr);
+                }
                 break;
             }
             case PartType::VDC: { const double v = val ("value", -5000, 5000), rs = val ("rs", 0, 1e9); if (! bad) vsrc (nt[0], nt[1], rs, Src::DC, v, 0, 0, p.name); break; }
@@ -515,7 +527,7 @@ std::unique_ptr<Circuit> Circuit::build (const Schematic& sch, std::vector<Diagn
 
     if (! haveIn)  { diag.push_back ({ true, "", "Add a guitar input so the amp has something to amplify." }); ok = false; }
     if (! haveOut) { diag.push_back ({ true, "", "Add an output probe (usually across the speaker) so there is something to hear." }); ok = false; }
-    if (c.ports.size() > 96 || c.nTotal > 400) { diag.push_back ({ true, "", "This circuit is too large to run in real time." }); ok = false; }
+    if (c.ports.size() > 96 || c.nTotal > 400 || c.vars.size() > 256) { diag.push_back ({ true, "", "This circuit is too large to run in real time." }); ok = false; }
     if (! ok) return nullptr;
 
     for (auto& ci : c.controlInfos) c.controlValues.push_back (ci.defaultValue);
@@ -537,7 +549,8 @@ std::unique_ptr<Circuit> Circuit::build (const Schematic& sch, std::vector<Diagn
 double Circuit::varConductance (const VarR& r) const
 {
     const double x = std::min (1.0, std::max (0.0, controlValues[(size_t) r.control]));
-    if (r.role == 2) return ((x > 0.5) != r.invert) ? 1.0 / r.r : 1.0 / r.offR;
+    if (r.role == 2) return ((x > r.threshold) != r.invert) ? 1.0 / r.r : 1.0 / r.offR;
+    if (r.role == 3) return (int) std::lround (x * r.last) == r.contact ? 1.0 / r.r : 1.0 / r.offR;
     double w = x;                                      // fraction of the track below the wiper
     if (r.taper != 0 && std::abs (r.mid - 0.5) > 1e-3)
     {
@@ -595,7 +608,7 @@ void Circuit::buildMatrices (double step, double th)
         beta[(size_t) i]  = s.inductor ? -(1 + r) * g : (1 + r) * g;
     }
     varG.resize ((size_t) nv);
-    for (int i = 0; i < nv; ++i) { auto& vr = vars[(size_t) i]; varG[(size_t) i] = vr.role == 2 ? 1e-5 : 2.0 / vr.r; stamp (vr.a, vr.b, varG[(size_t) i]); }
+    for (int i = 0; i < nv; ++i) { auto& vr = vars[(size_t) i]; varG[(size_t) i] = vr.role >= 2 ? 1e-5 : 2.0 / vr.r; stamp (vr.a, vr.b, varG[(size_t) i]); }
     for (int w = 0; w < nb; ++w)
     {
         auto& wd = windings[(size_t) w]; const int b = nTotal - 1 + w;

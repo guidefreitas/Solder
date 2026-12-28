@@ -12,13 +12,17 @@ public:
     explicit SchematicView (SolderProcessor&);
 
     void schematicChanged (bool newAmp);
+    /** Catches up when the circuit was changed somewhere else: the Parts page, undo, or the host restoring a session. */
+    void sync();
     void zoomToFit();
+    bool showsEverything() const;
     void zoomBy (float factor, juce::Point<float> about);
     void beginPlacing (solder::PartType);
     void setWireTool (bool);
     bool wireTool() const { return tool == Tool::wire; }
     void selectPart (int index, bool centre);
     void selectNet (int net);
+    void selectWire (int index);
     int selectedPart() const { return selParts.size() == 1 && selWires.empty() ? *selParts.begin() : -1; }
     int selectedNet() const { return netSel; }
     bool showVoltages = true;
@@ -45,8 +49,8 @@ private:
     juce::Rectangle<float> partBounds (const solder::Part&) const;            // grid units
     int partAt (juce::Point<float>) const; int wireAt (juce::Point<float>) const;
     bool isConnectionPoint (solder::Point) const;
-    solder::Schematic moved (int dx, int dy) const;
-    static void tidy (solder::Schematic&);
+    solder::Schematic moved (int dx, int dy, std::set<int>& wires) const;     // wires: where the selected wires end up in the new list
+    static void tidy (solder::Schematic&, std::set<int>& selected);
     void setTool (Tool);
     void updateNets();
 
@@ -56,7 +60,7 @@ private:
     std::set<int> selParts, selWires; int netSel = -1;
     Tool tool = Tool::select; Drag drag = Drag::none;
     juce::Point<float> off { 40, 40 }, panStart, offStart, boxStart, boxEnd, mouse; float unit = 9; bool needFit = true;
-    solder::Point grabbed, lastDelta; solder::Schematic preview; bool previewing = false;
+    solder::Point grabbed, lastDelta; solder::Schematic preview; std::set<int> previewWires; bool previewing = false; int drawing = -1;
     std::vector<solder::Point> wirePts; bool wireVerticalFirst = false;
     solder::Part placing;
     static solder::Schematic clipboard;
