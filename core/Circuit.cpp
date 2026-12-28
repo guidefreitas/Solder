@@ -1150,7 +1150,7 @@ bool Circuit::solve (const double* p) noexcept
             {
                 double& x = dv[d.port]; const double old = v[(size_t) d.port], to = old + x;
                 if (d.kind == Dev::Diode && hasOpAmp) { const double vt = 1 / d.k[1]; if (to > 10 * vt && std::abs (x) > 2 * vt) x = (old > 0 ? (1 + x / vt > 0 ? vt * std::log (1 + x / vt) : -0.5 * old) : vt * std::log (to / vt) - old); }
-                else if (d.kind == Dev::OpAmp) { const double lim = 0.5 / d.k[0]; if (old * to < 0 && std::abs (old) > 0.02 * lim) x = -old; else if (std::abs (x) > lim) x = std::copysign (lim * (1 + std::log (std::abs (x) / lim)), x); }      // it overshot: stop in the middle, where the op-amp is steepest
+                else if (d.kind == Dev::OpAmp) { const double lim = 0.5 / d.k[0]; if (old * to < 0 && std::abs (old) > 0.02 * lim) x = it < 2 ? -old : -0.5 * old; else if (std::abs (x) > lim) x = std::copysign (lim * (1 + std::log (std::abs (x) / lim)), x); }      // it overshot: stop in the middle, where the op-amp is steepest. If that threw it back out, the answer is in between: halve the distance, or it goes round for ever
             }
         }
         for (int r = 0; r < n; ++r) { vBase[(size_t) r] = v[(size_t) r]; vStep[(size_t) r] = dv[r]; v[(size_t) r] += dv[r]; }

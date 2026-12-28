@@ -393,6 +393,15 @@ int main()
         }
         auto tight = m; tight.parts[(size_t) tight.findPart (m.splitSignal)].params["value"] = "10"; auto c = SplitCircuit::build (tight, true, dg); c->prepare (fs); c->warmUp(); CHECK (! c->isSplit() || ! c->isStable(), "halves that are joined too closely are noticed");
     }
+    {   // Half the rate has to mean less work in the slowest moments too, or Auto makes dropouts worse. The JC-120's op-amps clip hard here
+        double slowest[2] = {}; for (int q = 0; q < 2; ++q)
+        {
+            const double fs = 48000 * (q + 1); std::vector<Diagnostic> dg; auto c = Circuit::build (load ("22 Roland JC-120.solder"), dg); c->prepare (fs); c->warmUp(); const int block = 128 * (q + 1); long n = 0; double before = 0;
+            for (int b = 0; b < 750; ++b) { for (int i = 0; i < block; ++i, ++n) { const double t = (double) n / fs; double x = 0; for (double f : { 82.4, 123.5, 164.8, 207.7, 246.9, 329.6 }) for (int h = 1; h < 6; ++h) x += std::sin (2 * M_PI * f * h * t) / h; c->process (x * 1.4 / 9 * std::exp (-std::fmod (t, 0.5) * 5)); } const double all = c->averageIterations() * (double) n; if (b > 20) slowest[q] = std::max (slowest[q], all - before); before = all; }
+            CHECK (c->failedSamples() == 0, "solver");
+        }
+        std::printf ("  JC-120, solver steps in the slowest block: %.0f at 48 kHz, %.0f at 96 kHz\n", slowest[0], slowest[1]); CHECK (slowest[0] < slowest[1] * 0.95, "the lower rate isn't lighter: %.0f steps against %.0f", slowest[0], slowest[1]);
+    }
     // One simulation carries on from another of the same drawing. At the same rate that has to be exact, springs and delay chips included
     for (auto* file : { "11 Mesa Boogie Mark IIC+.solder", "09 Fender 65 Deluxe Reverb AB763.solder", "22 Roland JC-120.solder" })
     {
