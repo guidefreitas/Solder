@@ -21,6 +21,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout SolderProcessor::layout()
     l.add (std::make_unique<F> (juce::ParameterID ("highCut", 1), "High cut", R (2000, 19000, 1, 0.5f), 19000.0f, hz));
     l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID ("quality", 1), "Oversampling", juce::StringArray { "Auto (about 96 kHz)", "2x", "4x", "8x" }, 0, juce::AudioParameterChoiceAttributes().withAutomatable (false)));
     l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID ("bypass", 1), "Bypass", false));
+    l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID ("splitSim", 1), "Split simulation", false, juce::AudioParameterBoolAttributes().withAutomatable (false)));      // rebuilds the circuit, so not for automation
     for (int d = 0; d < numPedals; ++d)
     {
         const juce::String n (d + 1); auto o = std::make_unique<juce::AudioParameterBool> (juce::ParameterID ("pedal" + n + "on", 1), "Pedal " + n + " on", true); pedalOn[(size_t) d] = o.get(); l.add (std::move (o));
@@ -100,7 +101,7 @@ SolderProcessor::SolderProcessor()
       params (*this, nullptr, "solder", layout())
 {
     pIn = params.getRawParameterValue ("input"); pOut = params.getRawParameterValue ("output"); pCab = params.getRawParameterValue ("cab"); pCabLevel = params.getRawParameterValue ("cabLevel");
-    pLow = params.getRawParameterValue ("lowCut"); pHigh = params.getRawParameterValue ("highCut"); pQuality = params.getRawParameterValue ("quality"); pBypass = params.getRawParameterValue ("bypass");
+    pLow = params.getRawParameterValue ("lowCut"); pHigh = params.getRawParameterValue ("highCut"); pQuality = params.getRawParameterValue ("quality"); pBypass = params.getRawParameterValue ("bypass"); pSplit = params.getRawParameterValue ("splitSim");
     auto raw = [this] (const juce::String& id) { auto* p = params.getRawParameterValue (id); jassert (p != nullptr); return p; };
     pc.speaker = raw ("cabSpeaker"); pc.count = raw ("cabCount"); pc.width = raw ("cabWidth"); pc.height = raw ("cabHeight"); pc.depth = raw ("cabDepth"); pc.open = raw ("cabOpen"); pc.align = raw ("micAlign");
     for (int i = 0; i < 2; ++i) { const juce::String d (stripId[i]); pc.mic[i] = { raw (d + "type"), raw (d + "x"), raw (d + "y"), raw (d + "dist"), raw (d + "angle") }; }
@@ -165,7 +166,7 @@ bool SolderProcessor::isBusesLayoutSupported (const BusesLayout& l) const
 
 void SolderProcessor::prepareToPlay (double rate, int block)
 {
-    hostRate = rate; hostBlock = block; for (auto& q : slots) q->prepare (rate, block, (int) pQuality->load());
+    hostRate = rate; hostBlock = block; amp().engine.setSplit (pSplit->load() > 0.5f); for (auto& q : slots) q->prepare (rate, block, (int) pQuality->load());
     work.setSize (2, block); side.setSize (3, block); nam.prepare (rate, block);
     cab.prepare ({ rate, (juce::uint32) block, 2 }, cabSettings());
     inGain.reset (rate, 0.02); outGain.reset (rate, 0.02);
@@ -262,7 +263,8 @@ void SolderProcessor::setStateInformation (const void* d, int size)
     const auto ampPath = asFile ("ampFile"); juce::String text[numPedals]; juce::File path[numPedals]; for (int i = 0; i < numPedals; ++i) { const juce::String k = "pedal" + juce::String (i + 1); text[i] = t[juce::Identifier (k)].toString(); path[i] = asFile (k + "File"); t.removeProperty (k, nullptr); t.removeProperty (k + "File", nullptr); }
     for (auto* p : { "amp", "ampFile", "cabBuiltIn", "cabName", "cabData", "namName", "namFile", "namData", "namLite", "namRegion" }) t.removeProperty (p, nullptr);
     Schematic s; std::string err;
-    if (Schematic::fromText (ampText.toStdString(), s, err)) { amp().setSchematic (s, CircuitSlot::newAmp); amp().clearHistory(); } amp().file = ampPath;
+    if (Schematic::fromText (ampText.toStdString(), s, err)) { for (auto& f : factoryAmps()) if (s.splitSignal.empty() && f.amp.title == s.title) { s.splitSignal = f.amp.splitSignal; s.splitSupply = f.amp.splitSupply; }        // saved before amps could be split
+        amp().setSchematic (s, CircuitSlot::newAmp); amp().clearHistory(); } amp().file = ampPath;
     focus = 0; for (int i = 0; i < numPedals; ++i) { pedal (i).clear(); Schematic q; if (text[i].isNotEmpty() && Schematic::fromText (text[i].toStdString(), q, err)) { pedal (i).setSchematic (q, CircuitSlot::newAmp); pedal (i).clearHistory(); pedal (i).file = path[i]; } }
     const bool beforeMics = ! t.getChildWithProperty ("id", "micAon").isValid();
     params.replaceState (t);
