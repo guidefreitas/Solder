@@ -2,6 +2,7 @@ solder 1
 title "Mesa Boogie Mark IIC+"
 notes "The 1984-85 100 W head with graphic EQ and no reverb. Lead switches in the extra gain channel (V3B, V4A) between the first two stages and the third, as the optocouplers in the amp do. All five EQ sliders are flat at 5; the starting setting is the usual V shape.\n\nMesa's factory drawing is reported to have errors, so the values are from owners' schematics traced from real amps (\"Mark IIC+ Schematic FINAL\", boogieforum.com). Where it lists several, this uses the RP10A board and the 100 W parts: 91k at R9, 5.6k supply droppers, 20 pF at C10, no C27. Other amps have 1k droppers.\n\nThe rest of the pull switches are on the schematic with no panel name, because the panel holds 16 controls: S1 bass shift, LDR1 treble shift, S2 Volume 1 bright, S4 lead bright. Click one to close it, or give it a panel name.\n\nSimplified: the EQ's three-transistor amplifier is one op-amp (U1) on the same supply, the rectifier is drawn as a full-wave pair instead of a bridge, and the optocouplers are plain switches.\n\nNot on the drawing, so estimated: transformer, choke and speaker internals, winding voltages (T1, V21, V22), bias resistor R98 (set for the drawing's -52 V), EQ slider value and coil resistances, transistor types and pot tapers."
 cab 2
+split C66 R85
 
 part IN J1 4 20 r0 rs=1k
 part R R1 9 24 r1 value=1M

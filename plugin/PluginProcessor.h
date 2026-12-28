@@ -72,14 +72,14 @@ public:
     WaveTap waves;
 
 private:
-    void timerCallback() override { cab.update (cabSettings()); if (++ticks % 8 == 0) for (auto& s : slots) if (s->loaded()) s->engine.setOversampling ((int) pQuality->load()); }
+    void timerCallback() override { cab.update (cabSettings()); if (++ticks % 8 == 0) for (auto& s : slots) if (s->loaded()) s->engine.setOversampling ((int) pQuality->load()); if (ticks % 2 == 0) amp().engine.setSplit (pSplit->load() > 0.5f); }
     juce::AudioProcessorValueTreeState::ParameterLayout layout(); static void addCabinetParameters (juce::AudioProcessorValueTreeState::ParameterLayout&);
     static const std::vector<Factory>& library (bool pedals);
     /** Mixes a NAM model with the part of the chain it stands in for. */
     bool compare (const float* in, float* circuit, float* scratch, int n, int delay) noexcept;
 
     std::array<std::unique_ptr<CircuitSlot>, (size_t) numPedals + 1> slots; int focus = 0;
-    std::atomic<float>*pIn, *pOut, *pCab, *pCabLevel, *pLow, *pHigh, *pQuality, *pBypass; int ticks = 0;
+    std::atomic<float>*pIn, *pOut, *pCab, *pCabLevel, *pLow, *pHigh, *pQuality, *pBypass, *pSplit; int ticks = 0;
     struct CabPointers { std::atomic<float> *speaker, *count, *width, *height, *depth, *open, *align; struct Mic { std::atomic<float> *type, *x, *y, *dist, *angle; } mic[2]; struct Strip { std::atomic<float> *on, *level, *pan, *solo, *invert; } strip[Cabinet::numStrips];
         std::atomic<float> *rw, *rl, *rh, *floor, *walls, *ceiling, *panels, *thickness, *traps, *diffusers, *cabX, *cabY, *micX, *micY, *micH, *mic3, *stereo; } pc {}; Cabinet::Mix mix() const noexcept;
     juce::AudioBuffer<float> work, side; double hostRate = 0; int hostBlock = 0; float mixC = 1, mixN = 0;

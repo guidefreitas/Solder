@@ -1,5 +1,5 @@
 // Core checks: parsing, circuit rules, operating points against Fender's published voltages, robustness.
-#include "../core/Circuit.h"
+#include "../core/SplitCircuit.h"
 #include "../core/Spice.h"
 #include "../core/Units.h"
 #include "../core/Variation.h"
@@ -288,6 +288,35 @@ int main()
         RoomSpec dead = rooms[0]; const double live = roomFacts (dead, cab.spec()).t60mid(); dead.panels = 0.5; CHECK (roomFacts (dead, cab.spec()).t60mid() < live * 0.6, "panels shorten the decay"); dead = rooms[0]; dead.traps = true; CHECK (roomFacts (dead, cab.spec()).t60[0] < roomFacts (rooms[0], cab.spec()).t60[0] * 0.8, "traps shorten the lows");
         const auto a = roomResponse (rooms[0], cab, sr, 0), b = roomResponse (rooms[0], cab, sr, 0.005); RoomSpec two = rooms[0]; two.stereo = true; const auto c = roomResponse (two, cab, sr, 0); CHECK (a.size() == 1 && c.size() == 2 && b[0].size() + 240 == a[0].size() && std::abs (b[0][1000] - a[0][1240]) < 1e-9, "delay and stereo");
         for (auto& q : { RoomSpec { 1.5, 2, 2, 2, 1, 1, 0, 0.05, false, 0, 1, 1, 0, 0, 8, 3, true }, RoomSpec { 15, 25, 9, 5, 4, 3, 0.8, 0.2, true, 0.8, 0, 0, 1, 1, 0.1, 0, true } }) for (auto& h : roomResponse (q, cab, 44100, 0)) { bool ok = true; for (float v : h) ok = ok && std::isfinite (v); CHECK (ok, "extreme room"); }
+    }
+    {   // The Mark IIC+ as a preamp and a power amp has to sound like the whole one
+        const Schematic m = load ("11 Mesa Boogie Mark IIC+.solder"); const double fs = 96000; std::vector<Diagnostic> dg; Schematic again; std::string err;
+        CHECK (canSplit (m), "the Mark IIC+ can be split"); CHECK (Schematic::fromText (m.toText(), again, err) && again.splitSignal == "C66" && again.splitSupply == "R85" && again.toText() == m.toText(), "the cut is saved with the amp");
+        CHECK (! canSplit (load ("04 Marshall JCM800 2203.solder")), "an amp that names no cut");
+        auto split = [&] (const Schematic& s, bool on) { dg.clear(); auto c = SplitCircuit::build (s, on, dg); CHECK (c != nullptr, "builds"); return c; };
+        CHECK (! split (m, false)->isSplit() && ! split (load ("03 Fender Champ 5F1.solder"), true)->isSplit(), "full simulation when it's off or there's no cut");
+        auto joined = m; joined.parts[(size_t) joined.findPart ("C85")].type = PartType::Resistor; CHECK (canSplit (joined), "a changed part doesn't matter");
+        Part l = m.makePart (PartType::Label, 0, 0); l.params["value"] = "EQ OUT"; Part r = m.makePart (PartType::Resistor, 2000, 0); r.params["value"] = "1meg"; joined = m; joined.parts.push_back (r); for (int k = 0; k < 2; ++k) { l.x = r.pin (k).x; l.y = r.pin (k).y; l.params["value"] = k ? "C" : "EQ OUT"; joined.parts.push_back (l); }
+        CHECK (! canSplit (joined) && ! split (joined, true)->isSplit(), "a new part between the halves means no split"); joined = m; joined.parts[(size_t) joined.findPart ("R85")].name = "R999"; CHECK (! canSplit (joined), "the dropper is gone");
+
+        for (int worn = 0; worn < 2; ++worn)
+        {
+            Schematic s = m; if (worn) { s.unit = { 7, 8, 8, true }; s = applyUnit (s); CHECK (canSplit (s), "a worn amp can be split"); }
+            auto whole = split (s, false), two = split (s, true); CHECK (two->isSplit(), "split"); if (! two->isSplit()) continue;
+            CHECK (whole->controls().size() == two->controls().size() && whole->numNodes() == two->numNodes(), "same controls and nets");
+            for (auto* c : { whole.get(), two.get() }) { c->prepare (fs); c->warmUp (c == whole.get() ? 30 : 10); }       // the split one warms up in three turns. The supply's divider takes 16 s to settle
+            std::vector<double> v[2]; std::vector<TubeReading> t[2]; int q = 0; for (auto* c : { whole.get(), two.get() }) { for (int i = 0; i < 96000; ++i) c->process (0); v[q].resize ((size_t) c->numNodes()); c->nodeVoltages (v[q].data()); c->tubeReadings (t[q]); CHECK (std::abs (c->probe (5) - v[q][5]) < 1e-6, "probe"); ++q; }
+            for (size_t n = 0; n < v[0].size(); ++n) CHECK (std::abs (v[0][n] - v[1][n]) < 0.1 + 1e-3 * std::abs (v[0][n]), "net %d: %.3f V whole, %.3f V split", (int) n, v[0][n], v[1][n]);
+            CHECK (t[0].size() == t[1].size(), "tubes"); for (size_t k = 0; k < std::min (t[0].size(), t[1].size()); ++k) CHECK (t[0][k].part == t[1][k].part && std::abs (t[0][k].plateAmps - t[1][k].plateAmps) < 1e-4, "tube %s", t[0][k].part.c_str());
+            for (int pass = 0; pass < 3; ++pass)     // lead channel, rhythm channel, and with every knob turned
+            {
+                for (size_t k = 0; k < whole->controls().size(); ++k) { auto& ci = whole->controls()[k]; for (auto* c : { whole.get(), two.get() }) { if (pass == 1 && ci.label == "Lead") c->setControl ((int) k, 0); if (pass == 2 && ! ci.isSwitch) c->setControl ((int) k, 0.15 + 0.7 * (double) (k * 7 % 10) / 10); } }
+                for (auto* c : { whole.get(), two.get() }) c->applyControls();
+                double e = 0, a = 0; for (int i = 0; i < 96000; ++i) { const double x = 0.4 * std::sin (2 * M_PI * 110 * i / fs) * std::exp (-(i % 24000) / 9000.0), y = whole->process (x), z = two->process (x); if (i > 2000) { a += y * y; e += (y - z) * (y - z); } }
+                const double d = 10 * std::log10 (e / a); std::printf ("  split Mark IIC+%s, setting %d: difference %.1f dB\n", worn ? ", worn" : "", pass, d); CHECK (a > 1 && d < -50, "split differs by %.1f dB", d);
+            }
+            CHECK (two->failedSamples() == 0, "solver");
+        }
     }
     std::printf ("%d checks, %d failed\n", checks, fails); return fails != 0;
 }

@@ -2,9 +2,9 @@
 
 using namespace solder;
 
-std::shared_ptr<Runner> Runner::create (const Schematic& s, double hostRate, int factor, int maxBlock, std::vector<Diagnostic>& d)
+std::shared_ptr<Runner> Runner::create (const Schematic& s, double hostRate, int factor, bool split, int maxBlock, std::vector<Diagnostic>& d)
 {
-    auto c = Circuit::build (s, d);
+    auto c = SplitCircuit::build (s, split, d);
     if (c == nullptr) return nullptr;
     auto r = std::make_shared<Runner>();
     r->factor = factor;
@@ -126,7 +126,7 @@ void AmpEngine::setSchematic (const Schematic& s)
     const juce::ScopedLock sl (lock);
     schematic = solder::applyUnit (s);      // the engine plays this particular unit; the editor keeps showing the drawing
     if (hostRate <= 0) return;
-    pending = { schematic, hostRate, factorFor (osChoice, hostRate), maxBlock, ++requestId };
+    pending = { schematic, hostRate, factorFor (osChoice, hostRate), maxBlock, ++requestId, split };
     hasPending = true; building = true;
     notify();
 }
@@ -138,9 +138,17 @@ void AmpEngine::setOversampling (int choice)
     if (hostRate > 0) setSchematic (Schematic (schematic));
 }
 
+void AmpEngine::setSplit (bool on)
+{
+    const juce::ScopedLock sl (lock);
+    if (on == split) return;
+    split = on;
+    if (hostRate > 0 && solder::canSplit (schematic)) setSchematic (Schematic (schematic));
+}
+
 void AmpEngine::prepare (double rate, int block, int choice)
 {
-    Schematic s, spare;
+    Schematic s, spare; bool two = false;
     {
         const juce::ScopedLock sl (lock);
         fadeBuf.assign ((size_t) juce::jmax (block, 64), 0.0f);
@@ -148,12 +156,12 @@ void AmpEngine::prepare (double rate, int block, int choice)
         const bool same = rate == hostRate && choice == osChoice && cur != nullptr && block <= maxBlock && ! building.load();
         osChoice = choice; hostRate = rate; maxBlock = block;
         if (same) return;
-        s = schematic; spare = good;
+        s = schematic; spare = good; two = split;
         hasPending = false; ++requestId;
     }
     std::vector<Diagnostic> d;
-    auto r = Runner::create (s, rate, factorFor (choice, rate), block, d);
-    if (r == nullptr && ! spare.parts.empty()) { std::vector<Diagnostic> ignored; s = spare; r = Runner::create (s, rate, factorFor (choice, rate), block, ignored); }       // the last working version, at the new rate
+    auto r = Runner::create (s, rate, factorFor (choice, rate), two, block, d);
+    if (r == nullptr && ! spare.parts.empty()) { std::vector<Diagnostic> ignored; s = spare; r = Runner::create (s, rate, factorFor (choice, rate), two, block, ignored); }       // the last working version, at the new rate
     if (r != nullptr) r->snapControls (knobs);
     const juce::ScopedLock sl (lock); if (r != nullptr) good = s;
     finished = { r, d, requestId.load() }; hasFinished = true;
@@ -177,7 +185,7 @@ void AmpEngine::run()
         { const juce::ScopedLock sl (lock); if (hasPending) { rq = pending; hasPending = false; have = true; } }
         if (! have) { wait (-1); continue; }
         std::vector<Diagnostic> d;
-        auto r = Runner::create (rq.s, rq.rate, rq.factor, rq.block, d);
+        auto r = Runner::create (rq.s, rq.rate, rq.factor, rq.split, rq.block, d);
         const juce::ScopedLock sl (lock);
         if (rq.id != requestId.load()) continue;           // something newer is on its way
         if (r != nullptr) good = rq.s;
