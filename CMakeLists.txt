@@ -74,7 +74,7 @@ else()
 endif()
 set_target_properties (solder_nam PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_VISIBILITY_PRESET hidden)
 
-set (SOLDER_PLUGIN_SOURCES plugin/Quality.cpp $<$<PLATFORM_ID:Darwin>:plugin/PowerMode.mm> plugin/Engine.cpp plugin/Cabinet.cpp plugin/PluginProcessor.cpp plugin/PluginEditor.cpp plugin/SchematicView.cpp plugin/Panels.cpp plugin/WaveScope.cpp plugin/WearPage.cpp plugin/CircuitSlot.cpp plugin/PedalsPage.cpp plugin/CabPage.cpp plugin/NamPlayer.cpp plugin/NamPage.cpp $<TARGET_OBJECTS:solder_nam>)
+set (SOLDER_PLUGIN_SOURCES plugin/Quality.cpp $<$<PLATFORM_ID:Darwin>:plugin/PowerMode.mm> plugin/Engine.cpp plugin/Cabinet.cpp plugin/PluginProcessor.cpp plugin/PluginEditor.cpp plugin/SchematicView.cpp plugin/Panels.cpp plugin/WaveScope.cpp plugin/WearPage.cpp plugin/CircuitSlot.cpp plugin/PedalsPage.cpp plugin/CabPage.cpp plugin/EqPage.cpp plugin/NamPlayer.cpp plugin/NamPage.cpp $<TARGET_OBJECTS:solder_nam>)
 set (SOLDER_DEFS JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_MODAL_LOOPS_PERMITTED=0 SOLDER_VERSION="${PROJECT_VERSION}")
 
 set (SOLDER_FORMATS VST3)

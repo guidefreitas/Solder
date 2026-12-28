@@ -279,7 +279,7 @@ private:
         {
             if (! juce::StringArray { "amp", "amp_cab", "pedals", "pedals_amp", "all" }.contains (capture)) return say ("capture has to be amp, amp_cab, pedals, pedals_amp or all");
             if (! capture.startsWith ("p") && capture != "all") for (int i = 0; i < SolderProcessor::numPedals; ++i) p.pedal (i).clear(); else if (! p.anyPedalOn()) return say ("No pedal is switched on.");
-            p.pedalsOnly = capture == "pedals"; p.mixAmp = true; p.params.getParameter ("cab")->setValueNotifyingHost (capture == "amp_cab" || capture == "all" ? 1.0f : 0.0f); p.set ("roomon", 0); p.set ("autoLevel", 0);        // a model needs one fixed input level, and a NAM model can't hold a room's long decay
+            p.pedalsOnly = capture == "pedals"; p.mixAmp = true; p.params.getParameter ("cab")->setValueNotifyingHost (capture == "amp_cab" || capture == "all" ? 1.0f : 0.0f); p.set ("roomon", 0); p.set ("autoLevel", 0); p.set ("eq", 0);        // a model needs one fixed input level, and a NAM model can't hold a room's long decay. The equalizer plays after a model too, so it would count twice
         }
         constexpr int B = 512; const double sr = r->sampleRate; for (auto& [what, to] : exports) { const auto res = p.exportIR (what, path (to), sr); if (res.failed()) return say (res.getErrorMessage()); }
         p.setNonRealtime (true); p.setRateAndBufferSizeDetails (sr, B); p.prepareToPlay (sr, B); for (int i = 0; i <= SolderProcessor::numPedals; ++i) if (p.slot (i).loaded()) for (auto& d : p.slot (i).engine.diagnostics()) say (p.slot (i).title() + ": " + juce::String::fromUTF8 (d.message.c_str()));
@@ -308,7 +308,13 @@ private:
             else if (s == 4) { shot ("3-scope"); v.zoomToFit(); v.selectPart (host->processor.amp().schematic().findPart ("V3"), true); feed(); shot ("3-part"); e.showPage (SolderEditor::cabPage); }
             else if (s == 5) { e.cabPageView().refresh(); shot ("4-cab"); load (3); p.set ("micBon", 1); p.set ("roomon", 1); p.set ("micAdist", 4); p.set ("micBangle", 25); feed(); }
             else if (s == 6) { e.cabPageView().refresh(); shot ("4-cab-two"); e.cabPageView().showRoom (true); p.set ("roomPanels", 25); p.set ("roomTraps", 1); feed(); }
-            else if (s == 7) { e.cabPageView().refresh(); shot ("4-room"); e.cabPageView().showRoom (false); load (1); e.showPage (SolderEditor::ampPage); main->bar.setSource (Source::file); }
+            else if (s == 7)
+            {
+                e.cabPageView().refresh(); shot ("4-room"); e.cabPageView().showRoom (false); auto& q = e.eqPageView(); e.showPage (SolderEditor::eqPage); shot ("4-eq-empty");
+                q.add (EqBand::highPass, 75); p.set (SolderProcessor::eqId (0, "slope"), 1); q.add (EqBand::lowPass, 9000); q.add (EqBand::lowShelf, 150, 3); q.add (EqBand::peak, 420, -5.5); q.add (EqBand::peak, 2600, 4.5);
+                if (std::unique_ptr<juce::AudioFormatReader> riff { host->formats.createReaderFor (std::make_unique<juce::MemoryInputStream> (BinaryData::demo_riff_flac, (size_t) BinaryData::demo_riff_flacSize, false)) }) { juce::AudioBuffer<float> b (2, 512); juce::MidiBuffer m; for (int k = 0; k < 220; ++k) { b.clear(); riff->read (&b, 0, 512, k * 512, true, false); p.processBlock (b, m); if (k > 120 && k % 3 == 0) q.curve().analyse(); } }
+                q.refresh(); shot ("4-eq"); for (int i = 0; i < 5; ++i) q.remove (i); load (1); e.showPage (SolderEditor::ampPage); main->bar.setSource (Source::file);
+            }
             else if (s == 9) { feed(); shot ("5-reverb-amp"); e.showPage (SolderEditor::circuitPage); v.zoomToFit(); }
             else if (s == 10) { feed(); shot ("6-reverb-circuit"); load (2); }
             else if (s >= 11)     // the remaining factory amps: panel, then circuit

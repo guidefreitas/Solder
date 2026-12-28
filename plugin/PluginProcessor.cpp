@@ -29,6 +29,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout SolderProcessor::layout()
     }
     addCabinetParameters (l);
     l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID ("autoLevel", 1), "Automatic input level", false));
+    addEqParameters (l);
     return l;
 }
 
@@ -55,6 +56,35 @@ void SolderProcessor::addCabinetParameters (juce::AudioProcessorValueTreeState::
     num ("roomPanels", "Absorbing panels", R (0, 80, 1), (float) r.panels * 100, "%", 0); pick ("roomThickness", "Panel thickness", thick, 1); flag ("roomTraps", "Corner bass traps", r.traps); num ("roomDiffusers", "Diffusers", R (0, 80, 1), 0, "%", 0);
     num ("roomCabX", "Cabinet across room", R (0, 100, 0.1f), (float) r.cabX * 100, "%", 1); num ("roomCabY", "Cabinet along room", R (0, 100, 0.1f), (float) r.cabY * 100, "%", 1); num ("roomMicX", "Room mic across", R (0, 100, 0.1f), (float) r.micX * 100, "%", 1); num ("roomMicY", "Room mic along", R (0, 100, 0.1f), (float) r.micY * 100, "%", 1); num ("roomMicHeight", "Room mic height", R (0.1f, 8, 0.01f, 0.6f), (float) r.micHeight, "m", 2);
     pick ("roomMicType", "Room mic type", names (micModels()), r.mic); flag ("roomStereo", "Room mic stereo pair", r.stereo);
+}
+
+void SolderProcessor::addEqParameters (juce::AudioProcessorValueTreeState::ParameterLayout& l)
+{
+    using F = juce::AudioParameterFloat; using R = juce::NormalisableRange<float>; using A = juce::AudioParameterFloatAttributes;
+    auto log = [] (float lo, float hi) { return R (lo, hi, [] (float a, float b, float x) { return juce::jlimit (a, b, a * std::pow (b / a, x)); }, [] (float a, float b, float v) { return std::log (v / a) / std::log (b / a); }, [] (float a, float b, float v) { return juce::jlimit (a, b, v); }); };
+    const auto db = A().withLabel ("dB").withStringFromValueFunction ([] (float v, int) { return juce::String (v, 1); });
+    const auto hz = A().withLabel ("Hz").withStringFromValueFunction ([] (float v, int) { return v < 100 ? juce::String (v, 1) : juce::String (juce::roundToInt (v)); }).withValueFromStringFunction ([] (const juce::String& t) { return t.getFloatValue() * (t.containsIgnoreCase ("k") ? 1000.0f : 1.0f); });
+    const auto plain = A().withStringFromValueFunction ([] (float v, int) { return juce::String (v, 2); }); juce::StringArray kinds; for (auto* n : EqBand::names) kinds.add (n);
+    l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID ("eq", 1), "Equalizer", true)); l.add (std::make_unique<F> (juce::ParameterID ("eqLevel", 1), "EQ level", R (-18, 18, 0.1f), 0.0f, db));
+    for (int i = 0; i < Equalizer::numBands; ++i)
+    {
+        const juce::String n = "EQ " + juce::String (i + 1) + " "; auto id = [i] (const char* what) { return juce::ParameterID (eqId (i, what), 1); };
+        l.add (std::make_unique<juce::AudioParameterChoice> (id ("type"), n + "type", kinds, 0)); l.add (std::make_unique<juce::AudioParameterBool> (id ("on"), n + "on", true));
+        l.add (std::make_unique<F> (id ("freq"), n + "frequency", log (20, 20000), 1000.0f, hz)); l.add (std::make_unique<F> (id ("gain"), n + "gain", R (-18, 18, 0.1f), 0.0f, db)); l.add (std::make_unique<F> (id ("q"), n + "Q", log (0.1f, 18), 0.71f, plain));
+        l.add (std::make_unique<juce::AudioParameterChoice> (id ("slope"), n + "slope", juce::StringArray { "12 dB/octave", "24 dB/octave", "48 dB/octave" }, 0));
+    }
+}
+
+Equalizer::Bands SolderProcessor::eqBands() const noexcept
+{
+    Equalizer::Bands b; for (size_t i = 0; i < b.size(); ++i) { const auto& p = pe[i]; b[i] = { juce::roundToInt (p.type->load()), p.on->load() > 0.5f, p.freq->load(), p.gain->load(), p.q->load(), juce::roundToInt (p.slope->load()) }; } return b;
+}
+
+int SolderProcessor::addEqBand (int type, double hz, double gain)
+{
+    const auto all = eqBands(); int i = 0; while (i < Equalizer::numBands && all[(size_t) i].type != EqBand::unused) ++i; if (i == Equalizer::numBands) return -1;
+    set (eqId (i, "freq"), (float) hz); set (eqId (i, "gain"), EqBand::hasGain (type) ? (float) gain : 0.0f); set (eqId (i, "q"), type == EqBand::peak ? 1.0f : type == EqBand::notch ? 4.0f : 0.71f); set (eqId (i, "slope"), 0); set (eqId (i, "on"), 1);
+    set (eqId (i, "type"), (float) type); return i;       // the kind last: until then the point isn't heard
 }
 
 CabSettings SolderProcessor::cabSettings() const
@@ -132,6 +162,7 @@ SolderProcessor::SolderProcessor()
     for (int i = 0; i < Cabinet::numStrips; ++i) { const juce::String d (stripId[i]); pc.strip[i] = { raw (d + "on"), raw (d + "level"), raw (d + "pan"), raw (d + "solo"), raw (d + "invert") }; }
     pc.rw = raw ("roomWidth"); pc.rl = raw ("roomLength"); pc.rh = raw ("roomHeight"); pc.floor = raw ("roomFloor"); pc.walls = raw ("roomWalls"); pc.ceiling = raw ("roomCeiling"); pc.panels = raw ("roomPanels"); pc.thickness = raw ("roomThickness"); pc.traps = raw ("roomTraps"); pc.diffusers = raw ("roomDiffusers");
     pc.cabX = raw ("roomCabX"); pc.cabY = raw ("roomCabY"); pc.micX = raw ("roomMicX"); pc.micY = raw ("roomMicY"); pc.micH = raw ("roomMicHeight"); pc.mic3 = raw ("roomMicType"); pc.stereo = raw ("roomStereo");
+    pEq = raw ("eq"); pEqLevel = raw ("eqLevel"); for (int i = 0; i < Equalizer::numBands; ++i) pe[(size_t) i] = { raw (eqId (i, "type")), raw (eqId (i, "on")), raw (eqId (i, "freq")), raw (eqId (i, "gain")), raw (eqId (i, "q")), raw (eqId (i, "slope")) };
     slots[0] = std::make_unique<CircuitSlot> (0, std::vector<KnobParameter*> (knobParams.begin(), knobParams.end()), nullptr);
     for (int d = 0; d < numPedals; ++d) { auto b = pedalParams.begin() + d * pedalKnobs; slots[(size_t) d + 1] = std::make_unique<CircuitSlot> (d + 1, std::vector<KnobParameter*> (b, b + pedalKnobs), pedalOn[(size_t) d]); }
     for (auto& q : slots) { q->onChange = [this] { sendChangeMessage(); }; q->onLatency = [this] { setLatencySamples (chainLatency()); }; q->onRename = [this] { updateHostDisplay (ChangeDetails().withParameterInfoChanged (true)); }; }
@@ -193,7 +224,7 @@ void SolderProcessor::prepareToPlay (double rate, int block)
 {
     hostRate = rate; hostBlock = block; offline = isNonRealtime(); for (auto& q : slots) q->prepare (rate, block, qualityFor (*q)); meter.reset(); preparedAt = juce::Time::getMillisecondCounter();
     work.setSize (2, block); side.setSize (3, block); dry.setSize (2, block); for (auto& q : past) q.fill (0); bypassed = pBypass->load() > 0.5f ? 1.0f : 0.0f; nam.prepare (rate, block);
-    cab.prepare ({ rate, (juce::uint32) block, 2 }, cabSettings());
+    cab.prepare ({ rate, (juce::uint32) block, 2 }, cabSettings()); eq.prepare (rate);
     level.prepare (rate); inGain.reset (rate, 0.02); outGain.reset (rate, 0.02);
     inGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pIn->load())); outGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
     if (juce::MessageManager::existsAndIsCurrentThread()) for (auto& q : slots) q->engine.finishNow();        // so the delay reported below is this circuit's, also for the first render
@@ -275,13 +306,13 @@ void SolderProcessor::processBlock (juce::AudioBuffer<float>& b, juce::MidiBuffe
 
     if (autoLevelOn() != levelling) { levelling = ! levelling; if (levelling) level.start (inGain.getCurrentValue()); else { inGain.setCurrentAndTargetValue (level.gain()); inGain.setTargetValue (juce::Decibels::decibelsToGain (pIn->load())); } }      // no jump either way
 
-    float pkIn = 0, pkOut = 0, pkRaw = 0;
+    float pkIn = 0, pkOut = 0, pkRaw = 0; const auto points = eqBands();
     for (int pos = 0; pos < total;)
     {
         const int n = juce::jmin (total - pos, work.getNumSamples());
         float* m = work.getWritePointer (0);
         for (int c = 0; c < 2; ++c) { const float* x = b.getReadPointer (juce::jmin (c, inCh - 1), pos); float* d = dry.getWritePointer (c); auto& q = past[(size_t) c]; for (int i = 0; i < n; ++i) { const int at = (pastPos + i) & 511; q[(size_t) at] = x[i]; d[i] = q[(size_t) ((at - late0) & 511)]; } } pastPos = (pastPos + n) & 511;
-        if (wantBypass == 1.0f && bypassed == 1.0f) { cab.rest(); for (int c = 0; c < outCh; ++c) b.copyFrom (c, pos, dry, juce::jmin (c, 1), 0, n); pos += n; continue; }
+        if (wantBypass == 1.0f && bypassed == 1.0f) { cab.rest(); eq.rest(); for (int c = 0; c < outCh; ++c) b.copyFrom (c, pos, dry, juce::jmin (c, 1), 0, n); pos += n; continue; }
         juce::FloatVectorOperations::copy (m, b.getReadPointer (0, pos), n);
         if (inCh > 1) { juce::FloatVectorOperations::add (m, b.getReadPointer (1, pos), n); juce::FloatVectorOperations::multiply (m, 0.5f, n); }
         for (int i = 0; i < n; ++i) { const float x = std::isfinite (m[i]) ? m[i] : 0.0f; pkRaw = juce::jmax (pkRaw, std::abs (x)); m[i] = levelling ? level.process (juce::jlimit (-16.0f, 16.0f, x), autoVolts / voltsAtFullScale) : juce::jlimit (-16.0f, 16.0f, x * inGain.getNextValue()); pkIn = juce::jmax (pkIn, std::abs (m[i])); waves.put (0, i, m[i] * voltsAtFullScale); }
@@ -308,6 +339,8 @@ void SolderProcessor::processBlock (juce::AudioBuffer<float>& b, juce::MidiBuffe
             if (listen == NamPlayer::circuit) nam.match (work.getReadPointer (0), mod, n);
             for (int c = 0; c < 2; ++c) work.addFrom (c, 0, side, 1, 0, n);
         }
+        auto tap = [&] (int ch) { for (int c = 0; c < 2; ++c) { const float* d = work.getReadPointer (c); for (int i = 0; i < n; ++i) eqWaves.put (ch + c, i, d[i]); } };
+        tap (0); eq.process (work.getWritePointer (0), work.getWritePointer (1), n, points, eqOn(), pEqLevel->load()); tap (2); eqWaves.advance (n);
         for (int i = 0; i < n; ++i)
         {
             const float g = outGain.getNextValue();

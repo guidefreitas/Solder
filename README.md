@@ -9,6 +9,7 @@ A guitar amp and pedal simulator that simulates the actual circuits. Every resis
 - **Real circuit simulation in real time.** The whole amp, power supply included, is solved as one system with the methods SPICE uses, and matches ngspice closely (figures below).
 - **Live measurements.** Click any wire for its voltage and waveform, watch tube currents and dissipation, and compare input and output on a two-channel scope.
 - **Cabinet, microphones and room, calculated from acoustics.** Choose the box size, open or closed back and one to four speakers, drag two mics around in front of it, add a room mic in a room you describe, and mix them. Your own impulse responses still work, alone or in the mix.
+- **Parametric equalizer** after the cabinet: up to ten points, drawn over live spectra of the sound before and after it.
 - **Standalone app** with three sources: your audio interface, an audio file (a real guitar DI is built in), or a signal generator.
 - **Tolerance and wear.** Real amps of the same model differ. Give every part a value within its tolerance, age it, and see which parts matter.
 - **NAM training.** Make a Neural Amp Modeler A2 file of any amp, pedal or both, at any knob settings, from inside the app, with a report of how far it is from the circuit.
@@ -111,7 +112,7 @@ What's different on Windows:
 
 ## Using it
 
-**Pedals** is the pedalboard. **Amp** has the panel controls of the loaded amp and live tube readings. The **Circuit** button on the amp and on each pedal opens its schematic (`Cmd-E` goes there and back). The menu at the schematic's top right switches between the amp and the pedals; the Parts page has the same menu. **Parts** and **NAM** are described below. **Cabinet** is described in the next section.
+**Pedals** is the pedalboard. **Amp** has the panel controls of the loaded amp and live tube readings. The **Circuit** button on the amp and on each pedal opens its schematic (`Cmd-E` goes there and back). The menu at the schematic's top right switches between the amp and the pedals; the Parts page has the same menu. **Parts** and **NAM** are described below. **Cabinet** and **EQ** have their own sections.
 
 Editing a circuit:
 
@@ -165,6 +166,21 @@ How it's calculated:
 - Speaker and box: Thiele-Small parameters, with the air in the box as a duct closed by the back panel or its opening. A wave travels out along the cone, and the sound at the mic is the sum over small pieces of it (Rayleigh integral), plus waves from the cabinet's edges and, with an open back, from behind.
 - Microphones: polar pattern, on-axis response, and the bass boost close up that directional mics have.
 - Room, low notes: standing waves. Above that: image sources (Allen and Berkley) for the early reflections, then a diffuse tail that follows Eyring's reverberation formula. Air absorption follows ISO 9613-1, porous panels Miki's model, and the materials are published octave-band absorption figures.
+
+## Equalizer
+
+![The EQ page: five points on the curve, over the spectra before and after](docs/eq.png)
+
+The EQ page comes after the cabinet, mics and room, in stereo. Grey is the sound going in, red is the sound coming out, and black is the curve you set. Without points the sound passes untouched.
+
+- Double-click the plot to add a peak, or pick a filter above it: peak, low shelf, high shelf, high pass, low pass, band pass or notch. There's room for ten points in any mix.
+- Drag a point for frequency and gain (up to 18 dB either way) and scroll for Q. Right-click it to change its type, switch it off or remove it. Double-click it to set its gain back to 0. Arrow keys and Delete work too, and the exact values are below the plot.
+- High and low pass filters fall by 12, 24 or 48 dB per octave.
+- **Equalizer on** switches all of it in or out, and **Level** evens out the volume for that comparison.
+
+The settings are saved with the project, stay when you change amps, and can be automated. The equalizer adds no delay. It plays over a NAM model as well, so switching between model and circuit stays a fair comparison. For the same reason NAM training leaves it out, and so do exported impulse responses. Rendering to WAV includes it.
+
+On the command line: `eq1type=1 eq1freq=800 eq1gain=-4 eq1q=1.5`, up to `eq10`. Types are 1 peak, 2 low shelf, 3 high shelf, 4 high pass, 5 low pass, 6 band pass, 7 notch; `eq1slope` is 0, 1 or 2.
 
 ## Tolerance and wear
 
@@ -227,7 +243,7 @@ The 5150 has no such place, so it is cut at a resistor (`split R7 R61`) and the 
 
 ## Accuracy
 
-`tests/compare_spice.py` compares the engine with ngspice; `tests/unit_tests.cpp` checks operating points against Fender's published voltages, and `tests/plugin_tests.cpp` tests the plugin itself: saved sessions, undo, the drawing board, bypass, sample rates and buffer sizes, cabinets and damaged files. Results from the build this was shipped with:
+`tests/compare_spice.py` compares the engine with ngspice; `tests/unit_tests.cpp` checks operating points against Fender's published voltages, and `tests/plugin_tests.cpp` tests the plugin itself: saved sessions, undo, the drawing board, bypass, sample rates and buffer sizes, cabinets, the equalizer and damaged files. Results from the build this was shipped with:
 
 - Against ngspice at 96 kHz: 0.004 to 0.02 % RMS error for 110 to 440 Hz tones, clean to fully driven; 0.85 % for a 3 kHz tone in heavy overdrive (0.19 % at 192 kHz).
 - JCM800, AC30, 5F8-A and S.I.R. amps against ngspice at 96 kHz: 0.001 to 0.07 % RMS error (220 or 330 Hz tones).
