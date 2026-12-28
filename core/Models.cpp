@@ -43,11 +43,14 @@ const std::vector<DeviceModel>& modelLibrary()
         pentode ("EL34",  "Power pentode, 25 W plate (6CA7)",             10.515, 1.411, 1159.7,  59.57, 14, 5.96e-4,  5110, 15.2e-12, 1.1e-12, 25.0),
         pentode ("6550",  "Beam power tube, 42 W plate (Koren fit)",       7.9,   1.35,   890.0,  60.0,  24, 0.0,     21000, 14.0e-12, 0.85e-12, 42.0),
         pentode ("KT88",  "Beam power tube, 42 W plate (Koren fit)",       8.8,   1.35,   730.0,  32.0,  16, 0.0,     21000, 14.0e-12, 0.85e-12, 42.0),
+        // Small-signal pentode: fitted to its datasheet's resistance-coupled tables (tools/fit_ef86.py)
+        pentode ("EF86",  "Low-noise preamp pentode (6267)",             38.805, 1.110, 1615.5, 220.82, 10, 1.97e-5,  6255,  3.8e-12, 0.05e-12, 1.0),
         // Rectifiers: from rated tube voltage drop
         rect ("GZ34",  "Indirectly heated, 17 V drop at 225 mA (5AR4)", 17, 0.225),
         rect ("5U4GB", "Directly heated, 44 V drop at 225 mA",          44, 0.225),
         rect ("5Y3GT", "Directly heated, 60 V drop at 125 mA",          60, 0.125),
         rect ("5V4G",  "Indirectly heated, 25 V drop at 175 mA",        25, 0.175),
+        rect ("EZ80",  "Indirectly heated, 25 V drop at 90 mA (6V4)",   25, 0.090),
         rect ("Silicon", "Solid-state plug-in, about 1 V drop",          1, 1.0),
         // Semiconductors
         diode ("1N4007", "Rectifier diode, 1000 V",       7.0e-9,  1.80, 0),
@@ -79,7 +82,7 @@ const DeviceModel* findModel (const std::string& name, ModelKind kind)
     auto norm = [] (const std::string& s) { std::string r; for (char c : s) if (c != ' ' && c != '-') r += (char) std::toupper ((unsigned char) c); return r; };
     std::string n = norm (name);
     if (n == "ECC83") n = "12AX7"; else if (n == "ECC81") n = "12AT7"; else if (n == "ECC82") n = "12AU7";
-    else if (n == "5AR4") n = "GZ34"; else if (n == "6V6") n = "6V6GT"; else if (n == "6L6") n = "6L6GC"; else if (n == "6BQ5") n = "EL84"; else if (n == "6CA7") n = "EL34";
+    else if (n == "5AR4") n = "GZ34"; else if (n == "6V6") n = "6V6GT"; else if (n == "6L6") n = "6L6GC"; else if (n == "6BQ5") n = "EL84"; else if (n == "6CA7") n = "EL34"; else if (n == "6267") n = "EF86"; else if (n == "6V4") n = "EZ80";
     else if (n == "1N914" || n == "MA150") n = "1N4148"; else if (n == "RC4558" || n == "JRC4558") n = "4558"; else if (n == "TL071" || n == "TL074") n = "TL072";
     else if (n == "5Y3") n = "5Y3GT"; else if (n == "5U4") n = "5U4GB";
     for (auto& m : modelLibrary())
