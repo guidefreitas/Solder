@@ -63,7 +63,7 @@ int main()
         s.unit = { 37, 0, 10, true }; applyUnit (s, &ch); for (auto& c : ch) if (c.what == "Emission") CHECK (c.percent < -5, "old tube %s gained emission", c.part.c_str());
         s.unit = { 5, 5, 5, true }; const auto only = applyUnit (s, &ch, "V4"); CHECK (ch.size() == 1 && ch[0].part == "V4", "varying one part changed %d", (int) ch.size());
     }
-    for (auto* f : { "01 Fender Princeton AA964.solder", "02 Fender Princeton Reverb AA1164.solder", "03 Fender Champ 5F1.solder", "04 Marshall JCM800 2203.solder", "05 Vox AC30 Top Boost.solder", "06 Fender Twin 5F8-A.solder", "07 Marshall 1959 Slash SIR 34-36.solder", "10 Vox AC4.solder" })
+    for (auto* f : { "01 Fender Princeton AA964.solder", "02 Fender Princeton Reverb AA1164.solder", "03 Fender Champ 5F1.solder", "04 Marshall JCM800 2203.solder", "05 Vox AC30 Top Boost.solder", "06 Fender Twin 5F8-A.solder", "07 Marshall 1959 Slash SIR 34-36.solder", "10 Vox AC4.solder", "11 Mesa Boogie Mark IIC+.solder" })
     {
         const auto s = load (f); const auto ref = testPhrase (s); std::string line;
         for (auto un : { Unit { 1, 5, 0, true }, Unit { 2, 5, 0, true }, Unit { 3, 10, 10, true }, Unit { 4, 0, 10, true } })
@@ -76,7 +76,7 @@ int main()
         std::printf ("%-46s vs drawing:%s\n", f, line.c_str());
     }
 
-    const char* files[] = { "01 Fender Princeton AA964.solder", "02 Fender Princeton Reverb AA1164.solder", "03 Fender Champ 5F1.solder", "08 Starter - one gain stage.solder", "04 Marshall JCM800 2203.solder", "05 Vox AC30 Top Boost.solder", "06 Fender Twin 5F8-A.solder", "07 Marshall 1959 Slash SIR 34-36.solder", "10 Vox AC4.solder" };
+    const char* files[] = { "01 Fender Princeton AA964.solder", "02 Fender Princeton Reverb AA1164.solder", "03 Fender Champ 5F1.solder", "08 Starter - one gain stage.solder", "04 Marshall JCM800 2203.solder", "05 Vox AC30 Top Boost.solder", "06 Fender Twin 5F8-A.solder", "07 Marshall 1959 Slash SIR 34-36.solder", "10 Vox AC4.solder", "11 Mesa Boogie Mark IIC+.solder" };
     for (auto* f : files)
     {
         auto s = load (f); Schematic t; std::string e; CHECK (Schematic::fromText (s.toText(), t, e) && t.toText() == s.toText(), "round trip %s", f);
@@ -147,6 +147,16 @@ int main()
         auto swing = [&] (double& hz) { for (int i = 0; i < 96000 * 3; ++i) c->process (0); double lo = 1e9, hi = -1e9, sum = 0; std::vector<double> t; for (int i = 0; i < 96000 * 3; ++i) { c->process (0); const double x = c->probe (kat); lo = std::min (lo, x); hi = std::max (hi, x); sum += x; if (i % 96 == 0) t.push_back (x); } const double mean = sum / (96000 * 3); int up = 0; for (size_t i = 1; i < t.size(); ++i) up += t[i-1] < mean && t[i] >= mean; hz = up / 3.0; return hi - lo; };
         double hz = 0; for (double sp : { 0.0, 0.5, 1.0 }) { knob ("Speed", sp); const double w = swing (hz); std::printf ("  AC4 vibrato, speed %2.0f: EF86 cathode swings %.2f V at %.1f Hz\n", sp * 10, w, hz); CHECK (w > 0.3 && hz > 1.5 && hz < 15, "AC4 vibrato at speed %g: %g V, %g Hz", sp, w, hz); }
         knob ("Vibrato", 0); CHECK (swing (hz) < 0.05, "AC4 vibrato doesn't stop");
+    }
+    {   // Mark IIC+: bias from the drawing, a lead channel with far more gain than rhythm, and an equalizer that's flat in the middle
+        auto s = load ("11 Mesa Boogie Mark IIC+.solder"); std::vector<Diagnostic> d; auto c = Circuit::build (s, d); auto pin = [&] (const char* p, int i) { return c->netlist().pinNet[(size_t) s.findPart (p)][(size_t) i]; };
+        auto set = [&] (const char* n, double x) { for (size_t k = 0; k < c->controls().size(); ++k) if (c->controls()[k].label == n) c->setControl ((int) k, x); };
+        auto level = [&] (double hz, int net) { double re = 0, im = 0; for (int i = 0; i < 38400; ++i) { c->process (0.0005 * std::sin (6.283185307179586 * hz * i / 96000)); if (i >= 19200) { const double w = 6.283185307179586 * hz * i / 96000, y = c->probe (net); re += y * std::sin (w); im += y * std::cos (w); } } return 20 * std::log10 (std::sqrt (re * re + im * im)); };
+        c->prepare (96000); c->warmUp(); auto v = dc (*c); const double bias = v[std::to_string (pin ("V6", 1))]; CHECK (std::abs (bias + 52) < 1.5, "IIC+ bias %g", bias);
+        for (auto* b : { "60 Hz", "240 Hz", "750 Hz", "2200 Hz", "6600 Hz" }) set (b, 0.5); set ("Lead", 1); c->applyControls(); const double lead = level (750, pin ("V2B", 1)); set ("Lead", 0); c->applyControls(); const double rhythm = level (750, pin ("V2B", 1)); CHECK (lead - rhythm > 25, "IIC+ lead only adds %g dB", lead - rhythm);
+        const int in = pin ("C41", 0), out = pin ("C48", 1); double worst = 0; for (double hz : { 90.0, 375.0, 725.0, 1575.0, 4825.0 }) worst = std::max (worst, std::abs (level (hz, out) - level (hz, in))); CHECK (worst < 0.3, "IIC+ EQ is %g dB from flat", worst);
+        set ("750 Hz", 1); c->applyControls(); const double up = level (725, out) - level (725, in); set ("750 Hz", 0); c->applyControls(); const double down = level (725, out) - level (725, in); CHECK (up > 11 && up < 16 && std::abs (up + down) < 0.5, "IIC+ 750 Hz slider: %g and %g dB", up, down);
+        std::printf ("  Mark IIC+: bias %.1f V, lead %+.0f dB over rhythm, 750 Hz slider %+.1f / %+.1f dB\n", bias, lead - rhythm, up, down);
     }
     {   // Every part type builds with its defaults, and bad input is reported rather than simulated
         for (int t = 0; t < (int) PartType::NumTypes; ++t)

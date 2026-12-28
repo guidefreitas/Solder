@@ -29,7 +29,7 @@ echo "== Building (a few minutes)"
 echo "== Checking the circuit solver on this Mac"
 build-mac/out/solder_tests | tail -n 1
 echo "== Speed on this Mac (one core, 96 kHz, driven hard)"
-for f in presets/0[1-7]*.solder "presets/10 Vox AC4.solder" pedals/0[1-4]*.solder; do build-mac/out/solder_bench "$f" | awk -v n="$(basename "$f" .solder)" '/in 0.50/ { for (i=1;i<=NF;++i) if ($i=="CPU") printf "%-42s %s of one core\n", n, $(i+1) }'; done
+for f in presets/0[1-7]*.solder presets/1[01]*.solder pedals/0[1-4]*.solder; do build-mac/out/solder_bench "$f" | awk -v n="$(basename "$f" .solder)" '/in 0.50/ { for (i=1;i<=NF;++i) if ($i=="CPU") printf "%-42s %s of one core\n", n, $(i+1) }'; done
 
 APP=build-mac/out/SolderApp_artefacts/Release/Solder.app
 AU=build-mac/out/SolderPlugin_artefacts/Release/AU/Solder.component
