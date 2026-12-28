@@ -111,14 +111,14 @@ int main()
             std::printf ("  %-6s gain 100: %.3f at %.1f kHz | slew %.2f V/us | swings to %.2f V of 9\n", a.m, at / low, corner / 1000, steepest / 1e6, top);
         }
     }
-    for (auto* f : { "01 Tube Screamer TS-808.solder", "02 Boss SD-1 Super Overdrive.solder", "03 ProCo RAT.solder", "04 Fuzz Face.solder", "05 Starter pedal.solder" })
+    for (auto* f : { "01 Tube Screamer TS-808.solder", "02 Boss SD-1 Super Overdrive.solder", "03 ProCo RAT.solder", "04 Fuzz Face.solder", "05 Starter pedal.solder", "06 Klon Centaur.solder", "07 Nobels ODR-Mini 2.solder", "08 Dallas Rangemaster.solder", "09 SoloDallas Schaffer Replica.solder" })
     {
         auto s = loadFrom (PEDAL_DIR, f); CHECK (s.pedal, "%s isn't marked as a pedal", f); Schematic t; std::string e; CHECK (Schematic::fromText (s.toText(), t, e) && t.toText() == s.toText() && t.pedal, "round trip %s", f);
         std::vector<Diagnostic> d; auto c = Circuit::build (s, d); CHECK (c != nullptr, "build %s", f); for (auto& x : d) CHECK (false, "%s %s: %s", f, x.part.c_str(), x.message.c_str()); if (! c) continue; CHECK (c->controls().size() <= 8, "%s has too many knobs", f);
         c->prepare (96000); c->warmUp(); std::mt19937 r (3); std::uniform_real_distribution<double> u (0, 1); double pk = 0, z = 0; bool finite = true;
         auto thrash = [&] (int i) { if (i % 256 == 0) { c->setControl ((int) (u (r) * (double) c->controls().size()), u (r) < 0.2 ? 0 : (u (r) > 0.8 ? 1 : u (r))); c->applyControls(); } };
         for (int i = 0; i < 96000 * 4; ++i) { thrash (i); const double a = (i / 24000) % 2 == 0 ? 3 : 0.05; z += 0.7 * (a * (std::sin (i * 0.02) + 0.5 * (2 * u (r) - 1)) - z); const double y = c->process (z); finite &= std::isfinite (y); if (i > 9600) pk = std::max (pk, std::abs (y)); }
-        CHECK (finite && c->failedSamples() == 0 && pk > 0.05 && pk < 9, "%s: peak %g, %ld unsolved", f, pk, c->failedSamples()); const long before = c->failedSamples();
+        CHECK (finite && c->failedSamples() == 0 && pk > 0.05 && pk < (s.findPart ("U2A") >= 0 && s.parts[(size_t) s.findPart ("U2A")].get ("vee") == "-9" ? 13 : 9), "%s: peak %g, %ld unsolved", f, pk, c->failedSamples()); const long before = c->failedSamples();
         for (int i = 0; i < 96000 * 2; ++i) { thrash (i); finite &= std::isfinite (c->process (12 * (2 * u (r) - 1))); } CHECK (finite && c->failedSamples() - before < 200, "%s torture: %ld unsolved", f, c->failedSamples() - before);
         std::printf ("%-46s hot input: peak %.2f V, %.2f Newton steps/sample | torture: %ld unsolved\n", f, pk, c->averageIterations(), c->failedSamples() - before);
         for (int n = 1; n <= 6; ++n) { auto q = s; q.unit = { n, 10, 10, true }; d.clear(); auto w = Circuit::build (applyUnit (q), d); CHECK (w != nullptr, "%s worn unit", f); if (! w) continue; w->prepare (96000); w->warmUp(); bool ok = true; for (int i = 0; i < 9600; ++i) ok &= std::isfinite (w->process (0.2 * std::sin (i * 0.02))); CHECK (ok && w->failedSamples() == 0, "%s unit %d: %ld unsolved", f, n, w->failedSamples()); }
@@ -126,6 +126,20 @@ int main()
     {   // Fuzz Face bias: published targets are -0.5 to -0.7 V on Q1's collector and about -4.5 V on Q2's
         auto s = loadFrom (PEDAL_DIR, "04 Fuzz Face.solder"); std::vector<Diagnostic> d; auto c = Circuit::build (s, d); c->prepare (96000); c->warmUp(); auto v = dc (*c); auto at = [&] (const char* p) { return v[std::to_string (c->netlist().pinNet[(size_t) s.findPart (p)][0])]; };
         std::printf ("  Fuzz Face bias: Q1 %.2f V, Q2 %.2f V\n", at ("Q1"), at ("Q2")); CHECK (at ("Q1") < -0.5 && at ("Q1") > -0.75, "Q1 bias %g", at ("Q1")); CHECK (std::abs (at ("Q2") + 4.5) < 0.6, "Q2 bias %g", at ("Q2"));
+    }
+    {   // What each of these pedals is known for
+        auto open = [&] (const char* f, Schematic& s) { s = loadFrom (PEDAL_DIR, f); std::vector<Diagnostic> d; auto c = Circuit::build (s, d); c->prepare (96000); c->warmUp(); return c; };
+        auto set = [] (Circuit& c, const char* n, double x) { int hit = 0; for (size_t k = 0; k < c.controls().size(); ++k) if (c.controls()[k].label == n) { c.setControl ((int) k, x); ++hit; } CHECK (hit > 0, "no knob called %s", n); c.applyControls(); };
+        auto gain = [] (Circuit& c, double hz, double a) { double re = 0, im = 0; for (int i = 0; i < 38400; ++i) { const double w = 6.283185307179586 * hz * i / 96000, y = c.process (a * std::sin (w)); if (i >= 19200) { re += y * std::sin (w); im += y * std::cos (w); } } return 20 * std::log10 (2 * std::sqrt (re * re + im * im) / 19200 / a); };
+        Schematic s;
+        auto k = open ("06 Klon Centaur.solder", s); set (*k, "Output", 1); set (*k, "Gain", 0); const double lo = gain (*k, 1000, 0.001), bass = gain (*k, 100, 0.001); set (*k, "Gain", 1); const double hi = gain (*k, 1000, 0.001); set (*k, "Treble", 1); set (*k, "Gain", 0); const double up = gain (*k, 5000, 0.001); set (*k, "Treble", 0); const double down = gain (*k, 5000, 0.001);
+        std::printf ("  Klon: %.1f dB at Gain 0, %.1f dB at 10; Treble spans %.1f dB at 5 kHz\n", lo, hi, up - down); CHECK (hi > lo + 15 && std::abs (bass - lo) < 4 && up > down + 15, "Klon: %g, %g, %g, %g, %g dB", lo, bass, hi, up, down);
+        auto n = open ("07 Nobels ODR-Mini 2.solder", s); double g[2][2]; for (int i : { 0, 1 }) { set (*n, "Bass cut", i); g[i][0] = gain (*n, 80, 0.0005); g[i][1] = gain (*n, 1000, 0.0005); }
+        const double cut = (g[0][0] - g[0][1]) - (g[1][0] - g[1][1]); std::printf ("  ODR-Mini 2: Bass cut takes %.1f dB off 80 Hz against 1 kHz\n", cut); CHECK (cut > 6 && cut < 20, "ODR-Mini 2 bass cut: %g dB", cut);
+        auto r = open ("08 Dallas Rangemaster.solder", s); auto v = dc (*r); const double vc = v[std::to_string (r->netlist().pinNet[(size_t) s.findPart ("Q1")][0])]; set (*r, "Boost", 1); const double treble = gain (*r, 2500, 0.001), low = gain (*r, 100, 0.001);
+        std::printf ("  Rangemaster: collector %.2f V, %.1f dB at 2.5 kHz, %.1f dB at 100 Hz\n", vc, treble, low); CHECK (std::abs (vc + 7) < 0.3, "Rangemaster collector at %g V", vc); CHECK (treble > 22 && treble < 36 && treble > low + 15, "Rangemaster gain: %g and %g dB", treble, low);
+        auto h = open ("09 SoloDallas Schaffer Replica.solder", s); double held[2]; for (int i : { 0, 1 }) { set (*h, "Limiter", i); gain (*h, 1000, 0.001); const double quiet = gain (*h, 1000, 0.001); held[i] = quiet - gain (*h, 1000, 0.3); }
+        std::printf ("  Schaffer: 0.3 V is held back %.1f dB with Limiter at 0, %.1f dB at 10\n", held[0], held[1]); CHECK (held[0] < 3 && held[1] > held[0] + 6, "Schaffer limiter: %g and %g dB", held[0], held[1]);
     }
     {   // Fender's AA964 chart: values are specified +/-20 %; hold the model to 12 %
         auto s = load (files[0]); std::vector<Diagnostic> d; auto c = Circuit::build (s, d); c->prepare (96000); c->warmUp(); auto v = dc (*c);
