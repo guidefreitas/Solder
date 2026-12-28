@@ -19,7 +19,7 @@ static std::vector<PartDef> buildDefs()
     const auto tweak = txt ("tweak", "Model tweaks", "");
 
     d.push_back ({ PartType::Resistor, "R", "Resistor", "R", "Passive", "Fixed resistor.", { {"1",-2,0},{"2",2,0} }, { num ("value","Resistance","ohm","100k") }, -2,-1,2,1 });
-    d.push_back ({ PartType::Capacitor, "C", "Capacitor", "C", "Passive", "Capacitor with optional series resistance (ESR).", { {"1",-2,0},{"2",2,0} }, { num ("value","Capacitance","F","0.022u"), num ("esr","ESR","ohm","0") }, -2,-1,2,1 });
+    d.push_back ({ PartType::Capacitor, "C", "Capacitor", "C", "Passive", "Capacitor with optional series resistance (ESR) and DC leakage.", { {"1",-2,0},{"2",2,0} }, { num ("value","Capacitance","F","0.022u"), num ("esr","ESR","ohm","0"), num ("leak","Leakage (0 = none)","ohm","0") }, -2,-1,2,1 });
     d.push_back ({ PartType::Inductor, "L", "Inductor", "L", "Passive", "Inductor or choke with winding resistance.", { {"1",-2,0},{"2",2,0} }, { num ("value","Inductance","H","4"), num ("r","Winding resistance","ohm","100") }, -2,-1,2,1 });
     d.push_back ({ PartType::Pot, "POT", "Potentiometer", "P", "Controls", "Appears as a knob on the amp panel when it has a knob name. Pin 3 is the clockwise (10) end.",
                    { {"3",-2,0},{"w",0,2},{"1",2,0} }, { num ("value","Resistance","ohm","1M"), cho ("taper","Taper","audio",{"linear","audio","reverse audio"}),
@@ -167,7 +167,7 @@ static std::vector<std::string> tokens (const std::string& line)
 std::string Schematic::toText() const
 {
     std::ostringstream o;
-    o << "solder 1\ntitle " << quote (title) << "\nnotes " << quote (notes) << "\n"; if (cab >= 0) o << "cab " << cab << "\n"; o << "\n";
+    o << "solder 1\ntitle " << quote (title) << "\nnotes " << quote (notes) << "\n"; if (cab >= 0) o << "cab " << cab << "\n"; if (unit.set()) o << "unit " << unit.number << " " << formatValue (unit.tolerance, 4) << " " << formatValue (unit.wear, 4) << (unit.on ? "" : " off") << "\n"; o << "\n";
     for (auto& p : parts)
     {
         o << "part " << partDef (p.type).id << " " << quote (p.name) << " " << p.x << " " << p.y << " r" << (p.rot & 3) << (p.mirror ? "m" : "");
@@ -199,6 +199,7 @@ bool Schematic::fromText (const std::string& text, Schematic& out, std::string& 
         if (t[0] == "title") s.title = t.size() > 1 ? t[1] : "";
         else if (t[0] == "notes") s.notes = t.size() > 1 ? t[1] : "";
         else if (t[0] == "cab") { if (t.size() != 2 || ! toInt (t[1], s.cab) || s.cab < 0) return fail ("bad cabinet number"); }
+        else if (t[0] == "unit") { if (t.size() < 4 || t.size() > 5 || ! toInt (t[1], s.unit.number) || ! parseValue (t[2], s.unit.tolerance) || ! parseValue (t[3], s.unit.wear) || s.unit.tolerance < 0 || s.unit.tolerance > 10 || s.unit.wear < 0 || s.unit.wear > 10) return fail ("bad unit setting"); s.unit.on = t.size() == 4 || t[4] != "off"; }
         else if (t[0] == "wire")
         {
             Wire w;

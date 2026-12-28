@@ -216,7 +216,7 @@ std::unique_ptr<Circuit> Circuit::build (const Schematic& sch, std::vector<Diagn
         switch (p.type)
         {
             case PartType::Resistor:  { const double r = val ("value", 0, 1e12); if (! bad) R (nt[0], nt[1], r); break; }
-            case PartType::Capacitor: { const double v = val ("value", 0, 1), esr = val ("esr", 0, 1e6); if (bad) break; int a = nt[0]; if (esr > 0) { a = c.node(); R (nt[0], a, esr); } C (a, nt[1], v, p.name); break; }
+            case PartType::Capacitor: { const double v = val ("value", 0, 1), esr = val ("esr", 0, 1e6), leak = val ("leak", 0, 1e13); if (bad) break; if (leak > 0) R (nt[0], nt[1], leak); int a = nt[0]; if (esr > 0) { a = c.node(); R (nt[0], a, esr); } C (a, nt[1], v, p.name); break; }
             case PartType::Inductor:  { const double v = val ("value", 1e-9, 1e4), r = val ("r", 0, 1e6); if (bad) break; const int a = c.node(); R (nt[0], a, std::max (r, 0.01)); L (a, nt[1], v, p.name); break; }
             case PartType::Pot:
             {

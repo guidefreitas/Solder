@@ -58,10 +58,20 @@ struct Netlist
     std::vector<Point> junctions;
 };
 
+/** Which physical amp this is: 0/0 is the drawing itself. See Variation.h. */
+struct Unit
+{
+    int number = 1; double tolerance = 0, wear = 0;      // tolerance 5 = as printed on the parts, wear 10 = very old
+    bool on = true;
+    bool set() const { return tolerance > 0 || wear > 0; }
+    bool active() const { return on && set(); }
+};
+
 struct Schematic
 {
     std::string title = "Untitled amp", notes;
     int cab = -1;                // suggested built-in cabinet, -1 = none
+    Unit unit;
     std::vector<Part> parts;
     std::vector<Wire> wires;
 

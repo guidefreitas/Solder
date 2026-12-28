@@ -4,6 +4,7 @@
 #include <juce_dsp/juce_dsp.h>
 #include <juce_events/juce_events.h>
 #include "../core/Circuit.h"
+#include "../core/Variation.h"
 
 struct ScopeBuffer
 {
@@ -89,8 +90,10 @@ public:
 
     // Message thread
     std::shared_ptr<Runner> current() const { return shown; }
+    const Runner* live() const noexcept { return cur; }        // audio thread only
     const std::vector<solder::Diagnostic>& diagnostics() const { return diags; }
     bool isBuilding() const { return building.load(); }
+    void finishNow() { handleUpdateNowIfNeeded(); }            // message thread: take over a circuit that's already built, without waiting for the message loop
     std::function<void (Runner&)> onNewRunner;        // called just before a new build goes live, to line knobs up
     std::function<void()> onBuildFinished;
 

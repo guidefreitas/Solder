@@ -2,6 +2,7 @@
 #include "../core/Circuit.h"
 #include "../core/Spice.h"
 #include "../core/Units.h"
+#include "../core/Variation.h"
 #include "../app/SignalGenerator.h"
 #include <cmath>
 #include <cstdio>
@@ -47,6 +48,30 @@ int main()
         for (auto* c : { a.get(), b.get() }) { c->prepare (96000); c->warmUp(); }
         double err = 0, ref = 0; for (int i = 0; i < 24000; ++i) { const double x = 0.3 * std::sin (i * 0.0144); const double u = a->process (x), v = b->process (x); err += (u - v) * (u - v); ref += v * v; }
         const double e = std::sqrt (err / ref); std::printf ("%-46s %d ports instead of %d, difference %.1e\n", f, a->numPorts(), b->numPorts(), e); CHECK (e < 1e-4, "%s: grouping changes the sound by %g", f, e);
+    }
+
+    // One particular amp: repeatable, inside tolerance, saved with the file, and still playing when everything is loose and old
+    {
+        auto s = load ("04 Marshall JCM800 2203.solder"); std::vector<Change> ch, ch2; const auto text = s.toText();
+        CHECK (applyUnit (s, &ch).toText() == text && ch.empty(), "a unit with no tolerance or wear isn't the drawing");
+        s.unit = { 37, 5, 0, true }; const auto a = applyUnit (s, &ch).toText(); CHECK (a == applyUnit (s, &ch2).toText() && a != text, "unit 37 isn't repeatable"); s.unit.number = 38; CHECK (applyUnit (s).toText() != a, "unit 38 is the same as unit 37"); s.unit.number = 37;
+        double worst = 0, sum = 0; int nr = 0; for (int u = 1; u <= 200; ++u) { s.unit.number = u; applyUnit (s, &ch); for (auto& c : ch) if (c.what == "Resistance" && c.part[0] == 'R' && c.part[1] != 'V') { worst = std::max (worst, std::abs (c.percent)); sum += c.percent; ++nr; } }
+        CHECK (worst > 8 && worst < 13 && std::abs (sum / nr) < 0.3, "resistors at factory tolerance reach %.1f%% with a mean of %.2f%%", worst, sum / nr);
+        s.unit = { 12, 6.5, 3, false }; Schematic r; std::string e; CHECK (Schematic::fromText (s.toText(), r, e) && r.unit.number == 12 && r.unit.tolerance == 6.5 && r.unit.wear == 3 && ! r.unit.on, "unit setting isn't saved: %s", e.c_str());
+        s.unit = { 37, 0, 10, true }; applyUnit (s, &ch); for (auto& c : ch) if (c.what == "Emission") CHECK (c.percent < -5, "old tube %s gained emission", c.part.c_str());
+        s.unit = { 5, 5, 5, true }; const auto only = applyUnit (s, &ch, "V4"); CHECK (ch.size() == 1 && ch[0].part == "V4", "varying one part changed %d", (int) ch.size());
+    }
+    for (auto* f : { "01 Fender Princeton AA964.solder", "02 Fender Princeton Reverb AA1164.solder", "03 Fender Champ 5F1.solder", "04 Marshall JCM800 2203.solder", "05 Vox AC30 Top Boost.solder", "06 Fender Twin 5F8-A.solder", "07 Marshall 1959 Slash SIR 34-36.solder" })
+    {
+        const auto s = load (f); const auto ref = testPhrase (s); std::string line;
+        for (auto un : { Unit { 1, 5, 0, true }, Unit { 2, 5, 0, true }, Unit { 3, 10, 10, true }, Unit { 4, 0, 10, true } })
+        {
+            auto q = s; q.unit = un; const auto v = applyUnit (q); std::vector<Diagnostic> d; auto c = Circuit::build (v, d); CHECK (c != nullptr, "%s unit %d doesn't build", f, un.number); if (! c) continue;
+            c->prepare (96000); c->warmUp(); double pk = 0; bool fin = true; for (int i = 0; i < 20000; ++i) { const double y = c->process (0.3 * std::sin (i * 0.0144)); fin &= std::isfinite (y); pk = std::max (pk, std::abs (y)); }
+            CHECK (fin && pk > 0.1 && c->failedSamples() == 0, "%s unit %d: peak %g, %ld unsolved", f, un.number, pk, c->failedSamples());
+            const auto x = compareSound (ref, testPhrase (v)); char b[64]; std::snprintf (b, sizeof b, "  %4.1f%% %+.1f dB", 100 * x.esr, x.levelDb); line += b;
+        }
+        std::printf ("%-46s vs drawing:%s\n", f, line.c_str());
     }
 
     const char* files[] = { "01 Fender Princeton AA964.solder", "02 Fender Princeton Reverb AA1164.solder", "03 Fender Champ 5F1.solder", "08 Starter - one gain stage.solder", "04 Marshall JCM800 2203.solder", "05 Vox AC30 Top Boost.solder", "06 Fender Twin 5F8-A.solder", "07 Marshall 1959 Slash SIR 34-36.solder" };

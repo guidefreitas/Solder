@@ -124,9 +124,9 @@ int AmpEngine::factorFor (int choice, double hostRate)
 void AmpEngine::setSchematic (const Schematic& s)
 {
     const juce::ScopedLock sl (lock);
-    schematic = s;
+    schematic = solder::applyUnit (s);      // the engine plays this particular unit; the editor keeps showing the drawing
     if (hostRate <= 0) return;
-    pending = { s, hostRate, factorFor (osChoice, hostRate), maxBlock, ++requestId };
+    pending = { schematic, hostRate, factorFor (osChoice, hostRate), maxBlock, ++requestId };
     hasPending = true; building = true;
     notify();
 }

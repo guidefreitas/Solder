@@ -2,6 +2,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "Engine.h"
 #include "Cabinet.h"
+#include "NamPlayer.h"
 
 /** A host parameter whose name follows whatever knob the loaded amp puts in that slot. */
 class KnobParameter : public juce::AudioParameterFloat
@@ -67,6 +68,7 @@ public:
 
     AmpEngine engine;
     Cabinet cab;
+    NamPlayer nam;
     std::array<KnobParameter*, 16> knobParams {};     // filled while params is constructed: keep this order
     juce::AudioProcessorValueTreeState params;
     std::atomic<float> inPeak { 0 }, outPeak { 0 };
@@ -83,7 +85,7 @@ private:
     std::vector<juce::String> slotParts;    // which part each knob slot belonged to
     bool useDefaults = true, restoring = false;
     std::atomic<float>*pIn, *pOut, *pCab, *pCabLevel, *pLow, *pHigh, *pQuality, *pBypass;
-    juce::AudioBuffer<float> work;
+    juce::AudioBuffer<float> work, side; float mixC = 1, mixN = 0;
     juce::SmoothedValue<float> inGain, outGain;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SolderProcessor)
 };

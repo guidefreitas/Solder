@@ -42,6 +42,11 @@ for item in "$AU|$AUDIR" "$VST3|$VSTDIR" "$APP|$APPDIR"; do
     rm -rf "$dst/$(basename "$src")"; cp -R "$src" "$dst/"
     echo "Installed $dst/$(basename "$src")"
 done
+VERSION="$(sed -n 's/^project (Solder VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)"
+KIND="$([[ "$ARCHS" == *";"* ]] && echo universal || echo "$ARCHS")"
+PKG="build-mac/Solder-$VERSION"; ZIP="build-mac/Solder-$VERSION-mac-$KIND.zip"
+rm -rf "$PKG" "$ZIP"; mkdir -p "$PKG"; cp -R "$APP" "$AU" "$VST3" "$PKG/"; cp docs/INSTALL.txt "$PKG/"
+ditto -c -k --keepParent "$PKG" "$ZIP"; rm -rf "$PKG"; echo "Packed $ZIP"
 killall -9 AudioComponentRegistrar 2>/dev/null || true          # makes macOS notice the new Audio Unit
 echo "== Validating the Audio Unit with Apple's auval"
 if auval -v aufx Slr1 Sldr > build-mac/auval.log 2>&1; then echo "auval: PASS"; else echo "auval reported a problem. See build-mac/auval.log"; fi

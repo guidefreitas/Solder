@@ -1,14 +1,20 @@
-# Optional: builds the Mac plugins and app on GitHub's machines if you push this folder to a repository.
+# Builds the Mac plugins and app on every push. Pushing a version tag (v1.1.0) also publishes the build as a release.
 name: build
-on: [push, workflow_dispatch]
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
 jobs:
   mac:
     runs-on: macos-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - run: bash build_mac.sh --universal
-      - run: |
-          mkdir out && cp -R build-mac/out/SolderApp_artefacts/Release/Solder.app build-mac/out/SolderPlugin_artefacts/Release/AU/Solder.component build-mac/out/SolderPlugin_artefacts/Release/VST3/Solder.vst3 out/
-          cd out && zip -ry ../Solder-mac.zip .
       - uses: actions/upload-artifact@v4
-        with: { name: Solder-mac, path: Solder-mac.zip }
+        with: { name: Solder-mac, path: build-mac/Solder-*-mac-universal.zip }
+      - if: startsWith(github.ref, 'refs/tags/v')
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh release create "$GITHUB_REF_NAME" build-mac/Solder-*-mac-universal.zip --title "Solder ${GITHUB_REF_NAME#v}" --notes-file "docs/releases/$GITHUB_REF_NAME.md"

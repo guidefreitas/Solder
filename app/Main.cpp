@@ -4,6 +4,7 @@
 #include "../plugin/PluginProcessor.h"
 #include "../plugin/PluginEditor.h"
 #include "SignalGenerator.h"
+#include "NamTrainer.h"
 
 enum class Source { guitar, file, generator };
 
@@ -100,7 +101,7 @@ public:
     explicit TransportBar (AudioHost& h) : host (h)
     {
         setLookAndFeel (&look);
-        for (auto* c : std::initializer_list<juce::Component*> { &live, &fileB, &genB, &channel, &mute, &open, &play, &loop, &pos, &time, &render, &settings, &wave, &freq, &amp, &freqL, &ampL, &genOn }) addAndMakeVisible (c);
+        for (auto* c : std::initializer_list<juce::Component*> { &live, &fileB, &genB, &channel, &mute, &open, &play, &loop, &pos, &time, &render, &nam, &settings, &wave, &freq, &amp, &freqL, &ampL, &genOn }) addAndMakeVisible (c);
         live.onClick = [this] { setSource (Source::guitar); }; fileB.onClick = [this] { setSource (Source::file); }; genB.onClick = [this] { setSource (Source::generator); }; time.setFont (theme::mono (13)); time.setColour (juce::Label::textColourId, theme::chalkDim); time.setJustificationType (juce::Justification::centredRight);
         channel.setTitle ("Input channel"); channel.setTooltip ("Which input of your interface the guitar is plugged into"); channel.onChange = [this] { host.inputChannel = juce::jmax (0, channel.getSelectedId() - 1); };
         mute.setToggleState (! host.inputMuted, juce::dontSendNotification); mute.onClick = [this] { host.inputMuted = ! mute.getToggleState(); repaint(); };
@@ -108,7 +109,7 @@ public:
         play.onClick = [this] { if (host.transport.isPlaying()) host.transport.stop(); else { if (host.transport.getTotalLength() == 0) { choose(); return; } if (host.transport.hasStreamFinished() || host.transport.getCurrentPosition() >= host.transport.getLengthInSeconds() - 0.05) host.transport.setPosition (0); host.transport.start(); } update(); };
         loop.setToggleState (true, juce::dontSendNotification); loop.onClick = [this] { host.setLoop (loop.getToggleState()); };
         pos.setSliderStyle (juce::Slider::LinearHorizontal); pos.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0); pos.setRange (0, 1); pos.setTitle ("Position"); pos.onValueChange = [this] { if (pos.isMouseButtonDown() || pos.hasKeyboardFocus (false)) host.transport.setPosition (pos.getValue() * host.transport.getLengthInSeconds()); };
-        render.setTooltip ("Play this file through the amp and cabinet into a new WAV file"); render.onClick = [this] { doRender(); }; settings.onClick = [this] { showSettings(); };
+        render.setTooltip ("Play this file through the amp and cabinet into a new WAV file"); render.onClick = [this] { doRender(); }; settings.onClick = [this] { showSettings(); }; nam.setTooltip ("Train a Neural Amp Modeler (A2) file from this amp"); nam.onClick = [this] { showNam(); };
         for (int i = 0; i < SignalGenerator::numWaves; ++i) wave.addItem (SignalGenerator::waveName (i), i + 1);
         wave.setTitle ("Waveform"); wave.setTooltip ("Sigmoid is a square wave with S-curve edges"); wave.setSelectedId (host.generator.wave.load() + 1, juce::dontSendNotification); wave.onChange = [this] { host.generator.wave = wave.getSelectedId() - 1; freq.setEnabled (wave.getSelectedId() - 1 != SignalGenerator::noise); };
         for (auto* s : { &freq, &amp }) { s->setSliderStyle (juce::Slider::LinearHorizontal); s->setTextBoxStyle (juce::Slider::TextBoxRight, false, 84, 26); }
@@ -124,11 +125,27 @@ public:
         genOn.setTooltip ("Start or stop the signal"); genOn.onClick = [this] { host.generator.running = ! host.generator.running; genOn.setButtonText (host.generator.running ? "Stop" : "Start"); };
         host.devices.addChangeListener (this); loadDemo(); refreshDevice(); setSource (Source::guitar); startTimerHz (15);
     }
-    ~TransportBar() override { host.devices.removeChangeListener (this); setLookAndFeel (nullptr); }
+    ~TransportBar() override { delete namWindow.getComponent(); host.devices.removeChangeListener (this); setLookAndFeel (nullptr); }
     void showSettings()
     {
         auto* s = new juce::AudioDeviceSelectorComponent (host.devices, 0, 16, 0, 2, false, false, false, false); s->setLookAndFeel (&look); s->setSize (520, 420);
         juce::DialogWindow::LaunchOptions o; o.content.setOwned (s); o.dialogTitle = "Audio settings"; o.dialogBackgroundColour = theme::enamel; o.escapeKeyTriggersCloseButton = true; o.useNativeTitleBar = true; o.resizable = false; o.componentToCentreAround = this; o.launchAsync();
+    }
+    std::function<void (juce::File)> onListenToNam;
+    void showNam()
+    {
+        if (namWindow != nullptr) { namWindow->toFront (true); return; }
+        struct W : public juce::DocumentWindow
+        {
+            W (AudioHost& h, std::function<void (juce::File)> open) : DocumentWindow ("Train NAM", theme::enamel, DocumentWindow::closeButton) { setUsingNativeTitleBar (true); trainer = new NamTrainer (h.processor); trainer->onListen = open; setContentOwned (trainer, true); setResizable (false, false); }
+            void closeButtonPressed() override
+            {
+                if (! trainer->isBusy()) { delete this; return; }
+                juce::AlertWindow::showAsync (juce::MessageBoxOptions().withTitle ("Stop training?").withMessage ("Closing this window stops the training, and nothing is saved.").withButton ("Stop training", 1).withButton ("Keep going", 0).withAssociatedComponent (this).withIconType (juce::MessageBoxIconType::NoIcon), [w = juce::Component::SafePointer<W> (this)] (int k) { if (k == 1 && w) delete w.getComponent(); });
+            }
+            NamTrainer* trainer;
+        };
+        auto* w = new W (host, onListenToNam); namWindow = w; w->centreAroundComponent (this, w->getWidth(), w->getHeight()); w->setTopLeftPosition (w->getX(), getScreenY() + 160); w->setVisible (true);
     }
     void loadDemo() { load (std::unique_ptr<juce::AudioFormatReader> (host.formats.createReaderFor (std::make_unique<juce::MemoryInputStream> (BinaryData::demo_riff_flac, (size_t) BinaryData::demo_riff_flacSize, false))), "Demo riff", {}); }
     void loadFile (const juce::File& f) { load (std::unique_ptr<juce::AudioFormatReader> (host.formats.createReaderFor (f)), f.getFileName(), f); setSource (Source::file); }
@@ -149,12 +166,12 @@ public:
     }
     void resized() override
     {
-        auto r = getLocalBounds().reduced (12, 8); live.setBounds (r.removeFromLeft (92)); r.removeFromLeft (2); fileB.setBounds (r.removeFromLeft (92)); r.removeFromLeft (2); genB.setBounds (r.removeFromLeft (92)); r.removeFromLeft (16); settings.setBounds (r.removeFromRight (120)); r.removeFromRight (10);
+        auto r = getLocalBounds().reduced (12, 8); live.setBounds (r.removeFromLeft (92)); r.removeFromLeft (2); fileB.setBounds (r.removeFromLeft (92)); r.removeFromLeft (2); genB.setBounds (r.removeFromLeft (92)); r.removeFromLeft (16); settings.setBounds (r.removeFromRight (108)); r.removeFromRight (6); nam.setBounds (r.removeFromRight (84)); r.removeFromRight (10);
         if (host.source == Source::file) { render.setBounds (r.removeFromRight (120)); r.removeFromRight (10); open.setBounds (r.removeFromLeft (190)); r.removeFromLeft (6); play.setBounds (r.removeFromLeft (64)); r.removeFromLeft (8); loop.setBounds (r.removeFromLeft (82)); time.setBounds (r.removeFromRight (104)); pos.setBounds (r); }
         else if (host.source == Source::generator) { genOn.setBounds (r.removeFromLeft (64)); r.removeFromLeft (8); wave.setBounds (r.removeFromLeft (124)); const int w = r.getWidth() / 2; auto a = r.removeFromLeft (w); freqL.setBounds (a.removeFromLeft (84)); freq.setBounds (a); ampL.setBounds (r.removeFromLeft (84)); amp.setBounds (r); }
         else { channel.setBounds (r.removeFromLeft (150)); r.removeFromLeft (12); mute.setBounds (r.removeFromLeft (100)); r.removeFromLeft (8); noteArea = r; }
     }
-    bool isInterestedInFileDrag (const juce::StringArray& f) override { return f.size() == 1 && ! f[0].endsWithIgnoreCase (".solder"); }
+    bool isInterestedInFileDrag (const juce::StringArray& f) override { return f.size() == 1 && ! f[0].endsWithIgnoreCase (".solder") && ! f[0].endsWithIgnoreCase (".nam"); }
     void fileDragEnter (const juce::StringArray&, int, int) override { over = true; repaint(); } void fileDragExit (const juce::StringArray&) override { over = false; repaint(); } void filesDropped (const juce::StringArray& f, int, int) override { over = false; loadFile (juce::File (f[0])); }
 private:
     void load (std::unique_ptr<juce::AudioFormatReader> r, const juce::String& n, const juce::File& f) { const auto res = host.openFile (std::move (r), n, f); if (res.failed()) juce::AlertWindow::showAsync (juce::MessageBoxOptions().withTitle ("Can't open that file").withMessage (res.getErrorMessage()).withButton ("OK", 0).withAssociatedComponent (this), nullptr); update(); }
@@ -176,13 +193,13 @@ private:
     }
     void timerCallback() override { if (host.source == Source::file) update(); else if (host.source == Source::guitar) { const bool n = micNote && host.inputMuted; if (n != shownMic) { shownMic = n; if (n) note = "Input is off so a microphone near the speakers doesn't howl. Turn it on when you're ready."; else refreshDevice(); repaint(); } } }
     void update() { const double l = host.transport.getLengthInSeconds(), p = host.transport.getCurrentPosition(); auto f = [] (double s) { return juce::String ((int) s / 60) + ":" + juce::String ((int) s % 60).paddedLeft ('0', 2); }; open.setButtonText (host.fileName.isEmpty() ? "Choose file..." : host.fileName); play.setButtonText (host.transport.isPlaying() ? "Stop" : "Play"); if (l > 0 && ! pos.isMouseButtonDown()) pos.setValue (std::fmod (p, l) / l, juce::dontSendNotification); time.setText (f (l > 0 ? std::fmod (p, l) : 0) + " / " + f (l), juce::dontSendNotification); }
-    theme::Look look; AudioHost& host; juce::TextButton live { "Guitar in" }, fileB { "Audio file" }, genB { "Generator" }, genOn { "Start" }, open { "Choose file..." }, play { "Play" }, render { "Render to WAV" }, settings { "Audio settings" }; juce::ToggleButton mute { "Input on" }, loop { "Loop" }; juce::ComboBox channel, wave; juce::Slider pos, freq, amp; juce::Label time, freqL { {}, "Frequency" }, ampL { {}, "Amplitude" }; juce::String deviceText, note, lastDevice; juce::Rectangle<int> noteArea; std::unique_ptr<juce::FileChooser> chooser; bool over = false, micNote = false, shownMic = false;
+    theme::Look look; AudioHost& host; juce::TextButton live { "Guitar in" }, fileB { "Audio file" }, genB { "Generator" }, genOn { "Start" }, open { "Choose file..." }, play { "Play" }, render { "Render to WAV" }, settings { "Audio settings" }, nam { "Train NAM" }; juce::Component::SafePointer<juce::DocumentWindow> namWindow; juce::ToggleButton mute { "Input on" }, loop { "Loop" }; juce::ComboBox channel, wave; juce::Slider pos, freq, amp; juce::Label time, freqL { {}, "Frequency" }, ampL { {}, "Amplitude" }; juce::String deviceText, note, lastDevice; juce::Rectangle<int> noteArea; std::unique_ptr<juce::FileChooser> chooser; bool over = false, micNote = false, shownMic = false;
 };
 
 class MainComponent : public juce::Component
 {
 public:
-    explicit MainComponent (AudioHost& h) : bar (h), editor (h.processor) { addAndMakeVisible (bar); addAndMakeVisible (editor); editor.setResizable (false, false); editor.showScope (true); const auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay(); setSize (1220, juce::jlimit (640, 940, d != nullptr ? (int) d->userBounds.getHeight() - 60 : 800)); }
+    explicit MainComponent (AudioHost& h) : bar (h), editor (h.processor) { addAndMakeVisible (bar); addAndMakeVisible (editor); editor.setResizable (false, false); editor.showScope (true); bar.onListenToNam = [this] (juce::File f) { editor.namPage().load (f); editor.showPage (4); if (auto* t = getTopLevelComponent()) t->toFront (true); }; const auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay(); setSize (1220, juce::jlimit (640, 940, d != nullptr ? (int) d->userBounds.getHeight() - 60 : 800)); }
     void resized() override { auto r = getLocalBounds(); bar.setBounds (r.removeFromTop (46)); editor.setBounds (r); }
     TransportBar bar; SolderEditor editor;
 };
@@ -220,29 +237,36 @@ private:
         explicit Window (AudioHost& h) : DocumentWindow ("Solder", theme::enamel, DocumentWindow::allButtons) { setUsingNativeTitleBar (true); setContentOwned (new MainComponent (h), true); setResizable (true, true); setResizeLimits (940, 620, 3000, 2000); centreWithSize (getWidth(), getHeight()); setVisible (true); }
         void closeButtonPressed() override { juce::JUCEApplication::getInstance()->systemRequestedQuit(); }
     };
-    void open (const juce::File& f) { auto* m = dynamic_cast<MainComponent*> (window->getContentComponent()); if (f.hasFileExtension ("solder")) { host->processor.loadAmpFile (f); m->editor.schematicView().schematicChanged (true); } else m->bar.loadFile (f); }
+    void open (const juce::File& f) { auto* m = dynamic_cast<MainComponent*> (window->getContentComponent()); if (f.hasFileExtension ("solder")) { host->processor.loadAmpFile (f); m->editor.schematicView().schematicChanged (true); } else if (f.hasFileExtension ("nam")) { m->editor.namPage().load (f); m->editor.showPage (4); } else m->bar.loadFile (f); }
 
     // Solder --render in.wav out.wav [amp.solder | amp title] [Volume=7 Reverb=3 input=0 ir=cab.wav ...]
     int commandLineRender()
     {
         auto a = getCommandLineParameterArray(); a.remove (a.indexOf ("--render")); auto say = [] (const juce::String& t) { std::cout << t << std::endl; return 1; };
-        if (a.size() < 2) return say ("usage: Solder --render in.wav out.wav [amp.solder or amp title] [Knob=0-10] [input=dB] [output=dB] [cab=0/1] [ir=file.wav]");
+        if (a.size() < 2) return say ("usage: Solder --render in.wav out.wav [amp.solder or amp title] [Knob=0-10] [input=dB] [output=dB] [cab=0/1] [ir=file.wav] [state=app-state] [tail=seconds] [exact=1] [nam=model.nam] [listen=0/1/2] [lite=1]");
         auto path = [] (const juce::String& t) { return juce::File::getCurrentWorkingDirectory().getChildFile (t); };
         std::unique_ptr<juce::AudioFormatReader> r (a[0] == "demo" ? host->formats.createReaderFor (std::make_unique<juce::MemoryInputStream> (BinaryData::demo_riff_flac, (size_t) BinaryData::demo_riff_flacSize, false)) : host->formats.createReaderFor (path (a[0]))); if (r == nullptr) return say ("Can't read " + a[0]);
-        auto& p = host->processor;
+        auto& p = host->processor; double tail = 1; bool exact = false;
         for (int i = 2; i < a.size(); ++i)
         {
             const auto k = a[i].upToFirstOccurrenceOf ("=", false, false), v = a[i].fromFirstOccurrenceOf ("=", false, false);
             if (! a[i].contains ("=")) { bool ok = false; for (auto& f : SolderProcessor::factoryAmps()) if (f.name.containsIgnoreCase (a[i])) { p.setSchematic (f.amp, SolderProcessor::Edit::newAmp); ok = true; break; } if (! ok) { const auto res = p.loadAmpFile (path (a[i])); if (res.failed()) return say (res.getErrorMessage()); } }
+            else if (k == "state") { juce::MemoryBlock mb; if (! path (v).loadFileAsData (mb)) return say ("Can't read " + v); p.setStateInformation (mb.getData(), (int) mb.getSize()); }      // everything the app had set
+            else if (k == "nam") { const auto res = p.nam.load (path (v)); if (res.failed()) return say (res.getErrorMessage()); p.nam.listen = 1; }
+            else if (k == "listen") p.nam.listen = juce::jlimit (0, 2, v.getIntValue());        // 0 circuit, 1 NAM, 2 difference
+            else if (k == "lite") p.nam.setLite (v.getIntValue() != 0);
+            else if (k == "exact") exact = v.getIntValue() != 0;                // mono 32-bit float with the processing delay removed, for NAM
+            else if (k == "tail") tail = v.getDoubleValue();
             else if (k == "ir") { const auto res = p.cab.loadFile (path (v)); if (res.failed()) return say (res.getErrorMessage()); }
             else if (auto* q = p.params.getParameter (k)) q->setValueNotifyingHost (q->convertTo0to1 (v.getFloatValue()));
             else { bool ok = false; for (auto* q : p.knobParams) if (q->getName (100).equalsIgnoreCase (k)) { q->setValueNotifyingHost (v.getFloatValue() / 10.0f); ok = true; } if (! ok) return say ("This amp has no control called " + k); }
         }
         constexpr int B = 512; const double sr = r->sampleRate; p.setNonRealtime (true); p.setRateAndBufferSizeDetails (sr, B); p.prepareToPlay (sr, B); if (p.engine.diagnostics().size() > 0) for (auto& d : p.engine.diagnostics()) say (d.message);
-        const auto f = path (a[1]); f.deleteFile(); std::unique_ptr<juce::OutputStream> os = f.createOutputStream(); if (os == nullptr) return say ("Can't write " + a[1]); juce::WavAudioFormat wav; auto w = wav.createWriterFor (os, juce::AudioFormatWriterOptions().withSampleRate (sr).withNumChannels (2).withBitsPerSample (24)); if (w == nullptr) return say ("Can't write " + a[1]);
-        juce::AudioBuffer<float> b (2, B); juce::MidiBuffer m; const auto t0 = juce::Time::getMillisecondCounterHiRes(); const auto total = r->lengthInSamples + (juce::int64) sr;
-        for (juce::int64 pos = 0; pos < total; pos += B) { b.clear(); if (pos < r->lengthInSamples) r->read (&b, 0, B, pos, true, true); if (r->numChannels > 1) { b.addFrom (0, 0, b, 1, 0, B); b.applyGain (0, 0, B, 0.5f); } p.processBlock (b, m); w->writeFromAudioSampleBuffer (b, 0, B); }
-        const double el = (juce::Time::getMillisecondCounterHiRes() - t0) / 1000; std::cout << "Rendered " << (double) total / sr << " s in " << el << " s (" << (double) total / sr / el << "x real time), peak " << juce::Decibels::gainToDecibels (p.outPeak.load()) << " dBFS" << std::endl; return 0;
+        const auto f = path (a[1]); f.deleteFile(); std::unique_ptr<juce::OutputStream> os = f.createOutputStream(); if (os == nullptr) return say ("Can't write " + a[1]); juce::WavAudioFormat wav; auto w = wav.createWriterFor (os, juce::AudioFormatWriterOptions().withSampleRate (sr).withNumChannels (exact ? 1 : 2).withBitsPerSample (exact ? 32 : 24)); if (w == nullptr) return say ("Can't write " + a[1]);
+        juce::AudioBuffer<float> b (2, B); juce::MidiBuffer m; const auto t0 = juce::Time::getMillisecondCounterHiRes(); const int skip = exact ? juce::jmax (0, p.getLatencySamples() - 1) : 0;        // one sample kept as a margin, so the very start of the response is never cut off
+        const auto total = r->lengthInSamples + (juce::int64) (sr * tail) + skip;
+        for (juce::int64 pos = 0; pos < total; pos += B) { b.clear(); if (pos < r->lengthInSamples) r->read (&b, 0, B, pos, true, true); if (r->numChannels > 1) { b.addFrom (0, 0, b, 1, 0, B); b.applyGain (0, 0, B, 0.5f); } p.processBlock (b, m); const int from = (int) juce::jlimit ((juce::int64) 0, (juce::int64) B, skip - pos), to = exact ? (int) juce::jmin ((juce::int64) B, total - pos) : B; if (to > from) w->writeFromAudioSampleBuffer (b, from, to - from); }
+        const double el = (juce::Time::getMillisecondCounterHiRes() - t0) / 1000; std::cout << "Rendered " << (double) total / sr << " s in " << el << " s (" << (double) total / sr / el << "x real time), peak " << juce::Decibels::gainToDecibels (p.outPeak.load()) << " dBFS" << std::endl; if (p.nam.loaded()) std::cout << "NAM: differs from the circuit by " << 100 * p.nam.liveError.load() << "%, matched with " << juce::Decibels::gainToDecibels (p.nam.gain (1)) << " dB, " << 100 * p.nam.cpu() << "% of a core, " << p.nam.lagSamples() << " samples late" << std::endl; return 0;
     }
 
     // Developer aid: renders every page to PNG without needing an audio device (used by the test script).
@@ -260,7 +284,7 @@ private:
             else if (s == 1) shot ("1-amp");
             else if (s == 2) { e.showPage (1); v.zoomToFit(); feed(); }
             else if (s == 3) { shot ("2-circuit"); const auto& q = host->processor.schematic(); v.selectNet (v.netlist().pinNet[(size_t) q.findPart ("V2B")][0]); v.zoomBy (2.0f, { 560, 150 }); feed(); feed(); }
-            else if (s == 4) { shot ("3-scope"); v.zoomToFit(); v.selectPart (host->processor.schematic().findPart ("V3"), true); feed(); shot ("3-part"); e.showPage (2); }
+            else if (s == 4) { shot ("3-scope"); v.zoomToFit(); v.selectPart (host->processor.schematic().findPart ("V3"), true); feed(); shot ("3-part"); e.showPage (3); }
             else if (s == 5) { shot ("4-cab"); load (1); e.showPage (0); main->bar.setSource (Source::file); }
             else if (s == 7) { feed(); shot ("5-reverb-amp"); e.showPage (1); v.zoomToFit(); }
             else if (s == 8) { feed(); shot ("6-reverb-circuit"); load (2); }
@@ -276,9 +300,15 @@ private:
                     else if (stage == 2) { shot ("gen-sine"); gen (SignalGenerator::square, 1000, 0.05f); }
                     else if (stage == 3) { shot ("gen-square"); gen (SignalGenerator::sigmoid, 82, 0.01f); }
                     else if (stage == 4) { shot ("gen-sigmoid"); e.scopeView().setOverlay (true); gen (SignalGenerator::saw, 440, 0.1f); }
-                    else if (stage == 5) shot ("gen-saw");
+                    else if (stage == 5) { shot ("gen-saw"); NamTrainer t (host->processor); auto im = t.createComponentSnapshot (t.getLocalBounds(), true, 1.5f); juce::PNGImageFormat png; juce::FileOutputStream os (out.getChildFile ("nam.png")); png.writeImageToStream (im, os); if (const juce::File rep (juce::SystemStats::getEnvironmentVariable ("NAM_REPORT", {})); rep.existsAsFile()) { t.showSummary (juce::JSON::parse (rep)); auto i2 = t.createComponentSnapshot (t.getLocalBounds(), true, 1.5f); juce::FileOutputStream o2 (out.getChildFile ("nam-summary.png")); png.writeImageToStream (i2, o2); } }
+                    else if (stage == 6)      // one particular amp, then a NAM model next to it
+                    {
+                        auto sc = host->processor.schematic(); sc.unit = { 37, 6, 4, true }; host->processor.setSchematic (sc, SolderProcessor::Edit::sameAmp); e.showPage (2); e.wearPage().refresh(); e.wearPage().measureNow(); shot ("wear");
+                        if (const juce::File nf (juce::SystemStats::getEnvironmentVariable ("NAM_FILE", {})); nf.existsAsFile()) { load (2); e.namPage().load (nf); e.showPage (4); }
+                    }
+                    else if (stage == 7) { host->generator.wave = 0; gen (SignalGenerator::saw, 110, 0.05f); e.namPage().setListen (1); gen (SignalGenerator::saw, 110, 0.05f); shot ("nam-page"); }
                     else { quit(); return; }
-                    juce::Timer::callAfterDelay (stage == 0 ? 1500 : 110, *run); return;
+                    juce::Timer::callAfterDelay (stage == 0 || stage == 6 ? 1500 : 110, *run); return;
                 }
                 const juce::String id ((int) i + 5);
                 if (k == 0) { load (i); e.showPage (0); }

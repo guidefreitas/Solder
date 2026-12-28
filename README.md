@@ -9,6 +9,9 @@ A guitar amp simulator that simulates the actual circuit. Every resistor, capaci
 - **Live measurements.** Click any wire for its voltage and waveform, watch tube currents and dissipation, and compare input and output on a two-channel scope.
 - **Cabinet impulse responses**, with three built-in cabs to start from.
 - **Standalone app** with three sources: your audio interface, an audio file, or a signal generator.
+- **Tolerance and wear.** Real amps of the same model differ. Give every part a value within its tolerance, age it, and see which parts matter.
+- **NAM training.** Make a Neural Amp Modeler A2 file of any amp, at any knob settings, from inside the app, with a report of how far it is from the circuit.
+- **NAM playback.** Load a `.nam` file, flip between it and the live circuit at matched volume, or listen to only the difference.
 
 ![The circuit page showing the Marshall 1959 S.I.R. schematic with live voltages](docs/circuit.png)
 
@@ -27,7 +30,9 @@ Each amp's notes list what isn't on the drawings and had to be estimated.
 
 ## Install on a Mac
 
-Double-click `Build and Run Solder.command`, or use Terminal as below. You need Apple's developer tools (Xcode, or the smaller Command Line Tools; the script offers to install them) and an internet connection for the first build.
+Ready-made builds are on the [Releases page](https://github.com/guidefreitas/Solder/releases), with instructions in the zip.
+
+To build it yourself, double-click `Build and Run Solder.command`, or use Terminal as below. You need Apple's developer tools (Xcode, or the smaller Command Line Tools; the script offers to install them) and an internet connection for the first build.
 
     cd path/to/Solder
     bash build_mac.sh
@@ -37,6 +42,7 @@ This builds everything and installs it for your user:
 - `~/Applications/Solder.app`
 - `~/Library/Audio/Plug-Ins/Components/Solder.component` (AU)
 - `~/Library/Audio/Plug-Ins/VST3/Solder.vst3`
+- and a zip of all three in `build-mac/`
 
 It finishes by running the solver tests and Apple's `auval` on the Audio Unit. Add `--universal` to build for Intel and Apple silicon.
 
@@ -44,7 +50,7 @@ On Linux or Windows: `cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --
 
 ## Using it
 
-**Amp** has the panel controls of the loaded circuit and live tube readings. **Circuit** is the schematic. **Cabinet** loads impulse responses (WAV, AIFF, FLAC; drag and drop works).
+**Amp** has the panel controls of the loaded circuit and live tube readings. **Circuit** is the schematic. **Parts** and **NAM** are described below. **Cabinet** loads impulse responses (WAV, AIFF, FLAC; drag and drop works).
 
 Editing a circuit:
 
@@ -63,6 +69,46 @@ The standalone adds, along the top: Guitar in, Audio file or Generator as the so
 Input level: at 0 dB trim, a signal peaking at 0 dBFS reaches the amp as 2 V. If the amp breaks up too early or late compared with the real thing, adjust Input.
 
 Command line: `Solder --render in.wav out.wav "AA964" Volume=7 ir=cab.wav`
+
+## Tolerance and wear
+
+![The Parts page: one particular JCM800, with its parts ranked by effect on the sound](docs/parts.png)
+
+The schematic says 100k, but the resistor in a given amp measures 97k or 108k. The Parts page turns the drawing into one particular amp:
+
+- **Tolerance** spreads every part around its drawn value by the tolerance typical of its type. 5 is as made, 10 is twice that.
+- **Wear** is age: electrolytics lose capacitance and gain resistance, coupling capacitors leak, carbon resistors drift up, and tubes lose emission.
+- **Unit number** picks the amp. The same number always gives the same parts, and it's saved with the amp.
+- **Find what matters** plays a test phrase through the amp once per part and ranks the parts by how much each one changes the output. Click a row to see the part on the schematic.
+
+The spread and ageing figures are typical values for each kind of part, not measurements of a particular amp.
+
+## Comparing with a NAM model
+
+![The NAM page, comparing a trained model with the circuit](docs/nam.png)
+
+The NAM page plays a `.nam` file next to the live circuit, in the app and in the plugins. **Circuit** and **NAM** switch between them (`B` on the keyboard), and **Difference** plays the circuit minus the model at its true level. Volume and timing are lined up automatically, and the page shows the current error.
+
+It plays every architecture NeuralAmpModelerCore supports, A1 and A2, with a choice of the full or lite network for A2 files. If the audio device doesn't run at the model's sample rate (usually 48 kHz) the model is converted, and Difference is switched off because the two no longer line up exactly.
+
+## Training NAM models
+
+**Train NAM** in the standalone app turns the current amp, with its knobs as they are, into a [Neural Amp Modeler](https://github.com/sdatkinson/neural-amp-modeler) A2 file. The one `.nam` file holds both the full and the lite network. The app keeps playing while it trains.
+
+1. It makes a three-minute training signal (sweeps, noise at several levels, and synthesised guitar playing from a whisper to full scale) and plays it through the amp offline.
+2. It fits both networks with the official A2 recipe: same networks, loss and optimiser. The learning rate follows a cosine curve instead of a slow exponential decay.
+3. neural-amp-modeler's own code writes the file, including input calibration, so NAM players that support it can match levels.
+
+When it finishes, a report shows how far each network is from the circuit on a riff it wasn't trained on: error (ESR), level and spectrum differences, how much the error drifts over time, and the typical and worst moments drawn over the real output. **Compare with the circuit** loads the new model on the NAM page.
+
+On Apple silicon the training loop runs on MLX, Apple's array framework: the data stays in unified memory and each step is compiled into one GPU graph. The trainer times two ways of computing the dilated convolutions and keeps the faster one. Elsewhere it uses PyTorch (CUDA or CPU). `nam/train_nam.py` has both.
+
+The first run downloads its tools (a private Python 3.12, neural-amp-modeler, PyTorch, MLX), about 1 GB, to `~/Library/Application Support/Solder/nam-tools`. Delete that folder to remove them. "Amp only" leaves out the cabinet, which is the usual way to use NAM with an impulse response.
+
+It also runs without the app window:
+
+    nam/run_trainer.sh ~/solder-nam nam/train_nam.py --solder ~/Applications/Solder.app/Contents/MacOS/Solder \
+        --amp "JCM800" --set Preamp=6 Master=4 --name "JCM800 crunch" --out ~/Documents
 
 ## How it works
 
@@ -88,14 +134,14 @@ Known limits:
 
 - The factory drawings don't give transformer internals. Those values are estimates (usually parts T1, T2, T3), and so are the reverb tank and the Champ's HT voltage and speaker.
 - The built-in cabinets are synthesised curves, not measurements. Load a real IR for the best result.
-- Not modelled: heater warm-up, component tolerance and ageing, transformer hysteresis, tube noise, speaker breakup.
+- Not modelled: heater warm-up, transformer hysteresis, tube noise, speaker breakup.
 
 ## Files
 
-`core/` simulation engine (no dependencies) | `plugin/` plugin and UI | `app/` standalone and signal generator | `presets/` amps | `tools/` scripts that made the presets, tube fits and demo riff | `tests/`
+`core/` simulation engine (no dependencies) | `plugin/` plugin and UI | `app/` standalone and signal generator | `presets/` amps | `nam/` NAM trainer | `tools/` scripts that made the presets, tube fits and demo riff | `tests/`
 
 ## Licences
 
 This project's own code has no licence yet, so all rights are reserved until one is added.
 
-Built on [JUCE](https://juce.com) 9, which is dual-licensed: AGPLv3 or a commercial licence. Personal use is fine; if you distribute builds, one of those applies. Fonts: Barlow and IBM Plex Mono (SIL Open Font License, texts in `assets/`). Fender, Princeton, Champ, Twin, Marshall, JCM800, Vox and AC30 are trademarks of their owners, and Slash is the guitarist's name; all are used only to identify the circuits being modelled. This project isn't affiliated with or endorsed by any of them.
+NAM export uses [neural-amp-modeler](https://github.com/sdatkinson/neural-amp-modeler) by Steven Atkinson (MIT), downloaded at first use. NAM playback uses his [NeuralAmpModelerCore](https://github.com/sdatkinson/NeuralAmpModelerCore) (MIT) with [Eigen](https://eigen.tuxfamily.org) (MPL 2.0) and [JSON for Modern C++](https://github.com/nlohmann/json) (MIT). Built on [JUCE](https://juce.com) 9, which is dual-licensed: AGPLv3 or a commercial licence. Personal use is fine; if you distribute builds, one of those applies. Fonts: Barlow and IBM Plex Mono (SIL Open Font License, texts in `assets/`). Fender, Princeton, Champ, Twin, Marshall, JCM800, Vox and AC30 are trademarks of their owners, and Slash is the guitarist's name; all are used only to identify the circuits being modelled. This project isn't affiliated with or endorsed by any of them.

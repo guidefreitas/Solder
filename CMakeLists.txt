@@ -1,6 +1,6 @@
 cmake_minimum_required (VERSION 3.22)
 set (CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
-project (Solder VERSION 1.0.0 LANGUAGES C CXX)
+project (Solder VERSION 1.1.0 LANGUAGES C CXX)
 if (APPLE)
     enable_language (OBJC OBJCXX)
 endif()
@@ -24,18 +24,41 @@ else()
 endif()
 
 # The simulation core has no dependency on JUCE.
-add_library (solder_core STATIC core/Models.cpp core/Schematic.cpp core/Circuit.cpp core/Spice.cpp)
+add_library (solder_core STATIC core/Models.cpp core/Schematic.cpp core/Circuit.cpp core/Spice.cpp core/Variation.cpp)
 target_include_directories (solder_core PUBLIC core)
 set_target_properties (solder_core PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_VISIBILITY_PRESET hidden)
 if (NOT MSVC)
     target_compile_options (solder_core PRIVATE $<IF:$<CONFIG:Debug>,-O1,-O3> -Wall -Wextra -fno-math-errno)
 endif()
 
-file (GLOB SOLDER_ASSETS CONFIGURE_DEPENDS presets/*.solder assets/*.ttf assets/*.flac)
+file (GLOB SOLDER_ASSETS CONFIGURE_DEPENDS presets/*.solder assets/*.ttf assets/*.flac nam/train_nam.py nam/run_trainer.sh)
 juce_add_binary_data (solder_assets SOURCES ${SOLDER_ASSETS})
 set_target_properties (solder_assets PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-set (SOLDER_PLUGIN_SOURCES plugin/Engine.cpp plugin/Cabinet.cpp plugin/PluginProcessor.cpp plugin/PluginEditor.cpp plugin/SchematicView.cpp plugin/Panels.cpp plugin/WaveScope.cpp)
+# NAM playback: Steven Atkinson's NeuralAmpModelerCore (MIT) with Eigen (MPL2)
+include (FetchContent)
+set (SOLDER_NAMCORE_PATH "" CACHE PATH "Local copy of NeuralAmpModelerCore v0.6.2, instead of downloading it")
+set (SOLDER_EIGEN_PATH "" CACHE PATH "Local copy of Eigen 3.4, instead of downloading it")
+if (NOT SOLDER_NAMCORE_PATH)
+    FetchContent_Declare (namcore URL https://github.com/sdatkinson/NeuralAmpModelerCore/archive/refs/tags/v0.6.2.tar.gz SOURCE_SUBDIR not-used)
+    FetchContent_MakeAvailable (namcore)
+    set (SOLDER_NAMCORE_PATH "${namcore_SOURCE_DIR}")
+endif()
+if (NOT SOLDER_EIGEN_PATH)
+    FetchContent_Declare (eigen URL https://gitlab.com/libeigen/eigen/-/archive/3.4.0/eigen-3.4.0.tar.gz SOURCE_SUBDIR not-used)
+    FetchContent_MakeAvailable (eigen)
+    set (SOLDER_EIGEN_PATH "${eigen_SOURCE_DIR}")
+endif()
+file (GLOB_RECURSE NAMCORE_SOURCES "${SOLDER_NAMCORE_PATH}/NAM/*.cpp")
+add_library (solder_nam OBJECT ${NAMCORE_SOURCES})      # an object library, so the model types it registers at start-up aren't dropped
+target_compile_features (solder_nam PUBLIC cxx_std_20)
+target_compile_definitions (solder_nam PRIVATE NAM_ENABLE_A2_FAST)
+set (SOLDER_NAM_INCLUDES "${SOLDER_NAMCORE_PATH}" "${SOLDER_NAMCORE_PATH}/Dependencies/nlohmann" "${SOLDER_EIGEN_PATH}")
+target_include_directories (solder_nam SYSTEM PRIVATE ${SOLDER_NAM_INCLUDES})
+target_compile_options (solder_nam PRIVATE $<IF:$<CONFIG:Debug>,-O1,-O3> -w)
+set_target_properties (solder_nam PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_VISIBILITY_PRESET hidden)
+
+set (SOLDER_PLUGIN_SOURCES plugin/Engine.cpp plugin/Cabinet.cpp plugin/PluginProcessor.cpp plugin/PluginEditor.cpp plugin/SchematicView.cpp plugin/Panels.cpp plugin/WaveScope.cpp plugin/WearPage.cpp plugin/NamPlayer.cpp plugin/NamPage.cpp $<TARGET_OBJECTS:solder_nam>)
 set (SOLDER_DEFS JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_MODAL_LOOPS_PERMITTED=0 SOLDER_VERSION="${PROJECT_VERSION}")
 
 set (SOLDER_FORMATS VST3)
@@ -47,6 +70,8 @@ juce_add_plugin (SolderPlugin
     PLUGIN_MANUFACTURER_CODE Sldr PLUGIN_CODE Slr1 FORMATS ${SOLDER_FORMATS}
     AU_MAIN_TYPE kAudioUnitType_Effect VST3_CATEGORIES Fx Distortion Modulation
     COPY_PLUGIN_AFTER_BUILD ${SOLDER_COPY_PLUGINS})
+target_include_directories (SolderPlugin SYSTEM PRIVATE ${SOLDER_NAM_INCLUDES})
+target_compile_features (SolderPlugin PRIVATE cxx_std_20)
 target_sources (SolderPlugin PRIVATE ${SOLDER_PLUGIN_SOURCES})
 target_compile_definitions (SolderPlugin PUBLIC ${SOLDER_DEFS})
 target_link_libraries (SolderPlugin PRIVATE solder_core solder_assets juce::juce_audio_utils juce::juce_dsp PUBLIC juce::juce_recommended_config_flags)
@@ -55,6 +80,8 @@ juce_add_gui_app (SolderApp
     PRODUCT_NAME "Solder" COMPANY_NAME "Solder" BUNDLE_ID "app.solder.standalone"
     MICROPHONE_PERMISSION_ENABLED TRUE MICROPHONE_PERMISSION_TEXT "Solder needs the audio input to play your guitar through the amp."
     DOCUMENT_EXTENSIONS solder)
+target_include_directories (SolderApp SYSTEM PRIVATE ${SOLDER_NAM_INCLUDES})
+target_compile_features (SolderApp PRIVATE cxx_std_20)
 target_sources (SolderApp PRIVATE app/Main.cpp ${SOLDER_PLUGIN_SOURCES})
 target_compile_definitions (SolderApp PRIVATE ${SOLDER_DEFS})
 target_link_libraries (SolderApp PRIVATE solder_core solder_assets juce::juce_audio_utils juce::juce_dsp juce::juce_recommended_config_flags)

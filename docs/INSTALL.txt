@@ -1,0 +1,13 @@
+Solder for macOS
+
+1. Solder.app: drag it to Applications.
+2. Solder.component (AU): copy it to ~/Library/Audio/Plug-Ins/Components
+3. Solder.vst3: copy it to ~/Library/Audio/Plug-Ins/VST3
+   In Finder, Go > Go to Folder opens these. Then rescan plugins in your DAW.
+
+These builds aren't notarized by Apple, so macOS blocks them the first time.
+- App: try to open it once, then go to System Settings > Privacy & Security, scroll down
+  and click Open Anyway.
+- Plugins: when your DAW reports one as blocked, the same Open Anyway button appears there.
+If you'd rather not do that, build it yourself: the README explains how, and a copy built
+on your own Mac isn't blocked.

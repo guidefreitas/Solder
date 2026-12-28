@@ -190,10 +190,11 @@ void SolderProcessor::prepareToPlay (double rate, int block)
 {
     pullKnobs();
     engine.prepare (rate, block, (int) pQuality->load());
-    work.setSize (2, block);
+    work.setSize (2, block); side.setSize (2, block); nam.prepare (rate, block);
     cab.prepare ({ rate, (juce::uint32) block, 2 });
     inGain.reset (rate, 0.02); outGain.reset (rate, 0.02);
     inGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pIn->load())); outGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
+    if (juce::MessageManager::existsAndIsCurrentThread()) engine.finishNow();        // so the delay reported below is this circuit's, also for the first render
     if (auto r = engine.current()) setLatencySamples (r->latencySamples());
 }
 
@@ -214,13 +215,25 @@ void SolderProcessor::processBlock (juce::AudioBuffer<float>& b, juce::MidiBuffe
         juce::FloatVectorOperations::copy (m, b.getReadPointer (0, pos), n);
         if (inCh > 1) { juce::FloatVectorOperations::add (m, b.getReadPointer (1, pos), n); juce::FloatVectorOperations::multiply (m, 0.5f, n); }
         for (int i = 0; i < n; ++i) { m[i] = juce::jlimit (-16.0f, 16.0f, std::isfinite (m[i]) ? m[i] * inGain.getNextValue() : 0.0f); pkIn = juce::jmax (pkIn, std::abs (m[i])); waves.put (0, i, m[i] * voltsAtFullScale); }
+        float *dry = side.getWritePointer (0), *mod = side.getWritePointer (1); juce::FloatVectorOperations::copy (dry, m, n);
         engine.process (m, m, n, voltsAtFullScale);
-        for (int i = 0; i < n; ++i) waves.put (1, i, m[i]);
+        // A NAM model playing next to the circuit: one, the other, or what's left when they're subtracted
+        const int listen = nam.listen.load(); const auto* now = engine.live(); const bool have = nam.process (dry, mod, n, voltsAtFullScale, now != nullptr ? now->latencySamples() : 0); const bool ownCab = nam.cabInside.load();
+        if (have && ! ownCab) nam.match (m, mod, n);
+        const float wantC = have && listen == NamPlayer::model ? 0.0f : 1.0f, wantN = ! have || listen == NamPlayer::circuit ? 0.0f : listen == NamPlayer::model ? nam.gain (listen) : -nam.gain (listen), ramp = 1.0f / (float) (getSampleRate() * 0.008);
+        const bool idle = ! have && mixC == 1 && mixN == 0;
+        if (! idle) for (int i = 0; i < n; ++i) { mixC += juce::jlimit (-ramp, ramp, wantC - mixC); mixN += (wantN - mixN) * juce::jmin (1.0f, ramp * 3); const float c = m[i] * mixC, x = have ? mod[i] * mixN : 0.0f; m[i] = ownCab ? c : c + x; mod[i] = ownCab ? x : 0.0f; }
+        for (int i = 0; i < n; ++i) waves.put (1, i, m[i] + (ownCab && ! idle ? mod[i] : 0.0f));
         work.copyFrom (1, 0, work, 0, 0, n);
         if (pCab->load() > 0.5f)
         {
             cab.process (work, n, pLow->load(), pHigh->load());
             work.applyGain (0, n, juce::Decibels::decibelsToGain (pCabLevel->load()));
+        }
+        if (have && ownCab)              // the model already has a cabinet in it: matched and mixed after ours
+        {
+            if (listen == NamPlayer::circuit) nam.match (work.getReadPointer (0), mod, n);
+            for (int c = 0; c < 2; ++c) work.addFrom (c, 0, side, 1, 0, n);
         }
         for (int i = 0; i < n; ++i)
         {
@@ -243,6 +256,7 @@ void SolderProcessor::getStateInformation (juce::MemoryBlock& mb)
     t.setProperty ("amp", juce::String::fromUTF8 (schematicWithKnobs().toText().c_str()), nullptr);
     t.setProperty ("ampFile", ampFile.getFullPathName(), nullptr);
     t.setProperty ("cabBuiltIn", cab.builtInIndex(), nullptr);
+    if (nam.loaded()) { juce::MemoryOutputStream z; { juce::GZIPCompressorOutputStream gz (z, 9); gz << nam.json(); } t.setProperty ("namName", nam.info.name, nullptr); t.setProperty ("namFile", nam.info.file.getFullPathName(), nullptr); t.setProperty ("namData", juce::Base64::toBase64 (z.getData(), z.getDataSize()), nullptr); t.setProperty ("namLite", nam.isLite(), nullptr); }
     if (cab.builtInIndex() < 0) { t.setProperty ("cabName", cab.name(), nullptr); t.setProperty ("cabData", juce::Base64::toBase64 (cab.fileData().getData(), cab.fileData().getSize()), nullptr); }
     if (auto xml = t.createXml()) copyXmlToBinary (*xml, mb);
 }
@@ -253,9 +267,9 @@ void SolderProcessor::setStateInformation (const void* d, int size)
     if (xml == nullptr) return;
     auto t = juce::ValueTree::fromXml (*xml);
     if (! t.hasType (params.state.getType())) return;
-    const juce::String amp = t["amp"], cabData = t["cabData"], cabName = t["cabName"]; const int bi = t.getProperty ("cabBuiltIn", 0);
+    const juce::String amp = t["amp"], cabData = t["cabData"], cabName = t["cabName"], namData = t["namData"], namName = t["namName"], namFile = t["namFile"]; const bool namLite = t["namLite"]; const int bi = t.getProperty ("cabBuiltIn", 0);
     ampFile = t["ampFile"].toString().isNotEmpty() ? juce::File (t["ampFile"].toString()) : juce::File();
-    for (auto* p : { "amp", "ampFile", "cabBuiltIn", "cabName", "cabData" }) t.removeProperty (p, nullptr);
+    for (auto* p : { "amp", "ampFile", "cabBuiltIn", "cabName", "cabData", "namName", "namFile", "namData", "namLite" }) t.removeProperty (p, nullptr);
     Schematic s; std::string err;
     if (Schematic::fromText (amp.toStdString(), s, err)) { setSchematic (s, Edit::newAmp); undoStack.clear(); redoStack.clear(); }
     params.replaceState (t);
@@ -264,6 +278,8 @@ void SolderProcessor::setStateInformation (const void* d, int size)
     juce::MemoryOutputStream mo;
     if (bi < 0 && juce::Base64::convertFromBase64 (mo, cabData)) { if (cab.loadMemory (mo.getMemoryBlock(), cabName).failed()) cab.useBuiltIn (0); }
     else cab.useBuiltIn (juce::jmax (0, bi));
+    nam.clear(); nam.setLite (namLite); juce::MemoryOutputStream zo;
+    if (namData.isNotEmpty() && juce::Base64::convertFromBase64 (zo, namData)) { juce::MemoryInputStream mi (zo.getMemoryBlock(), false); juce::GZIPDecompressorInputStream gz (mi); nam.loadData (gz.readEntireStreamAsString(), namName, juce::File (namFile)); }
     modified = false;
     sendChangeMessage();
 }

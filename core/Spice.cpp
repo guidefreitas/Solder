@@ -45,7 +45,7 @@ std::string exportSpice (const Schematic& s, const SpiceOptions& opt)
         switch (p.type)
         {
             case PartType::Resistor:  R (p.name, n[0], n[1], val ("value")); break;
-            case PartType::Capacitor: { auto a = n[0]; if (val ("esr") > 0) { a = fresh(); R (p.name + "_esr", n[0], a, val ("esr")); } C (p.name, a, n[1], val ("value")); break; }
+            case PartType::Capacitor: { auto a = n[0]; if (val ("esr") > 0) { a = fresh(); R (p.name + "_esr", n[0], a, val ("esr")); } C (p.name, a, n[1], val ("value")); if (val ("leak") > 0) R (p.name + "_leak", n[0], n[1], val ("leak")); break; }
             case PartType::Inductor:  { auto a = fresh(); R (p.name + "_r", n[0], a, std::max (0.01, val ("r"))); L (p.name, a, n[1], val ("value")); break; }
             case PartType::Pot:
             {
