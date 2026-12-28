@@ -1,0 +1,149 @@
+solder 1
+title "SoloDallas Schaffer Replica"
+notes "The sound of the Schaffer-Vega wireless system that Angus Young used from the late 1970s, without the wireless. A booster with an optical limiter: loud notes light a lamp, the lamp lowers a light-dependent resistor, and that turns the first stage down.\n\nThis is the Storm, SoloDallas's pedal version of the Replica, from Aion FX's tracing of a 2019 unit. The larger Schaffer Replica used a compressor and expander chip instead; no schematic of that one has been published.\n\nThe LM386 output chip is drawn as an amplifier with the feedback it has inside (RF, RG) and its input resistance (RIN), on +4.5 and -4.5 V rather than 9 V and ground; C11 blocks the difference. The limiter's lamp and light-dependent resistor (NSL-32) are set from its data sheet, but it reacts faster here than the sheet says.\n\nBoost sets how hard it's driven, Limiter how much it holds loud notes back. Level starts at 1 because that's about as loud as bypass; all the way up it's some 25 dB louder."
+kind pedal
+
+part IN J1 4 24 r0 rs=1k
+part R R1 9 24 r0 value=2k
+part POT P1 14 27 r3m value=100k taper=linear knob=Boost order=1 set=5
+part GND GND 14 31 r0
+part C C2 22 27 r0 value=1u
+part R R2 28 31 r1 value=1M
+part NET NET 28 34 r2 value=4.5V
+part OPAMP U1A 36 28 r0 model=4558 vcc=9 vee=0
+part C C4 38 35 r0 value=120p
+part R R4 38 39 r0 value=15k
+part R R3 25 44 r1 value=2k
+part C C3 25 49 r1 value=10u
+part GND GND 25 53 r0
+part R R7 48 32 r1 value=10k
+part GND GND 48 35 r0
+part R R6 49 40 r0 value=10k
+part OPAMP U1B 57 41 r2m model=4558 vcc=9 vee=0
+part NET NET 54 44 r2 value=4.5V
+part POT P2 57 36 r0m value=100k taper=audio mid=15 knob=Limiter order=2 set=5
+part R R5 49 50 r0 value=2k
+part R R21 49 54 r0 value=2k
+part D D2 56 50 r2 model=BAT42
+part D D3 62 50 r0 model=BAT42
+part D D5 56 60 r0 model=BAT42
+part D D4 62 60 r2 model=BAT42
+part OPTO OP1 57 55 r0m rlit=1.1k rdark=1M rise=1.25k strike=1.71 burn=1.5 rlamp=15
+part C C6 55 28 r0 value=1u
+part R R8 61 28 r0 value=2k
+part C C7 67 32 r1 value=1n
+part GND GND 67 35 r0
+part R R9 72 28 r0 value=8.2k
+part R R10 77 32 r1 value=2k
+part GND GND 77 35 r0
+part C C8 81 28 r0 value=0.1u
+part R RIN 86 32 r1 value=50k
+part GND GND 86 35 r0
+part OPAMP U2 94 29 r0 model=LM386 vcc=4.5 vee=-4.5
+part R RF 94 36 r0 value=28.5k
+part R RG 90 40 r1 value=1.5k
+part GND GND 90 43 r0
+part R R11 104 33 r1 value=10
+part C C10 104 38 r1 value=0.1u
+part GND GND 104 42 r0
+part C C11 109 29 r0 value=10u
+part R R12 114 29 r0 value=10
+part POT P3 119 32 r3m value=1k taper=linear knob=Level order=3 set=1
+part GND GND 119 36 r0
+part OUT OUT1 127 32 r0 fs=2
+part NET NET 6 66 r0 value=9V
+part VDC B1 6 70 r0 value=9 rs=1
+part GND GND 6 74 r0
+part NET NET 15 66 r0 value=9V
+part R R13 15 69 r1 value=10k
+part R R14 15 75 r1 value=10k
+part GND GND 15 79 r0
+part C C14 21 75 r1 value=10u
+part GND GND 21 79 r0
+part NET NET 25 72 r1 value=4.5V
+part NET NET 34 66 r0 value=9V
+part C C12 34 70 r1 value=10u
+part GND GND 34 74 r0
+
+wire 6 24 7 24
+wire 11 24 14 24
+wire 14 24 14 25
+wire 14 29 14 31
+wire 16 27 20 27
+wire 24 27 33 27
+wire 28 27 28 29
+wire 28 33 28 34
+wire 33 29 32 29
+wire 32 29 32 57
+wire 32 57 55 57
+wire 39 28 53 28
+wire 44 28 44 54
+wire 44 54 47 54
+wire 32 35 36 35
+wire 40 35 44 35
+wire 32 39 36 39
+wire 40 39 44 39
+wire 32 40 25 40
+wire 25 40 25 42
+wire 25 46 25 47
+wire 25 51 25 53
+wire 48 28 48 30
+wire 48 34 48 35
+wire 44 40 47 40
+wire 51 40 54 40
+wire 54 42 54 44
+wire 53 40 53 36
+wire 53 36 55 36
+wire 59 36 64 36
+wire 57 38 61 38
+wire 61 38 61 36
+wire 60 41 64 41
+wire 64 36 64 60
+wire 44 50 47 50
+wire 51 50 54 50
+wire 51 54 53 54
+wire 53 50 53 60
+wire 53 60 54 60
+wire 58 50 60 50
+wire 58 60 60 60
+wire 59 50 59 53
+wire 59 57 59 60
+wire 55 53 55 52
+wire 55 52 44 52
+wire 57 28 59 28
+wire 63 28 70 28
+wire 67 28 67 30
+wire 67 34 67 35
+wire 74 28 79 28
+wire 77 28 77 30
+wire 77 34 77 35
+wire 83 28 91 28
+wire 86 28 86 30
+wire 86 34 86 35
+wire 91 30 90 30
+wire 90 30 90 36
+wire 90 36 92 36
+wire 96 36 100 36
+wire 100 36 100 29
+wire 90 36 90 38
+wire 90 42 90 43
+wire 97 29 107 29
+wire 104 29 104 31
+wire 104 35 104 36
+wire 104 40 104 42
+wire 111 29 112 29
+wire 116 29 119 29
+wire 119 29 119 30
+wire 119 34 119 36
+wire 121 32 125 32
+wire 6 66 6 68
+wire 6 72 6 74
+wire 15 66 15 67
+wire 15 71 15 73
+wire 15 77 15 79
+wire 15 72 21 72
+wire 21 72 21 73
+wire 21 77 21 79
+wire 21 72 25 72
+wire 34 66 34 68
+wire 34 72 34 74

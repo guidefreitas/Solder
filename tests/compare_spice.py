@@ -26,7 +26,14 @@ cases=[('AA964 clean','01 Fender Princeton AA964.solder',.05,440,['Volume=4']),
        ('RAT full','../pedals/03 ProCo RAT.solder',.2,220,['Distortion=10']),
        ('Fuzz Face','../pedals/04 Fuzz Face.solder',.02,220,['Fuzz=5']),
        ('Fuzz Face full','../pedals/04 Fuzz Face.solder',.2,330,['Fuzz=10']),
-       ('Starter pedal','../pedals/05 Starter pedal.solder',.1,330,['Drive=6'])]
+       ('Starter pedal','../pedals/05 Starter pedal.solder',.1,330,['Drive=6']),
+       ('Klon','../pedals/06 Klon Centaur.solder',.1,330,[]),
+       ('Klon full','../pedals/06 Klon Centaur.solder',.2,330,['Gain=10','Treble=8']),
+       ('ODR-Mini 2','../pedals/07 Nobels ODR-Mini 2.solder',.1,330,[]),
+       ('ODR-Mini 2 full','../pedals/07 Nobels ODR-Mini 2.solder',.2,220,['Drive=10','Bass cut=5']),
+       ('Rangemaster','../pedals/08 Dallas Rangemaster.solder',.1,440,['Boost=10']),
+       ('Schaffer','../pedals/09 SoloDallas Schaffer Replica.solder',.1,330,[]),
+       ('Schaffer full','../pedals/09 SoloDallas Schaffer Replica.solder',.3,330,['Boost=10','Limiter=8'])]
 if os.environ.get('ONLY'): cases=[c for c in cases if c[0] in os.environ['ONLY'].split(',')]
 res=[]
 for name,f,a,fr,k in cases:
