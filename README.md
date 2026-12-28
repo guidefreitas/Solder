@@ -4,7 +4,7 @@ A guitar amp and pedal simulator that simulates the actual circuits. Every resis
 
 ![The amp page with panel controls, live tube readings and the input/output scope](docs/amp.png)
 
-- **Nineteen amps, drawn part by part** from factory schematics (one from owners' tracings), and an editor for changing them or drawing your own.
+- **Twenty amps, drawn part by part** from factory schematics (four from owners' and builders' drawings), and an editor for changing them or drawing your own.
 - **Eight pedals, simulated the same way**: Tube Screamer, SD-1, RAT, Fuzz Face, Klon Centaur, Nobels ODR-Mini 2, Rangemaster and Schaffer Replica, plus a starter circuit for building your own.
 - **Real circuit simulation in real time.** The whole amp, power supply included, is solved as one system with the methods SPICE uses, and matches ngspice closely (figures below).
 - **Live measurements.** Click any wire for its voltage and waveform, watch tube currents and dissipation, and compare input and output on a two-channel scope.
@@ -29,6 +29,7 @@ A guitar amp and pedal simulator that simulates the actual circuits. Every resis
 | Fender Twin 5F8-A | Fender schematic |
 | Marshall 1959 Slash S.I.R. #34/#36 | Marshall 1959 drawing (July 1970), published #34 mod instructions, and builders' accounts of #36, which has no verified schematic |
 | Mesa/Boogie Mark IIC+ (100 W, graphic EQ, no reverb) | Owners' schematic traced from real amps, posted on the Boogie forum; Mesa's own drawing is reported to have errors |
+| Soldano SLO-100 | [Rob Robinette's schematic](https://robrobinette.com/How_the_Saldano_SLO-100_Works.htm), a builder's redrawing with voltages; no factory drawing was found |
 | Peavey 5150 (original 120 W head) | Peavey drawing 81501510, February 1992 |
 | Fender Twin Reverb AB763 | Fender schematic |
 | Matchless DC-30 | Owner's hand-drawn schematic of an early amp, with voltages |
@@ -186,6 +187,7 @@ The whole amp is one system of equations, solved with the methods SPICE uses: mo
 - Against ngspice at 96 kHz: 0.004 to 0.02 % RMS error for 110 to 440 Hz tones, clean to fully driven; 0.85 % for a 3 kHz tone in heavy overdrive (0.19 % at 192 kHz).
 - JCM800, AC30, 5F8-A and S.I.R. amps against ngspice at 96 kHz: 0.001 to 0.07 % RMS error (220 or 330 Hz tones).
 - Mark IIC+ against ngspice at 96 kHz: 0.02 % RMS error on the rhythm channel, 0.03 % on the lead channel. The Dual Rectifier is the heaviest amp to run and the Mark IIC+ comes next, at about a quarter more work than the S.I.R. Marshall.
+- Soldano SLO-100: the five supply voltages on the drawing and five published preamp plate voltages all come out within 5 %. Against ngspice at 96 kHz: 0.13 % RMS error on the Normal channel, 0.26 % on Overdrive. It takes about as much work to run as the Mark IIC+.
 - 5150, Twin Reverb, DC-30 and Dual Rectifier against ngspice at 96 kHz: 0.003 to 0.1 % RMS error on every channel, except 0.2 % on the Twin's Vibrato channel.
 - Twin Reverb: supplies and bias within 2 % of Fender's printed voltages, preamp and phase inverter plates within 5 %. DC-30: all six supply voltages within 3 % of the drawing. Dual Rectifier: all 13 supply, bias and plate voltages checked are within 5 %. Peavey's drawing has no voltages, so the 5150's supply and bias were set to what owners measure (487 V and -55 V).
 - Bassman 5F6-A, JTM45, 1987, DR103 and OR120 against ngspice at 96 kHz: 0.01 to 0.08 % RMS error.
