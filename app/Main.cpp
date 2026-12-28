@@ -243,7 +243,7 @@ private:
     int commandLineRender()
     {
         auto a = getCommandLineParameterArray(); a.remove (a.indexOf ("--render")); auto say = [] (const juce::String& t) { std::cout << t << std::endl; return 1; };
-        if (a.size() < 2) return say ("usage: Solder --render in.wav out.wav [amp.solder or amp title] [Knob=0-10] [pedal=name or file.solder, then its knobs] [capture=amp/amp_cab/pedals/pedals_amp/all] [input=dB] [output=dB] [cab=0/1] [ir=file.wav] [state=app-state] [tail=seconds] [exact=1] [nam=model.nam] [listen=0/1/2] [lite=1]");
+        if (a.size() < 2) return say ("usage: Solder --render in.wav out.wav [amp.solder or amp title] [Knob=0-10] [pedal=name or file.solder, then its knobs] [capture=amp/amp_cab/pedals/pedals_amp/all] [input=dB] [output=dB] [cab=0/1] [ir=file.wav] [any cabinet, mic or room setting=value, such as roomon=1] [state=app-state] [tail=seconds] [exact=1] [nam=model.nam] [listen=0/1/2] [lite=1]");
         auto path = [] (const juce::String& t) { return juce::File::getCurrentWorkingDirectory().getChildFile (t); };
         std::unique_ptr<juce::AudioFormatReader> r (a[0] == "demo" ? host->formats.createReaderFor (std::make_unique<juce::MemoryInputStream> (BinaryData::demo_riff_flac, (size_t) BinaryData::demo_riff_flacSize, false)) : host->formats.createReaderFor (path (a[0]))); if (r == nullptr) return say ("Can't read " + a[0]);
         auto& p = host->processor; double tail = 1; bool exact = false; int current = 0, used = 0; juce::String capture;      // current: the circuit that knob settings go to, the amp until a pedal is added
@@ -264,7 +264,7 @@ private:
             else if (k == "savestate") { juce::MemoryBlock mb; p.getStateInformation (mb); path (v).replaceWithData (mb.getData(), mb.getSize()); }      // for state= later
             else if (k == "exact") exact = v.getIntValue() != 0;                // mono 32-bit float with the processing delay removed, for NAM
             else if (k == "tail") tail = v.getDoubleValue();
-            else if (k == "ir") { const auto res = p.cab.loadFile (path (v)); if (res.failed()) return say (res.getErrorMessage()); }
+            else if (k == "ir") { const auto res = p.loadIR (path (v)); if (res.failed()) return say (res.getErrorMessage()); }
             else if (auto* q = p.params.getParameter (k)) q->setValueNotifyingHost (q->convertTo0to1 (v.getFloatValue()));
             else { bool ok = false; for (auto* q : p.slot (current).knobs) if (q->getLabelOnly().equalsIgnoreCase (k)) { q->setValueNotifyingHost (v.getFloatValue() / 10.0f); ok = true; } if (! ok) return say (p.slot (current).title() + " has no control called " + k); }
         }
@@ -272,7 +272,7 @@ private:
         {
             if (! juce::StringArray { "amp", "amp_cab", "pedals", "pedals_amp", "all" }.contains (capture)) return say ("capture has to be amp, amp_cab, pedals, pedals_amp or all");
             if (! capture.startsWith ("p") && capture != "all") for (int i = 0; i < SolderProcessor::numPedals; ++i) p.pedal (i).clear(); else if (! p.anyPedalOn()) return say ("No pedal is switched on.");
-            p.pedalsOnly = capture == "pedals"; p.params.getParameter ("cab")->setValueNotifyingHost (capture == "amp_cab" || capture == "all" ? 1.0f : 0.0f);
+            p.pedalsOnly = capture == "pedals"; p.params.getParameter ("cab")->setValueNotifyingHost (capture == "amp_cab" || capture == "all" ? 1.0f : 0.0f); p.set ("roomon", 0);        // a NAM model can't hold a room's long decay
         }
         constexpr int B = 512; const double sr = r->sampleRate; p.setNonRealtime (true); p.setRateAndBufferSizeDetails (sr, B); p.prepareToPlay (sr, B); for (int i = 0; i <= SolderProcessor::numPedals; ++i) if (p.slot (i).loaded()) for (auto& d : p.slot (i).engine.diagnostics()) say (p.slot (i).title() + ": " + juce::String::fromUTF8 (d.message.c_str()));
         const auto f = path (a[1]); f.deleteFile(); std::unique_ptr<juce::OutputStream> os = f.createOutputStream(); if (os == nullptr) return say ("Can't write " + a[1]); juce::WavAudioFormat wav; auto w = wav.createWriterFor (os, juce::AudioFormatWriterOptions().withSampleRate (sr).withNumChannels (exact ? 1 : 2).withBitsPerSample (exact ? 32 : 24)); if (w == nullptr) return say ("Can't write " + a[1]);
@@ -291,19 +291,21 @@ private:
         auto step = std::make_shared<int> (0); auto run = std::make_shared<std::function<void()>>();
         *run = [=, this]
         {
-            auto& e = main->editor; auto& v = e.schematicView(); const int s = (*step)++;
+            auto& e = main->editor; auto& v = e.schematicView(); auto& p = host->processor; const int s = (*step)++;
             auto load = [&] (size_t i) { host->processor.amp().setSchematic (SolderProcessor::factoryAmps()[i].amp, CircuitSlot::newAmp); host->processor.amp().modified = false; v.schematicChanged (true); };
             if (s == 0) feed();
             else if (s == 1) shot ("1-amp");
             else if (s == 2) { e.showPage (SolderEditor::circuitPage); v.zoomToFit(); feed(); }
             else if (s == 3) { shot ("2-circuit"); const auto& q = host->processor.amp().schematic(); v.selectNet (v.netlist().pinNet[(size_t) q.findPart ("V2B")][0]); v.zoomBy (2.0f, { 560, 150 }); feed(); feed(); }
             else if (s == 4) { shot ("3-scope"); v.zoomToFit(); v.selectPart (host->processor.amp().schematic().findPart ("V3"), true); feed(); shot ("3-part"); e.showPage (SolderEditor::cabPage); }
-            else if (s == 5) { shot ("4-cab"); load (1); e.showPage (SolderEditor::ampPage); main->bar.setSource (Source::file); }
-            else if (s == 7) { feed(); shot ("5-reverb-amp"); e.showPage (SolderEditor::circuitPage); v.zoomToFit(); }
-            else if (s == 8) { feed(); shot ("6-reverb-circuit"); load (2); }
-            else if (s >= 9)     // the remaining factory amps: panel, then circuit
+            else if (s == 5) { e.cabPageView().refresh(); shot ("4-cab"); load (3); p.set ("micBon", 1); p.set ("roomon", 1); p.set ("micAdist", 4); p.set ("micBangle", 25); feed(); }
+            else if (s == 6) { e.cabPageView().refresh(); shot ("4-cab-two"); e.cabPageView().showRoom (true); p.set ("roomPanels", 25); p.set ("roomTraps", 1); feed(); }
+            else if (s == 7) { e.cabPageView().refresh(); shot ("4-room"); e.cabPageView().showRoom (false); load (1); e.showPage (SolderEditor::ampPage); main->bar.setSource (Source::file); }
+            else if (s == 9) { feed(); shot ("5-reverb-amp"); e.showPage (SolderEditor::circuitPage); v.zoomToFit(); }
+            else if (s == 10) { feed(); shot ("6-reverb-circuit"); load (2); }
+            else if (s >= 11)     // the remaining factory amps: panel, then circuit
             {
-                const size_t i = (size_t) (2 + (s - 9) / 3), n = SolderProcessor::factoryAmps().size(); const int k = (s - 9) % 3;
+                const size_t i = (size_t) (2 + (s - 11) / 3), n = SolderProcessor::factoryAmps().size(); const int k = (s - 11) % 3;
                 if (i >= n)     // last: generator and scope
                 {
                     static int q = 0; const int stage = q++;

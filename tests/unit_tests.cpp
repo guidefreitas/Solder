@@ -3,6 +3,7 @@
 #include "../core/Spice.h"
 #include "../core/Units.h"
 #include "../core/Variation.h"
+#include "../core/RoomSim.h"
 #include "../app/SignalGenerator.h"
 #include <cmath>
 #include <cstdio>
@@ -150,6 +151,49 @@ int main()
     {   // Random damage: delete parts at random; it may sound awful but must stay finite
         std::mt19937 r (9); int built = 0; for (int k = 0; k < 40; ++k) { auto s = load (files[k & 1]); for (int j = 0; j < 6; ++j) s.parts.erase (s.parts.begin() + (long) (r() % s.parts.size())); std::vector<Diagnostic> d; auto c = Circuit::build (s, d); if (! c) continue; ++built; c->prepare (96000); c->warmUp (2); bool ok = true; double pk = 0; for (int i = 0; i < 20000; ++i) { const double y = c->process (0.5 * std::sin (i * 0.02)); ok = ok && std::isfinite (y); pk = std::max (pk, std::abs (y)); } CHECK (ok, "damage %d", k); if (c->failedSamples() > 100) std::printf ("  note: damaged circuit %d had %ld unsolved samples\n", k, c->failedSamples()); }
         std::printf ("  %d randomly damaged circuits simulated\n", built);
+    }
+    {   // Cabinet acoustics, against textbook results
+        const double sr = 48000; const int N = 8192; const double hz = sr / N; auto level = [&] (const std::vector<Cpx>& x, double f0, double f1) { double e = 0; int n = 0; for (int k = (int) (f0 / hz); k <= (int) (f1 / hz); ++k) { e += std::norm (x[(size_t) k]); ++n; } return 10 * std::log10 (e / n); };
+        Fourier fft (1024); std::vector<Cpx> x (1024); std::mt19937 r (3); for (auto& v : x) v = { (double) (r() % 1000) / 500 - 1, 0 }; auto y = x; fft.run (y, false); fft.run (y, true); double worst = 0; for (size_t i = 0; i < x.size(); ++i) worst = std::max (worst, std::abs (x[i] - y[i])); CHECK (worst < 1e-10, "FFT round trip %g", worst);
+        // A closed box adds its air's stiffness: fc = fs sqrt (1 + Vas / Vb)
+        for (double depth : { 0.25, 0.40, 0.60 })
+        {
+            const CabinetSpec c { 0, 1, 0.5, 0.5, depth, 0 }; const auto& s = speakerModels()[0]; const double sd = pi * s.radius * s.radius, w = 2 * pi * s.fs, vas = 1.4 * 101325 * sd * sd / (w * w * s.mms), want = s.fs * std::sqrt (1 + vas / (c.litres() * 0.001)), got = CabinetModel (c, sr, 32768).boxResonance(); CHECK (std::abs (got / want - 1) < 0.06, "box resonance %.1f, expected %.1f", got, want);
+        }
+        const CabinetModel closed ({ 1, 1, 0.5, 0.45, 0.26, 0 }, sr, N), open ({ 1, 1, 0.5, 0.45, 0.26, 0.9 }, sr, N); const Vec3 ahead { 0, 0, -1 };
+        // Low notes from a closed box: the same all round, falling 6 dB per doubling, and equal to a small source of the cone's volume velocity
+        const auto f2 = closed.at ({ 0, 0, 2 }, nullptr, ahead, 0, false), f4 = closed.at ({ 0, 0, 4 }, nullptr, ahead, 0, false), side = closed.at ({ 4, 0, 0.1 }, nullptr, ahead, 0, false), behind = closed.at ({ 0, 0, -4 }, nullptr, ahead, 0, false);
+        CHECK (std::abs (level (f2, 40, 80) - level (f4, 40, 80) - 6.02) < 0.4, "distance law %.2f dB", level (f2, 40, 80) - level (f4, 40, 80)); CHECK (std::abs (level (f4, 40, 80) - level (side, 40, 80)) < 1 && std::abs (level (f4, 40, 80) - level (behind, 40, 80)) < 2, "omni at low frequencies %.1f %.1f %.1f", level (f4, 40, 80), level (side, 40, 80), level (behind, 40, 80));
+        CHECK (std::abs (level (f4, 40, 80) - level (closed.frontStrength(), 40, 80) + 20 * std::log10 (4 * pi * 4)) < 1.2, "monopole strength %.2f", level (f4, 40, 80) - level (closed.frontStrength(), 40, 80) + 20 * std::log10 (4 * pi * 4)); CHECK (level (f4, 3000, 5000) - level (closed.at ({ 2.83, 0, 2.83 }, nullptr, ahead, 0, false), 3000, 5000) > 3, "the top end beams");
+        // An open back cancels itself far away, and mostly not close up
+        const auto o4 = open.at ({ 0, 0, 4 }, nullptr, ahead, 0, false); const double farLoss = level (open.frontStrength(), 40, 60) - 20 * std::log10 (4 * pi * 4) - level (o4, 40, 60), nearLoss = level (open.at ({ 0, 0, 0.02 }, nullptr, ahead, 0, true), 40, 60) - level (o4, 40, 60) - (level (closed.at ({ 0, 0, 0.02 }, nullptr, ahead, 0, true), 40, 60) - level (f4, 40, 60)); CHECK (farLoss > 3 && nearLoss > 3, "open back loses %.1f dB far away, %.1f dB more than close up", farLoss, nearLoss);
+        // Proximity effect of a far enough source, against |1-B + B (1 + 1/jkr)|, and a figure-8's null at the side
+        MicModel eight { "", "", 1, 0.001, {} }, card { "", "", 0.5, 0.001, {} }; for (auto* m : { &eight, &card }) for (double d : { 0.6, 1.2 }) { const auto a = closed.at ({ 0, 0, d }, m, ahead, 0, false), b = closed.at ({ 0, 0, d }, nullptr, ahead, 0, false); const double f = 100, k = 2 * pi * f / airSpeed, want = 20 * std::log10 (std::abs (1 - m->gradient + m->gradient * (1.0 + 1.0 / Cpx (0, k * (d + 0.05))))), got = level (a, 95, 105) - level (b, 95, 105); CHECK (std::abs (got - want) < 1.2, "proximity at %.1f m: %.1f dB, expected %.1f", d, got, want); }
+        const auto null = closed.at ({ 0, 0, 1.5 }, &eight, { 1, 0, 0 }, 0, false), full = closed.at ({ 0, 0, 1.5 }, &eight, ahead, 0, false); CHECK (level (full, 200, 2000) - level (null, 200, 2000) > 25, "figure-8 null %.1f dB", level (full, 200, 2000) - level (null, 200, 2000));
+        // Close microphones: bright in the middle of the cone, darker towards the edge; nothing arrives before the sound can
+        for (int s = 0; s < (int) speakerModels().size(); ++s) { const CabinetModel m ({ s, 1, 0.5, 0.45, 0.26, 0.4 }, sr, 4096); auto tilt = [&] (double a) { const auto q = m.at ({ a, 0, 0.03 }, nullptr, ahead, 0, true); auto lv = [&] (double f0, double f1) { double e = 0; for (int k = (int) (f0 * 4096 / sr); k <= (int) (f1 * 4096 / sr); ++k) e += std::norm (q[(size_t) k]); return 10 * std::log10 (e); }; return lv (4000, 6000) - lv (300, 800); }; CHECK (tilt (0) > tilt (0.06) - 0.5 && tilt (0) > tilt (0.85 * speakerModels()[(size_t) s].radius) + 2.5, "%s from centre to edge: %.1f %.1f %.1f dB", speakerModels()[(size_t) s].name, tilt (0), tilt (0.06), tilt (0.11)); }
+        for (auto& p : cabinetPresets()) for (int m = 0; m < (int) micModels().size(); ++m)
+        {
+            const CabinetModel c (p.spec, sr, 4096); const auto at = c.spec().speakers()[0]; const MicPlacement q { m, { at.x + 0.05, at.y, 0.1 }, 20 }; const auto h = Fourier (4096).toTime (c.micSignal (q, 0)); double all = 0, early = 0; const int first = (int) (c.arrival (q.at) * sr) - 6; for (int i = 0; i < 4096; ++i) { all += h[(size_t) i] * h[(size_t) i]; if (i < first) early += h[(size_t) i] * h[(size_t) i]; } CHECK (std::isfinite (all) && all > 0 && early < all * 1e-3, "%s, %s: %.4f of the energy arrives too early", p.name, micModels()[(size_t) m].name, early / all);
+        }
+        for (int s = 0; s < (int) speakerModels().size(); ++s) for (int n = 1; n <= 4; ++n) { const auto c = CabinetSpec { s, n, 0.1, 0.1, 0.1, 0 }.fitted(); const auto v = c.speakers(); const double rim = speakerModels()[(size_t) s].inches * 0.0127; CHECK ((int) v.size() == n, "speaker count"); for (size_t i = 0; i < v.size(); ++i) { CHECK (std::abs (v[i].x) + rim < c.width / 2 && std::abs (v[i].y) + rim < c.height / 2, "speaker sticks out"); for (size_t k = 0; k < i; ++k) CHECK ((v[i] - v[k]).length() > 2 * rim, "speakers overlap"); } }
+    }
+    {   // Room: published figures, decay times and echoes that can be worked out by hand
+        CHECK (std::abs (airLoss (1000) - 0.00466) < 0.0003 && std::abs (airLoss (4000) - 0.0297) < 0.002 && std::abs (airLoss (8000) - 0.105) < 0.006, "air loss"); const auto wool = panelAbsorption (0.05, 12000), deep = panelAbsorption (0.10, 12000); CHECK (wool[1] < 0.3 && wool[4] > 0.7 && deep[2] > wool[2] + 0.2, "panels");
+        const double sr = 48000; const CabinetModel cab (cabinetPresets()[1].spec, sr, 4096); RoomSpec rooms[4]; rooms[1] = { 5, 8, 2.5, 0, 0, 1, 0, 0.05, false, 0 }; rooms[2] = { 4, 5, 2.6, 5, 3, 3, 0.4, 0.1, true, 0.2 }; rooms[3] = { 12, 18, 6, 1, 1, 2, 0.1, 0.05, false, 0.2 };
+        auto decay = [&] (const std::vector<float>& h, double f)       // from the slope between -5 and -25 dB, in one octave
+        {
+            int n = 1; while (n < (int) h.size()) n *= 2; const Fourier q (n); std::vector<Cpx> x ((size_t) n); for (size_t i = 0; i < h.size(); ++i) x[i] = h[i]; q.run (x, false); std::vector<Cpx> half ((size_t) n / 2 + 1); for (int k = 1; k <= n / 2; ++k) half[(size_t) k] = x[(size_t) k] * std::exp (-0.5 * std::pow (std::log2 (k * sr / n / f) / 0.3, 4)); const auto y = q.toTime (half);
+            std::vector<double> e (h.size() + 1); for (size_t i = h.size(); i-- > 0;) e[i] = e[i + 1] + y[i] * y[i]; size_t a = 0, b = 0; while (a < h.size() && e[a] > e[0] * 0.3162) ++a; b = a; while (b < h.size() && e[b] > e[0] * 0.003162) ++b; return (double) (b - a) / sr * 3;
+        };
+        for (auto& r : rooms)
+        {
+            const auto f = roomFacts (r, cab.spec()); const auto h = roomResponse (r, cab, sr, 0)[0]; std::printf ("  room %.0f m3: T60 %.2f s at 1 kHz\n", r.volume(), f.t60[4]); for (int b = 4; b < 7; ++b) { const double got = decay (h, bandHz (b)); CHECK (std::abs (got - f.t60[(size_t) b]) < 0.12 * f.t60[(size_t) b] + 0.03, "T60 at %.0f Hz: %.2f, Eyring %.2f", bandHz (b), got, f.t60[(size_t) b]); }
+            double before = 0, all = 0; const size_t first = (size_t) (f.arrival * sr); for (size_t i = 0; i < h.size(); ++i) { all += h[i] * h[i]; if (i + 20 < first) before += h[i] * h[i]; } CHECK (std::isfinite (all) && before < all * 0.01, "%.4f of the room's energy arrives before the sound can", before / all);
+        }
+        RoomSpec dead = rooms[0]; const double live = roomFacts (dead, cab.spec()).t60mid(); dead.panels = 0.5; CHECK (roomFacts (dead, cab.spec()).t60mid() < live * 0.6, "panels shorten the decay"); dead = rooms[0]; dead.traps = true; CHECK (roomFacts (dead, cab.spec()).t60[0] < roomFacts (rooms[0], cab.spec()).t60[0] * 0.8, "traps shorten the lows");
+        const auto a = roomResponse (rooms[0], cab, sr, 0), b = roomResponse (rooms[0], cab, sr, 0.005); RoomSpec two = rooms[0]; two.stereo = true; const auto c = roomResponse (two, cab, sr, 0); CHECK (a.size() == 1 && c.size() == 2 && b[0].size() + 240 == a[0].size() && std::abs (b[0][1000] - a[0][1240]) < 1e-9, "delay and stereo");
+        for (auto& q : { RoomSpec { 1.5, 2, 2, 2, 1, 1, 0, 0.05, false, 0, 1, 1, 0, 0, 8, 3, true }, RoomSpec { 15, 25, 9, 5, 4, 3, 0.8, 0.2, true, 0.8, 0, 0, 1, 1, 0.1, 0, true } }) for (auto& h : roomResponse (q, cab, 44100, 0)) { bool ok = true; for (float v : h) ok = ok && std::isfinite (v); CHECK (ok, "extreme room"); }
     }
     std::printf ("%d checks, %d failed\n", checks, fails); return fails != 0;
 }

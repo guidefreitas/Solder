@@ -23,7 +23,7 @@ public:
     const juce::String getName() const override { return "Solder"; }
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
-    double getTailLengthSeconds() const override { return 3.0; }
+    double getTailLengthSeconds() const override { return 5.0; }
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
     void setCurrentProgram (int) override {}
@@ -49,8 +49,17 @@ public:
     static const std::vector<Factory>& factoryAmps();
     static const std::vector<Factory>& factoryPedals();
     static juce::File userFolder (bool pedals);
-    juce::Result saveSlot (CircuitSlot& s, const juce::File& f) { return s.save (f, cab.builtInIndex()); }
+    juce::Result saveSlot (CircuitSlot& s, const juce::File& f) { return s.save (f, cabinetPreset()); }
     int chainLatency();
+
+    // --- Cabinet: the parameters behind the Cabinet page ---------------------------------------------
+    CabSettings cabSettings() const;
+    /** Changes the cabinet and keeps each microphone at the same spot in front of its speaker. */
+    void setCabinet (const solder::CabinetSpec&);
+    int cabinetPreset() const;                                 // which preset the cabinet is, or -1
+    juce::Result loadIR (const juce::File&);                   // plays it alone: the modelled microphones go off
+    void set (const juce::String& id, float value);            // a parameter, in its own units
+    float get (const juce::String& id) const { return params.getRawParameterValue (id)->load(); }
 
     Cabinet cab;
     NamPlayer nam;
@@ -61,14 +70,16 @@ public:
     WaveTap waves;
 
 private:
-    void timerCallback() override { for (auto& s : slots) if (s->loaded()) s->engine.setOversampling ((int) pQuality->load()); }
-    juce::AudioProcessorValueTreeState::ParameterLayout layout();
+    void timerCallback() override { cab.update (cabSettings()); if (++ticks % 8 == 0) for (auto& s : slots) if (s->loaded()) s->engine.setOversampling ((int) pQuality->load()); }
+    juce::AudioProcessorValueTreeState::ParameterLayout layout(); static void addCabinetParameters (juce::AudioProcessorValueTreeState::ParameterLayout&);
     static const std::vector<Factory>& library (bool pedals);
     /** Mixes a NAM model with the part of the chain it stands in for. */
     bool compare (const float* in, float* circuit, float* scratch, int n, int delay) noexcept;
 
     std::array<std::unique_ptr<CircuitSlot>, (size_t) numPedals + 1> slots; int focus = 0;
-    std::atomic<float>*pIn, *pOut, *pCab, *pCabLevel, *pLow, *pHigh, *pQuality, *pBypass;
+    std::atomic<float>*pIn, *pOut, *pCab, *pCabLevel, *pLow, *pHigh, *pQuality, *pBypass; int ticks = 0;
+    struct CabPointers { std::atomic<float> *speaker, *count, *width, *height, *depth, *open, *align; struct Mic { std::atomic<float> *type, *x, *y, *dist, *angle; } mic[2]; struct Strip { std::atomic<float> *on, *level, *pan, *solo, *invert; } strip[Cabinet::numStrips];
+        std::atomic<float> *rw, *rl, *rh, *floor, *walls, *ceiling, *panels, *thickness, *traps, *diffusers, *cabX, *cabY, *micX, *micY, *micH, *mic3, *stereo; } pc {}; Cabinet::Mix mix() const noexcept;
     juce::AudioBuffer<float> work, side; double hostRate = 0; int hostBlock = 0; float mixC = 1, mixN = 0;
     juce::SmoothedValue<float> inGain, outGain;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SolderProcessor)

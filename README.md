@@ -8,7 +8,7 @@ A guitar amp and pedal simulator that simulates the actual circuits. Every resis
 - **Four pedals, simulated the same way**: Tube Screamer, SD-1, RAT and Fuzz Face, plus a starter circuit for building your own.
 - **Real circuit simulation in real time.** The whole amp, power supply included, is solved as one system with the methods SPICE uses, and matches ngspice closely (figures below).
 - **Live measurements.** Click any wire for its voltage and waveform, watch tube currents and dissipation, and compare input and output on a two-channel scope.
-- **Cabinet impulse responses**, with three built-in cabs to start from.
+- **Cabinet, microphones and room, calculated from acoustics.** Choose the box size, open or closed back and one to four speakers, drag two mics around in front of it, add a room mic in a room you describe, and mix them. Your own impulse responses still work, alone or in the mix.
 - **Standalone app** with three sources: your audio interface, an audio file (a real guitar DI is built in), or a signal generator.
 - **Tolerance and wear.** Real amps of the same model differ. Give every part a value within its tolerance, age it, and see which parts matter.
 - **NAM training.** Make a Neural Amp Modeler A2 file of any amp, pedal or both, at any knob settings, from inside the app, with a report of how far it is from the circuit.
@@ -71,7 +71,7 @@ On Linux or Windows: `cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --
 
 ## Using it
 
-**Pedals** is the pedalboard. **Amp** has the panel controls of the loaded amp and live tube readings. The **Circuit** button on the amp and on each pedal opens its schematic (`Cmd-E` goes there and back). The menu at the schematic's top right switches between the amp and the pedals; the Parts page has the same menu. **Parts** and **NAM** are described below. **Cabinet** loads impulse responses (WAV, AIFF, FLAC; drag and drop works).
+**Pedals** is the pedalboard. **Amp** has the panel controls of the loaded amp and live tube readings. The **Circuit** button on the amp and on each pedal opens its schematic (`Cmd-E` goes there and back). The menu at the schematic's top right switches between the amp and the pedals; the Parts page has the same menu. **Parts** and **NAM** are described below. **Cabinet** is described in the next section.
 
 Editing a circuit:
 
@@ -89,7 +89,24 @@ The standalone adds, along the top: Guitar in, Audio file or Generator as the so
 
 Input level: at 0 dB trim, a signal peaking at 0 dBFS reaches the amp as 2 V. If the amp breaks up too early or late compared with the real thing, adjust Input.
 
-Command line: `Solder --render in.wav out.wav "AA964" Volume=7 pedal="Tube Screamer" Drive=3 ir=cab.wav`. Knobs belong to the amp, or to the last pedal named before them.
+Command line: `Solder --render in.wav out.wav "AA964" Volume=7 pedal="Tube Screamer" Drive=3 ir=cab.wav`, or cabinet settings such as `micBon=1 roomon=1 roomWalls=2` in place of `ir`. Knobs belong to the amp, or to the last pedal named before them.
+
+## Cabinet, microphones and room
+
+![The Cabinet page: a 4x12 with two microphones, their responses and the mixer](docs/cabinet.png)
+
+- **Cabinet:** eight presets, or set the width, height, depth, open back, speaker type (four) and one to four speakers yourself. The box grows if the speakers don't fit.
+- **Mics A and B:** SM57, MD 421, e 906, R-121, U 87 or an omni condenser. Drag them in the front view, and set distance and angle in the view from above. Two mics add and cancel because of the difference in travel time; **Line up in time** removes it.
+- **Room:** width, length and height; floor, wall (drywall, brick, concrete, stone, wood) and ceiling materials; absorbing panels, corner bass traps and diffusers. Drag the cabinet and the room mic on the floor plan. The page shows the reverberation time and how the sound dies away.
+- **Mixer:** level, pan, solo and polarity for mic A, mic B, the room mic and an impulse response strip. Drop a WAV, AIFF or FLAC on the page to load one; it plays alone until you switch a mic back on.
+
+Nothing here is simulated in real time. Each change calculates new impulse responses in the background, and the amp plays through those by convolution. Projects saved before this page existed keep the sound they had.
+
+How it's calculated:
+
+- Speaker and box: Thiele-Small parameters, with the air in the box as a duct closed by the back panel or its opening. A wave travels out along the cone, and the sound at the mic is the sum over small pieces of it (Rayleigh integral), plus waves from the cabinet's edges and, with an open back, from behind.
+- Microphones: polar pattern, on-axis response, and the bass boost close up that directional mics have.
+- Room, low notes: standing waves. Above that: image sources (Allen and Berkley) for the early reflections, then a diffuse tail that follows Eyring's reverberation formula. Air absorption follows ISO 9613-1, porous panels Miki's model, and the materials are published octave-band absorption figures.
 
 ## Tolerance and wear
 
@@ -159,8 +176,10 @@ Known limits:
 
 - The factory drawings don't give transformer internals. Those values are estimates (usually parts T1, T2, T3), and so are the reverb tank and the Champ's HT voltage and speaker.
 - Pedals don't load each other or see the amp's input impedance, except where a drawing includes the load.
-- The built-in cabinets are synthesised curves, not measurements. Load a real IR for the best result.
-- Not modelled: heater warm-up, transformer hysteresis, tube noise, speaker breakup.
+- The cabinets are models, not measurements, and haven't been compared with recordings. The speaker models are corrected by up to about 10 dB towards typical published curves, and the microphone curves are drawn by hand from memory of the makers' charts. They are not data for one speaker or microphone. A good measured IR may still sound more real.
+- The room is an empty box with flat walls, and a microphone doesn't disturb the sound around it.
+- All four strips together took about 4 to 7 % of a core at 48 kHz on the test machine. At 192 kHz with 64-sample buffers they couldn't keep up; use 256.
+- Not modelled: heater warm-up, transformer hysteresis, tube noise, speaker distortion.
 
 ## Files
 

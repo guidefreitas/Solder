@@ -68,17 +68,3 @@ private:
     struct Control { std::unique_ptr<juce::Slider> knob; std::unique_ptr<juce::ToggleButton> toggle; std::unique_ptr<juce::SliderParameterAttachment> ka; std::unique_ptr<juce::ParameterAttachment> ta; juce::String name; bool isSwitch = false; };
     SolderProcessor& proc; std::vector<Control> controls; juce::Rectangle<int> panel, cloth; juce::Image clothTexture; juce::String signature;
 };
-
-class CabPage : public juce::Component, public juce::FileDragAndDropTarget, private juce::Timer
-{
-public:
-    explicit CabPage (SolderProcessor&);
-    void refresh(); void paint (juce::Graphics&) override; void resized() override;
-    bool isInterestedInFileDrag (const juce::StringArray&) override; void filesDropped (const juce::StringArray&, int, int) override;
-    void fileDragEnter (const juce::StringArray&, int, int) override { over = true; repaint(); } void fileDragExit (const juce::StringArray&) override { over = false; repaint(); }
-private:
-    void timerCallback() override {} void load (const juce::File&);
-    SolderProcessor& proc; juce::ToggleButton on { "Cabinet on" }; juce::ComboBox pick; juce::TextButton open { "Load impulse response..." };
-    juce::Slider level, low, high; juce::Label levelL, lowL, highL; juce::AudioProcessorValueTreeState::ButtonAttachment onA; juce::AudioProcessorValueTreeState::SliderAttachment lA, loA, hiA;
-    std::unique_ptr<juce::FileChooser> chooser; std::vector<juce::Point<float>> curve; juce::Rectangle<int> plot; juce::String error; bool over = false;
-};

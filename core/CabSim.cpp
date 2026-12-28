@@ -1,0 +1,212 @@
+#include "CabSim.h"
+#include <algorithm>
+
+namespace solder
+{
+static const Cpx j (0, 1);
+
+// Resonance and voice coil size come from the makers' data sheets where they give them; the C10R is complete. The other Thiele-Small
+// figures are typical for the type, and the cone figures are estimates. A cone in breakup is louder on axis than this simple wave
+// model says, so `voicing` makes up the difference to the usual shape of a published far-field curve: level to about 1 kHz, a rise
+// between 2 and 4 kHz, a steep fall above 5 kHz. How the sound changes with microphone position comes from the model alone.
+const std::vector<SpeakerModel>& speakerModels()
+{
+    static const std::vector<SpeakerModel> m {
+        //  name                     in   fs    Qms  Qes   Mms     Re   Le       radius  coil    depth  breakup speed loss  edge  joint  Q    core
+        { "10\" American ceramic",   10,  96.6, 9.0, 1.76, 0.0176, 6.7, 0.53e-3, 0.1025, 0.0159, 0.050, 900,    760,  2.70, 0.10, 4300,  2.4, 0.06, { {250,0},{500,1.2},{800,4.1},{1000,3.7},{1250,3.9},{1600,5.8},{2000,8.5},{2500,10.0},{3150,10.4},{4000,8.0},{5000,8.3},{6300,6.1},{8000,2.1} } },
+        { "12\" American ceramic",   12,  95,   8.0, 1.10, 0.0270, 6.4, 0.60e-3, 0.1300, 0.0190, 0.060, 700,    740,  2.90, 0.10, 4000,  2.4, 0.05, { {250,0},{500,1.2},{800,4.0},{1000,3.8},{1250,4.2},{1600,6.2},{2000,8.6},{2500,9.5},{3150,8.6},{4000,7.3},{5000,8.7},{6300,5.6},{8000,2.0} } },
+        { "12\" British 25 W",       12,  75,   7.0, 0.80, 0.0280, 6.6, 0.70e-3, 0.1300, 0.0222, 0.062, 650,    700,  3.10, 0.08, 3600,  2.2, 0.06, { {250,0},{500,1.2},{800,4.1},{1000,4.9},{1250,4.7},{1600,5.6},{2000,6.9},{2500,8.1},{3150,7.5},{4000,7.5},{5000,8.6},{6300,4.2},{8000,-0.3} } },
+        { "12\" British 60 W",       12,  75,   7.0, 0.48, 0.0320, 7.3, 0.65e-3, 0.1300, 0.0222, 0.064, 700,    730,  2.80, 0.12, 3900,  2.6, 0.05, { {250,0},{500,1.2},{800,3.9},{1000,4.7},{1250,4.9},{1600,7.3},{2000,9.5},{2500,10.2},{3150,7.4},{4000,6.1},{5000,9.0},{6300,4.4},{8000,-0.4} } } };
+    return m;
+}
+
+// On-axis responses drawn by hand after the makers' published charts. Real microphones of one type differ by a few dB.
+const std::vector<MicModel>& micModels()
+{
+    static const std::vector<MicModel> m {
+        { "Shure SM57", "dynamic cardioid", 0.5, 0.0125, { {20,-24},{40,-13},{60,-8.5},{100,-4},{150,-1.8},{200,-0.6},{400,0},{1000,0},{1500,0.2},{2000,1},{3000,2.8},{4000,4.2},{5000,5.6},{6000,6.4},{7000,5.2},{8000,3.6},{9500,4.4},{11000,2.5},{13000,-2.5},{15000,-9},{20000,-20} } },
+        { "Sennheiser MD 421", "dynamic cardioid", 0.5, 0.0150, { {20,-9},{30,-5},{50,-1.5},{80,0},{200,0},{800,0},{1200,0.3},{2000,1.5},{3000,3.2},{4000,4.6},{5000,5},{7000,4.6},{9000,4},{11000,3},{13000,1},{15000,-2},{17000,-5},{20000,-12} } },
+        { "Sennheiser e 906", "dynamic supercardioid", 0.63, 0.0125, { {20,-22},{40,-11},{80,-4.5},{120,-2.2},{200,-0.5},{400,0},{1500,0},{2500,1},{3300,3.6},{4200,5},{5200,4},{6500,2.4},{8000,2.6},{10000,1},{12500,-4},{15000,-10},{20000,-20} } },
+        { "Royer R-121", "ribbon figure-8", 1.0, 0.0060, { {20,-3},{30,-0.5},{50,0.8},{100,0.6},{200,0},{1000,0},{2000,0.3},{3500,1},{5000,0.8},{7000,-0.8},{10000,-2.2},{13000,-3.2},{15000,-4.5},{17000,-8},{20000,-14} } },
+        { "Neumann U 87", "condenser cardioid", 0.5, 0.0130, { {20,-4.5},{30,-2.5},{50,-1},{100,-0.2},{200,0},{1500,0},{2500,-0.3},{4000,0.2},{6000,1.3},{8000,2.4},{10000,2.6},{12500,1.8},{15000,-0.5},{20000,-7} } },
+        { "Omni condenser", "flat, for rooms", 0.0, 0.0035, { {20,-0.5},{50,0},{5000,0},{10000,0.6},{16000,0.8},{20000,0} } } };
+    return m;
+}
+
+const std::vector<CabinetPreset>& cabinetPresets()
+{
+    static const std::vector<CabinetPreset> p {
+        { "1x10 open back combo",  { 0, 1, 0.50, 0.42, 0.24, 0.45 } },
+        { "1x12 open back combo",  { 1, 1, 0.56, 0.46, 0.26, 0.45 } },
+        { "4x12 closed back",      { 2, 4, 0.76, 0.75, 0.36, 0.0 } },
+        { "2x12 open back combo",  { 2, 2, 0.70, 0.52, 0.26, 0.40 } },
+        { "2x12 closed back",      { 3, 2, 0.75, 0.52, 0.30, 0.0 } },
+        { "1x12 closed back",      { 3, 1, 0.50, 0.46, 0.28, 0.0 } },
+        { "3x10 open back combo",  { 0, 3, 0.62, 0.62, 0.27, 0.45 } },
+        { "4x10 open back combo",  { 0, 4, 0.62, 0.62, 0.27, 0.45 } } };
+    return p;
+}
+
+// ------------------------------------------------------------------------------------------- Cabinet geometry
+double CabinetSpec::litres() const
+{
+    const double in = speakerModels()[(size_t) speaker].inches, magnetAndCone = 0.0022 * std::pow (in / 12, 3);
+    return 1000 * std::max (0.004, (width - 2 * wall) * (height - 2 * wall) * (depth - 2 * wall) - count * magnetAndCone);
+}
+CabinetSpec CabinetSpec::fitted() const
+{
+    CabinetSpec s = *this; s.speaker = std::clamp (s.speaker, 0, (int) speakerModels().size() - 1); s.count = std::clamp (s.count, 1, 4); s.open = std::clamp (s.open, 0.0, 1.0);
+    const double d = speakerModels()[(size_t) s.speaker].inches * 0.0254 + 0.02, one = d + 2 * wall + 0.01, two = 2 * d + 2 * wall + 0.01;
+    s.depth = std::max (s.depth, minDepth); s.width = std::max (s.width, one); s.height = std::max (s.height, one);
+    if (s.count >= 3) { s.width = std::max (s.width, two); s.height = std::max (s.height, s.count == 4 ? two : d * 1.87 + 2 * wall + 0.01); }
+    else if (s.count == 2 && s.width < two && s.height < two) (s.width >= s.height ? s.width : s.height) = two;
+    return s;
+}
+std::vector<Vec3> CabinetSpec::speakers() const
+{
+    const double d = speakerModels()[(size_t) speaker].inches * 0.0254 + 0.02, x = std::max (d / 2, (width - 2 * wall) / 4), y = std::max (d / 2, (height - 2 * wall) / 4);
+    if (count == 1) return { {} };
+    if (count == 2) return width >= height ? std::vector<Vec3> { { -x, 0, 0 }, { x, 0, 0 } } : std::vector<Vec3> { { 0, y, 0 }, { 0, -y, 0 } };
+    if (count == 3) { const double up = std::max (d * 0.433, (height - 2 * wall - d) / 2); return { { 0, up, 0 }, { -x, -up, 0 }, { x, -up, 0 } }; }
+    return { { -x, y, 0 }, { x, y, 0 }, { -x, -y, 0 }, { x, -y, 0 } };
+}
+
+// ------------------------------------------------------------------------------------------- Cone and box
+static constexpr double grille = 0.02;             // from the grille cloth back to the edge of the cone
+
+CabinetModel::CabinetModel (const CabinetSpec& s, double sr, int n) : cab (s.fitted()), spk (speakerModels()[(size_t) cab.speaker]), rate (sr), size (n)
+{
+    const size_t N = (size_t) bins(); top = std::min (size / 2, (int) (16000.0 / binHz()));
+    motion.assign (N, 0); total.assign (N, 0); strength.assign (N, 0); rear.assign (N, 0); box.assign (N, 0); sideways.assign (N, 0);
+    const double iw = cab.width - 2 * CabinetSpec::wall, ih = cab.height - 2 * CabinetSpec::wall, count = cab.count;
+    // Per speaker: its share of the box is a duct whose length and volume are the cabinet's
+    const double len = cab.depth - 2 * CabinetSpec::wall, area = cab.litres() * 0.001 / len / count, z0 = airDensity * airSpeed / area;
+    const double hole = cab.open * iw * ih, holeRadius = std::sqrt (hole / pi), neck = CabinetSpec::wall + 0.85 * holeRadius * (1 + std::max (0.0, 1 - 1.25 * std::sqrt (cab.open)));
+    const double sd = pi * spk.radius * spk.radius, w0 = 2 * pi * spk.fs, cms = 1 / (w0 * w0 * spk.mms), rms = w0 * spk.mms / spk.qms, bl = std::sqrt (w0 * spk.mms * spk.re / spk.qes);
+    coneWave();
+    std::vector<double> db (N, 0.0); if (! spk.voicing.empty()) for (size_t i = 1; i < N; ++i) db[i] = curveAt (spk.voicing, (double) i * binHz()); const auto voice = Fourier (size).minimumPhase (db);
+    for (int k = 1; k <= top; ++k)
+    {
+        const size_t i = (size_t) k; const double f = k * binHz(), w = 2 * pi * f, kr = w / airSpeed * holeRadius;
+        const Cpx phase = Cpx (w / airSpeed, -(0.12 + 0.45 * std::sqrt (f / 1000))) * len, c = std::cos (phase), sn = std::sin (phase);
+        Cpx load;                                                              // acoustic impedance seen by the back of one cone
+        if (hole < 0.002) { load = -j * z0 * c / sn; box[i] = 0; }
+        else
+        {
+            const Cpx end = count * (airDensity / hole) * (airSpeed * kr * kr / (2 + kr * kr) + j * w * neck / (1 + kr * kr / 4));
+            load = z0 * (end * c + j * z0 * sn) / (z0 * c + j * end * sn); box[i] = 1.0 / (c + j * end / z0 * sn);
+        }
+        const Cpx coil = spk.re + j * w * spk.le / (1.0 + j * w * spk.le / (1.2 * spk.re));        // eddy currents stop the coil's impedance rising for ever
+        // Where the outer cone lags or stands still it adds less mass, so the coil moves more easily: the usual rise at 2 to 4 kHz
+        Cpx moving; double all = 0; for (auto& q : rings) { moving += q.v[i] * q.area; all += q.area; }
+        const Cpx mass = spk.mms * (spk.core + (1 - spk.core) * moving / all);
+        const Cpx mech = rms + j * w * mass + 1.0 / (j * w * cms) + sd * sd * load + bl * bl / coil;
+        const double r = f / spk.joint; const Cpx joint = 1.0 / (1 - r * r + j * r / spk.jointQ);
+        const double fade = f < 14000 ? 1.0 : 0.5 + 0.5 * std::cos (pi * (f - 14000) / 2000);
+        motion[i] = j * w * bl / coil / mech * joint * voice[i] * fade;
+        for (auto& q : rings) total[i] += q.v[i] * q.area;
+        strength[i] = motion[i] * total[i] * count * airDensity;
+        rear[i] = -box[i] / (1 + (f / 2500) * (f / 2500));                     // the basket and magnet shade the back of the cone
+        const double ka = w / airSpeed * spk.radius; sideways[i] = 1 / (1 + ka * ka / 8);
+    }
+}
+
+void CabinetModel::coneWave()
+{
+    const double cap = spk.coil * 1.7, length = std::hypot (spk.radius - spk.coil, spk.depth); const int cones = 9;
+    auto add = [&] (double r0, double r1, double z)
+    {
+        Ring q; q.radius = r0 <= 0 ? r1 * 0.6 : (r0 + r1) / 2; q.z = z; q.area = pi * (r1 * r1 - r0 * r0); q.v.assign ((size_t) bins(), 0);
+        const double x = std::max (0.0, (q.radius - spk.coil) / (spk.radius - spk.coil)) * length;
+        for (int k = 0; k <= top; ++k)
+        {
+            const double f = k * binHz(), rigid = std::pow (f / spk.breakup, 4), loose = rigid / (1 + rigid), speed = spk.waveSpeed * std::sqrt (std::max (f, 50.0) / 2000);
+            const Cpx g = (Cpx (spk.loss * f / 2000 / length, 2 * pi * f / speed)) * loose;
+            q.v[(size_t) k] = (std::exp (-g * x) + spk.surround * std::exp (-g * (2 * length - x))) / (1.0 + spk.surround * std::exp (-2.0 * g * length));
+        }
+        rings.push_back (std::move (q));
+    };
+    add (0, cap, -grille - spk.depth * 0.62);                                  // the dust cap bulges forward a little
+    for (int i = 0; i < cones; ++i) { const double r0 = cap + (spk.radius - cap) * i / cones, r1 = cap + (spk.radius - cap) * (i + 1) / cones; add (r0, r1, -grille - spk.depth * (1 - ((r0 + r1) / 2 - spk.coil) / (spk.radius - spk.coil))); }
+}
+
+double CabinetModel::boxResonance() const
+{
+    int best = 1; double most = 0; for (int k = 1; k <= top && k * binHz() < 600; ++k) { const double v = std::abs (motion[(size_t) k]) / k; if (v > most) { most = v; best = k; } } return best * binHz();
+}
+
+// ------------------------------------------------------------------------------------------- Radiation
+namespace
+{
+struct Ear { double gradient, capsule; Vec3 aim; };
+/** Adds weight x exp(-jkr) / (2 pi r) as this microphone hears it from one small source, on every bin. */
+void hear (std::vector<Cpx>& sum, int top, double hz, Vec3 toSource, double extra, double weight, double delay, const Ear& m)
+{
+    const double r = std::max (0.004, toSource.length()), path = r + extra, cosA = toSource.dot (m.aim) / r, sin2 = std::max (0.0, 1 - cosA * cosA);
+    const double g = weight / (2 * pi * path), flat = g * (1 - m.gradient + m.gradient * cosA), near = -g * m.gradient * cosA * airSpeed / (2 * pi * hz * path);        // near / k is the imaginary part of the gradient's 1/jkr
+    const Cpx turn = std::polar (1.0, -2 * pi * hz * (path / airSpeed - delay)); double pr = 1, pim = 0;
+    const double b = std::pow (2 * pi * hz / airSpeed * m.capsule, 2) * sin2 / 8; double wide = 1, q = std::exp (-b); const double q2 = q * q;         // a capsule of some size averages out short waves from the side
+    for (int k = 1; k <= top; ++k)
+    {
+        const double t = pr * turn.real() - pim * turn.imag(); pim = pr * turn.imag() + pim * turn.real(); pr = t;
+        wide *= q; q *= q2; const double a = flat * wide, c = near * wide / k;
+        sum[(size_t) k] += Cpx (a * pr - c * pim, a * pim + c * pr);
+    }
+}
+/** Points along the outline of a panel, each with the share of the full circle it takes up as seen from `from`. */
+template <class F> void outline (const CabinetSpec& c, Vec3 from, int perSide, F&& f)
+{
+    const double x = c.width / 2, y = c.height / 2; const Vec3 k[] = { { -x, -y, 0 }, { x, -y, 0 }, { x, y, 0 }, { -x, y, 0 } };
+    for (int s = 0; s < 4; ++s) for (int i = 0; i < perSide; ++i)
+    {
+        auto on = [&] (double t) { return Vec3 { k[s].x + (k[(s + 1) % 4].x - k[s].x) * t, k[s].y + (k[(s + 1) % 4].y - k[s].y) * t, 0 }; };
+        const Vec3 a = on ((double) i / perSide), b = on ((i + 1.0) / perSide), p = on ((i + 0.5) / perSide); const double ax = a.x - from.x, ay = a.y - from.y, bx = b.x - from.x, by = b.y - from.y;
+        f (p, std::abs (std::atan2 (ax * by - ay * bx, ax * bx + ay * by)) / (2 * pi), std::hypot (p.x - from.x, p.y - from.y));
+    }
+}
+}
+
+double CabinetModel::arrival (Vec3 p) const
+{
+    double r = 1e9; for (auto& s : cab.speakers()) { const double across = std::max (0.0, std::hypot (p.x - s.x, p.y - s.y) - spk.radius); r = std::min (r, std::hypot (across, p.z + grille)); } return r / airSpeed;
+}
+
+std::vector<Cpx> CabinetModel::at (Vec3 p, const MicModel* mic, Vec3 aim, double delay, bool fine) const
+{
+    const size_t N = (size_t) bins(); std::vector<Cpx> out (N, 0), g (N), edge (N, 0); const double hz = binHz(); const Ear ear { mic ? mic->gradient : 0.0, mic ? mic->capsule : 0.0, aim };
+    const bool front = p.z > -grille; const auto places = cab.speakers(); const int sides = fine ? 12 : 6;
+    std::vector<std::vector<Cpx>> perRing (front ? rings.size() : 0, std::vector<Cpx> (N, 0));
+    for (auto& s : places)
+    {
+        const bool close = fine && std::hypot (p.x - s.x, p.y - s.y, p.z) < 0.35;
+        if (front) for (size_t i = 0; i < rings.size(); ++i)
+        {
+            const auto& q = rings[i]; const int m = close ? std::clamp ((int) (2 * pi * q.radius / 0.014), 8, 56) : i == 0 ? 6 : 12;
+            for (int a = 0; a < m; ++a) { const double t = 2 * pi * (a + 0.5 * (double) (i & 1)) / m; hear (perRing[i], top, hz, Vec3 { s.x + q.radius * std::cos (t), s.y + q.radius * std::sin (t), q.z } - p, 0, q.area / m, delay, ear); }
+        }
+        // The edge of the panel sends out a wave that takes half of the sound in front and gives it to the space behind
+        outline (cab, s, sides, [&] (Vec3 e, double share, double r) { if (! front) e.z = -cab.depth; hear (edge, top, hz, e - p, front ? r : r + cab.depth, (front ? -0.5 : 0.5) * share, delay, ear); });
+    }
+    if (front) for (size_t i = 0; i < rings.size(); ++i) for (int k = 1; k <= top; ++k) out[(size_t) k] += perRing[i][(size_t) k] * rings[i].v[(size_t) k];
+    for (int k = 1; k <= top; ++k) out[(size_t) k] = (out[(size_t) k] + edge[(size_t) k] * total[(size_t) k] * sideways[(size_t) k]) * motion[(size_t) k] * airDensity;
+    if (cab.open > 0.005)
+    {
+        std::fill (g.begin(), g.end(), 0.0);
+        if (! front) hear (g, top, hz, Vec3 { 0, 0, -cab.depth } - p, 0, 1, delay, ear);
+        outline (cab, {}, sides, [&] (Vec3 e, double share, double r) { if (! front) e.z = -cab.depth; hear (g, top, hz, e - p, front ? r + cab.depth : r, (front ? 0.5 : -0.5) * share, delay, ear); });
+        for (int k = 1; k <= top; ++k) out[(size_t) k] += g[(size_t) k] * strength[(size_t) k] * rear[(size_t) k];
+    }
+    return out;
+}
+
+std::vector<Cpx> micFilter (const MicModel& m, double rate, int size)
+{
+    std::vector<double> db ((size_t) size / 2 + 1); for (size_t k = 0; k < db.size(); ++k) db[k] = curveAt (m.response, std::max (1.0, (double) k * rate / size)); return Fourier (size).minimumPhase (db);
+}
+
+std::vector<Cpx> CabinetModel::micSignal (const MicPlacement& p, double delay) const
+{
+    const auto& m = micModels()[(size_t) p.model]; const double a = p.angle * pi / 180;
+    auto x = at (p.at, &m, { std::sin (a), 0, -std::cos (a) }, delay, true); const auto h = micFilter (m, rate, size); for (size_t k = 0; k < x.size(); ++k) x[k] *= h[k]; return x;
+}
+}

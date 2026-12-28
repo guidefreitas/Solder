@@ -4,6 +4,7 @@
 #include "WearPage.h"
 #include "NamPage.h"
 #include "PedalsPage.h"
+#include "CabPage.h"
 
 class SolderEditor : public juce::AudioProcessorEditor, private juce::ChangeListener, private juce::Timer, public juce::FileDragAndDropTarget
 {
@@ -20,7 +21,7 @@ public:
     void loadPedal (int number, const solder::Schematic&, bool isNew);
     void focusOn (int slot);                // which circuit the Circuit and Parts pages show
     SchematicView& schematicView() { return view; }
-    WaveScope& scopeView() { return waveScope; } WearPage& wearPage() { return wear; } NamPage& namPage() { return nam; } PedalsPage& pedalPage() { return pedals; }
+    WaveScope& scopeView() { return waveScope; } WearPage& wearPage() { return wear; } NamPage& namPage() { return nam; } PedalsPage& pedalPage() { return pedals; } CabPage& cabPageView() { return cab; }
     void showScope (bool);                  // input/output scope along the bottom, on every page
 private:
     void changeListenerCallback (juce::ChangeBroadcaster*) override; void timerCallback() override; void open (CircuitSlot&, const juce::File&); void put (CircuitSlot&, const solder::Schematic&, bool isNew); void step (int); void menu (CircuitSlot&, juce::Component*); void save (CircuitSlot&, bool as); CircuitSlot& target(); void message (const juce::String&, bool isError); void exportSpiceFile (CircuitSlot&); void confirmDiscard (CircuitSlot&, std::function<void()>); void refreshFocus();

@@ -323,38 +323,3 @@ void AmpPage::paint (juce::Graphics& g)
         const float f = juce::jlimit (0.0f, 1.0f, t.watts.load() / t.maxWatts); juce::Rectangle<float> m ((float) x + 296, (float) y + 5, 7, (float) rh - 10); g.setColour (theme::grid); g.fillRect (m); g.setColour (f > 0.99f ? theme::pencil : (f > 0.85f ? theme::amber : theme::ok.darker (0.3f))); g.fillRect (m.withTop (m.getBottom() - m.getHeight() * f));
     }
 }
-
-// ------------------------------------------------------------------------------------------- Cab page
-static void setupSmall (juce::Component& p, juce::Slider& s, juce::Label& l, const juce::String& t, const juce::String& suffix) { s.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag); s.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 80, 18); s.setTextValueSuffix (suffix); s.setTitle (t); l.setText (t, juce::dontSendNotification); l.setFont (theme::font (15, 500)); l.setJustificationType (juce::Justification::centred); p.addAndMakeVisible (s); p.addAndMakeVisible (l); }
-CabPage::CabPage (SolderProcessor& p) : proc (p), onA (p.params, "cab", on), lA (p.params, "cabLevel", level), loA (p.params, "lowCut", low), hiA (p.params, "highCut", high)
-{
-    addAndMakeVisible (on); addAndMakeVisible (pick); addAndMakeVisible (open); setupSmall (*this, low, lowL, "Low cut", " Hz"); setupSmall (*this, high, highL, "High cut", " Hz"); setupSmall (*this, level, levelL, "Level", " dB");
-    pick.setTitle ("Cabinet"); pick.onChange = [this] { const int i = pick.getSelectedId(); if (i >= 1 && i <= (int) Cabinet::builtInNames().size() && i - 1 != proc.cab.builtInIndex()) { proc.cab.useBuiltIn (i - 1); error.clear(); refresh(); } };
-    open.onClick = [this] { chooser = std::make_unique<juce::FileChooser> ("Choose a cabinet impulse response", juce::File(), "*.wav;*.aif;*.aiff;*.flac"); chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [this] (auto& c) { if (c.getResult().existsAsFile()) load (c.getResult()); }); };
-    refresh();
-}
-void CabPage::load (const juce::File& f) { const auto r = proc.cab.loadFile (f); error = r.failed() ? r.getErrorMessage() : juce::String(); refresh(); }
-bool CabPage::isInterestedInFileDrag (const juce::StringArray& f) { return f.size() == 1 && juce::File (f[0]).hasFileExtension ("wav;aif;aiff;flac"); }
-void CabPage::filesDropped (const juce::StringArray& f, int, int) { over = false; load (juce::File (f[0])); }
-void CabPage::refresh()
-{
-    pick.clear (juce::dontSendNotification); int id = 1; for (auto& n : Cabinet::builtInNames()) pick.addItem (n, id++); if (proc.cab.builtInIndex() < 0) { pick.addSeparator(); pick.addItem (proc.cab.name(), 100); pick.setSelectedId (100, juce::dontSendNotification); } else pick.setSelectedId (proc.cab.builtInIndex() + 1, juce::dontSendNotification);
-    curve.clear(); auto& ir = proc.cab.ir(); const double sr = proc.cab.irRate(); const int n = juce::jmin (ir.getNumSamples(), (int) (sr * 0.25)); const float* d = ir.getReadPointer (0);
-    for (float f = 30; f < juce::jmin (18000.0, sr * 0.49); f *= 1.02f) { const double w = 2 * juce::MathConstants<double>::pi * f / sr, cw = std::cos (w), sw = std::sin (w); double c = 1, q = 0, re = 0, im = 0; for (int i = 0; i < n; ++i) { re += d[i] * c; im += d[i] * q; const double t = c * cw - q * sw; q = q * cw + c * sw; c = t; } curve.push_back ({ f, (float) (10 * std::log10 (re * re + im * im + 1e-12)) }); }
-    repaint();
-}
-void CabPage::resized()
-{
-    auto r = getLocalBounds().reduced (24, 20); auto top = r.removeFromTop (32); on.setBounds (top.removeFromLeft (140)); pick.setBounds (top.removeFromLeft (juce::jmin (360, top.getWidth() - 220))); top.removeFromLeft (12); open.setBounds (top.removeFromLeft (200)); r.removeFromTop (16);
-    auto bottom = r.removeFromBottom (130); r.removeFromBottom (12); plot = r; const int w = 130; auto k = bottom.withSizeKeepingCentre (w * 3, bottom.getHeight()); for (auto pr : { std::pair<juce::Slider*, juce::Label*> { &low, &lowL }, { &high, &highL }, { &level, &levelL } }) { auto c = k.removeFromLeft (w); pr.second->setBounds (c.removeFromTop (20)); pr.first->setBounds (c.reduced (10, 0)); }
-}
-void CabPage::paint (juce::Graphics& g)
-{
-    g.fillAll (theme::enamel); auto p = plot.toFloat(); g.setColour (theme::paper); g.fillRect (p); auto in = p.reduced (46, 30).withTrimmedTop (16); const float l0 = std::log (30.0f), l1 = std::log (18000.0f); auto X = [&] (float f) { return in.getX() + (std::log (f) - l0) / (l1 - l0) * in.getWidth(); }; auto Y = [&] (float db) { return juce::jmap (juce::jlimit (-42.0f, 15.0f, db), -42.0f, 15.0f, in.getBottom(), in.getY()); };
-    g.setFont (theme::font (13)); for (float f : { 50.f, 100.f, 200.f, 500.f, 1000.f, 2000.f, 5000.f, 10000.f }) { g.setColour (theme::grid); g.drawVerticalLine ((int) X (f), in.getY(), in.getBottom()); g.setColour (theme::inkSoft); g.drawText (f >= 1000 ? juce::String (juce::roundToInt (f / 1000)) + " kHz" : juce::String ((int) f), juce::Rectangle<float> (60, 16).withCentre ({ X (f), in.getBottom() + 12 }), juce::Justification::centred); }
-    for (int db = -40; db <= 10; db += 10) { g.setColour (theme::grid); g.drawHorizontalLine ((int) Y ((float) db), in.getX(), in.getRight()); g.setColour (theme::inkSoft); g.drawText (juce::String (db), juce::Rectangle<float> (40, 16).withPosition (in.getX() - 44, Y ((float) db) - 8), juce::Justification::centredRight); }
-    juce::Path c; bool first = true; for (auto& q : curve) { const juce::Point<float> t (X (q.x), Y (q.y)); if (first) c.startNewSubPath (t); else c.lineTo (t); first = false; } g.setColour (theme::ink); g.saveState(); g.reduceClipRegion (in.toNearestInt()); g.strokePath (c, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved)); g.restoreState();
-    g.setFont (theme::font (17, 600)); g.drawText (proc.cab.name(), p.reduced (14, 8).withHeight (22), juce::Justification::centredLeft); g.setFont (theme::font (13.5f)); g.setColour (theme::inkSoft); g.drawText ("Frequency response, dB", p.reduced (14, 8).withHeight (22), juce::Justification::centredRight);
-    if (error.isNotEmpty()) { g.setColour (theme::pencil); g.setFont (theme::font (15, 500)); g.drawText (error, p.reduced (14, 8).withTrimmedTop (24).withHeight (20), juce::Justification::centredLeft); }
-    if (over) { g.setColour (theme::blue.withAlpha (0.15f)); g.fillRect (p); g.setColour (theme::blue); g.drawRect (p, 2); g.setFont (theme::font (20, 600)); g.drawText ("Drop to load this impulse response", p, juce::Justification::centred); }
-}

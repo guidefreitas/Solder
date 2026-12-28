@@ -1,38 +1,67 @@
-// Cabinet section: impulse-response convolution, tone trims, three synthesised starter cabs, user IR files.
+// Cabinet section: two close microphones on a modelled cabinet, a room microphone, and an impulse response, each a mixer strip.
+// The acoustics (core/CabSim.h, core/RoomSim.h) run on a background thread and hand over impulse responses; playing them is plain convolution.
 #pragma once
 #include <juce_dsp/juce_dsp.h>
 #include <juce_audio_formats/juce_audio_formats.h>
+#include <juce_events/juce_events.h>
+#include "../core/RoomSim.h"
 
-class Cabinet
+/** Everything the impulse responses depend on. */
+struct CabSettings
+{
+    struct Mic { bool on = false; solder::MicPlacement place; bool operator== (const Mic& o) const { return on == o.on && place.model == o.place.model && place.at.x == o.place.at.x && place.at.y == o.place.at.y && place.at.z == o.place.at.z && place.angle == o.place.angle; } };
+    solder::CabinetSpec cab; std::array<Mic, 2> mics; bool align = false, roomOn = false; solder::RoomSpec room;
+    bool operator== (const CabSettings&) const = default;
+};
+
+class Cabinet : private juce::Thread, private juce::AsyncUpdater
 {
 public:
-    struct BuiltIn { const char* name; };
-    static const std::vector<juce::String>& builtInNames();
-    /** Minimum-phase IR computed from a hand-drawn magnitude curve. Synthesised, not a measurement. */
-    static juce::AudioBuffer<float> makeBuiltIn (int index, double sampleRate);
+    enum Strip { micA, micB, room, ir, numStrips };
+    struct Channel { bool on = false, solo = false, invert = false; float level = 0, pan = 0; };       // dB, -1..1
+    using Mix = std::array<Channel, numStrips>;
 
-    void prepare (const juce::dsp::ProcessSpec&);
-    void reset() { conv.reset(); for (auto& f : lo) f.reset(); for (auto& f : hi) f.reset(); }
-    void process (juce::AudioBuffer<float>& stereo, int n, float lowCutHz, float highCutHz) noexcept;
+    Cabinet(); ~Cabinet() override;
+    /** Not while process() runs. Builds what's missing right away, so the first block already has it. */
+    void prepare (const juce::dsp::ProcessSpec&, const CabSettings&);
+    /** in: one channel. out: stereo, replaced. */
+    void process (const float* in, juce::AudioBuffer<float>& out, int n, const Mix&, float lowCutHz, float highCutHz) noexcept;
+    std::array<std::atomic<float>, numStrips> peaks {};
 
     // Message thread
-    void useBuiltIn (int index);
+    void update (const CabSettings&);                                // starts a new calculation if anything changed, also before audio runs
+    bool busy() const { return working.load(); }
+    std::function<void()> onNew;                                     // new responses are ready to show
+
+    // The impulse response strip: a file, or one of three older hand-drawn curves
+    static const std::vector<juce::String>& curveNames();
+    static juce::AudioBuffer<float> makeCurve (int index, double sampleRate);      // minimum phase; synthesised, not a measurement
+    void useCurve (int index);
     juce::Result loadFile (const juce::File&);
     juce::Result loadMemory (const juce::MemoryBlock& fileBytes, const juce::String& name);
-    juce::String name() const { return title; }
-    int builtInIndex() const { return builtIn; }                     // -1 when a file is loaded
+    juce::String irName() const { return title; }
+    int curveIndex() const { return curve; }                         // -1 when a file is loaded
     const juce::MemoryBlock& fileData() const { return bytes; }
-    const juce::AudioBuffer<float>& ir() const { return shownIR; }
-    double irRate() const { return shownRate; }
+
+    /** What the page draws. Responses are at showHz(i); the room's is averaged over a sixth of an octave. */
+    static constexpr int showPoints = 240; static double showHz (int i) { return 30.0 * std::pow (600.0, i / (showPoints - 1.0)); }
+    struct Shown { std::array<std::vector<std::complex<float>>, numStrips> response; std::vector<float> roomDecay; solder::RoomFacts facts; double litres = 0, resonance = 0; };       // roomDecay: energy left in dB, every 10 ms
+    Shown shown() const { const juce::ScopedLock l (showLock); return show; }
 
 private:
-    void apply (juce::AudioBuffer<float> ir, double rate);
-    static void normalise (juce::AudioBuffer<float>&, double rate);
-    juce::dsp::Convolution conv { juce::dsp::Convolution::Latency { 0 } };
-    juce::dsp::IIR::Filter<float> lo[2], hi[2];
-    float lastLo = 0, lastHi = 0;
-    double rate = 48000;
-    juce::String title; int builtIn = 0;
-    juce::MemoryBlock bytes;
-    juce::AudioBuffer<float> shownIR; double shownRate = 48000;
+    using Buffer = juce::AudioBuffer<float>;
+    void run() override; void handleAsyncUpdate() override { if (onNew) onNew(); }
+    void buildClose (const CabSettings&, double rate); void buildRoom (const CabSettings&, double rate);
+    void hand (int strip, Buffer, double rate); void applyIR (Buffer, double rate); void collect();
+    static void normalise (Buffer&, double rate); static std::vector<std::complex<float>> responseOf (const Buffer&, double rate);
+
+    struct Ready { Buffer ir; double rate; };
+    struct Player { std::unique_ptr<juce::dsp::Convolution> conv; std::atomic<Ready*> next { nullptr }, done { nullptr }; std::array<float, 2> gain {}; bool playing = false, fresh = true; };
+    juce::dsp::ConvolutionMessageQueue queue { 64 }; std::array<Player, numStrips> players; Buffer wet;
+    juce::dsp::IIR::Filter<float> lo[2], hi[2]; float lastLo = 0, lastHi = 0; double rate = 48000;
+
+    juce::CriticalSection buildLock, lock, showLock;                 // the audio thread takes none of them
+    CabSettings wanted, builtClose, builtRoom; double closeRate = 0, roomRate = 0; bool pending = false, asked = false; std::atomic<bool> working { false };
+    std::shared_ptr<const solder::CabinetModel> model; double start = 0, roomStart = 0;       // start: when the first enabled microphone hears the cabinet; roomStart: the same when the room was last built
+    Shown show; juce::String title; int curve = 0; juce::MemoryBlock bytes;
 };

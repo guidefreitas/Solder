@@ -1,7 +1,7 @@
 solder 1
 title "Vox AC30 Top Boost"
 notes "Four cathode-biased EL84s with no negative feedback, and the Top Boost treble/bass circuit in the Brilliant channel. Link channels sends the guitar into both channels, like jumpering the inputs.\n\nComponent values are from the Vox Sound AC30 Top Boost circuit diagram of February 1971. It gives 10 V across the shared cathode resistor at idle and 12.5 V at 30 W.\n\nThe Vib-Trem channel is left out. Not on the drawing, so estimated: transformer internals (T1, T2) and most of the speaker data beyond its published resistance and resonance."
-cab 1
+cab 3
 
 part IN J1 4 20 r0 rs=1k
 part NET NET 7 17 r0 value=GTR

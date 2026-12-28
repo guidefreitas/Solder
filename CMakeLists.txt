@@ -24,7 +24,7 @@ else()
 endif()
 
 # The simulation core has no dependency on JUCE.
-add_library (solder_core STATIC core/Models.cpp core/Schematic.cpp core/Circuit.cpp core/Spice.cpp core/Variation.cpp)
+add_library (solder_core STATIC core/Models.cpp core/Schematic.cpp core/Circuit.cpp core/Spice.cpp core/Variation.cpp core/CabSim.cpp core/RoomSim.cpp)
 target_include_directories (solder_core PUBLIC core)
 set_target_properties (solder_core PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_VISIBILITY_PRESET hidden)
 if (NOT MSVC)
@@ -58,7 +58,7 @@ target_include_directories (solder_nam SYSTEM PRIVATE ${SOLDER_NAM_INCLUDES})
 target_compile_options (solder_nam PRIVATE $<IF:$<CONFIG:Debug>,-O1,-O3> -w)
 set_target_properties (solder_nam PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_VISIBILITY_PRESET hidden)
 
-set (SOLDER_PLUGIN_SOURCES plugin/Engine.cpp plugin/Cabinet.cpp plugin/PluginProcessor.cpp plugin/PluginEditor.cpp plugin/SchematicView.cpp plugin/Panels.cpp plugin/WaveScope.cpp plugin/WearPage.cpp plugin/CircuitSlot.cpp plugin/PedalsPage.cpp plugin/NamPlayer.cpp plugin/NamPage.cpp $<TARGET_OBJECTS:solder_nam>)
+set (SOLDER_PLUGIN_SOURCES plugin/Engine.cpp plugin/Cabinet.cpp plugin/PluginProcessor.cpp plugin/PluginEditor.cpp plugin/SchematicView.cpp plugin/Panels.cpp plugin/WaveScope.cpp plugin/WearPage.cpp plugin/CircuitSlot.cpp plugin/PedalsPage.cpp plugin/CabPage.cpp plugin/NamPlayer.cpp plugin/NamPage.cpp $<TARGET_OBJECTS:solder_nam>)
 set (SOLDER_DEFS JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_MODAL_LOOPS_PERMITTED=0 SOLDER_VERSION="${PROJECT_VERSION}")
 
 set (SOLDER_FORMATS VST3)

@@ -1,7 +1,7 @@
 solder 1
 title "Fender Twin 5F8-A"
 notes "The 1958-60 \"high-powered\" tweed Twin: 12AY7 input, cathode-follower tone stack with a middle control, long-tailed-pair phase inverter, four 5881s, GZ34. Link channels sends the guitar into both channels, like jumpering the inputs.\n\nComponent values are from Fender's 5F8-A schematic. Factory test voltages: B+ 397 V, screens 395 V, phase inverter supply 355 V, preamp supply 295 V, first stage plates 145 V, second stage plate and follower 165 V, phase inverter plates 230 and 225 V, bias -41 V; Fender allows +/-20%.\n\nNot on the drawing, so estimated: transformer and choke internals and the bias tap voltage (V20). The speakers are two Jensen P12Ns in parallel, from published data."
-cab 1
+cab 3
 
 part IN J1 4 20 r0 rs=1k
 part NET NET 7 17 r0 value=GTR
