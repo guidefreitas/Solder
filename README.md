@@ -11,6 +11,7 @@ A guitar amp and pedal simulator that simulates the actual circuits. Every resis
 - **Live measurements.** Click any wire for its voltage and waveform, watch tube currents and dissipation, and compare input and output on a two-channel scope.
 - **Cabinet, microphones and room, calculated from acoustics.** Choose the box size, open or closed back and one to four speakers, drag two mics around in front of it, add a room mic in a room you describe, and mix them. Your own impulse responses still work, alone or in the mix.
 - **Parametric equalizer** after the cabinet: up to ten points, drawn over live spectra of the sound before and after it.
+- **Delay and reverb** after the cabinet: digital or tape echoes that follow the DAW's tempo, a plate, a hall, or a reverb impulse response of your own.
 - **Tuner** that mutes the sound while you tune.
 - **Standalone app** with three sources: your audio interface, an audio file (a real guitar DI is built in), or a signal generator.
 - **Tolerance and wear.** Real amps of the same model differ. Give every part a value within its tolerance, age it, and see which parts matter.
@@ -185,6 +186,23 @@ The settings are saved with the project, stay when you change amps, and can be a
 
 On the command line: `eq1type=1 eq1freq=800 eq1gain=-4 eq1q=1.5`, up to `eq10`. Types are 1 peak, 2 low shelf, 3 high shelf, 4 high pass, 5 low pass, 6 band pass, 7 notch; `eq1slope` is 0, 1 or 2.
 
+## Delay and reverb
+
+![The Effects page: dotted eighth tape echoes and a hall](docs/effects.png)
+
+The Effects page comes last, after the cabinet and the equalizer: first the delay, then the reverb, in stereo. Both are off in a new project and in projects saved before they existed, and the sound then passes untouched.
+
+- **Digital** repeats exactly what it hears. **Tape** loses highs and saturates a little with every repeat, wavers as much as **Wow, flutter** says, and slides in pitch when you change the time.
+- **Follow the tempo** sets the time as a note length, from 1/16 to 1/2, dotted and triplet too. The tempo comes from the DAW. In the app, or if the DAW gives none, set **Tempo** or press **Tap** in time. Without it, set the time in milliseconds, or drag the first repeat in the plot.
+- **Ping-pong** sends the repeats left and right in turn. **Low cut** and **High cut** act on every repeat, so each one is thinner than the last.
+- **Plate** is dense from the start. **Hall** has early reflections and builds up more slowly. **Decay** is the time to fall by 60 dB, and **Damping** makes the highs die sooner.
+- **Impulse response** plays a recorded reverb. Choose **Load file**, or drop a WAV, AIFF or FLAC on the page: mono, stereo, or four channels for true stereo (left to left, left to right, right to left, right to right), up to 10 seconds. It is saved inside the project, so the project still opens without the file.
+- **Mix** leaves the dry sound at full level up to 50 %, and lowers it above that. At 100 % you hear only the effect.
+
+Switching either one off lets it ring out. NAM training and exported impulse responses leave both out. Rendering to WAV includes them.
+
+On the command line: `delay=1 delayType=1 delayTime=420 delayFeedback=40 delayMix=30`, or `delaySync=1 delayNote=5 delayBpm=120` for a dotted eighth, and `reverb=1 reverbType=1 reverbDecay=2.8 reverbMix=30`. `delayType` is 0 digital or 1 tape. `reverbType` is 0 plate, 1 hall or 2 impulse response, and `reverbir=hall.wav` loads one. `delayNote` counts from 0: 1/16, 1/8 triplet, 1/16 dotted, 1/8, 1/4 triplet, 1/8 dotted, 1/4, 1/2 triplet, 1/4 dotted, 1/2.
+
 ## Tuner
 
 ![The tuner: an A string nine cents flat](docs/tuner.png)
@@ -259,7 +277,7 @@ The 5150 has no such place, so it is cut at a resistor (`split R7 R61`) and the 
 
 ## Accuracy
 
-`tests/compare_spice.py` compares the engine with ngspice; `tests/unit_tests.cpp` checks operating points against Fender's published voltages, `tests/supply_tests.cpp` checks supply sag and the Variac, and `tests/plugin_tests.cpp` tests the plugin itself: saved sessions, undo, the drawing board, bypass, sample rates and buffer sizes, cabinets, the equalizer, the tuner and damaged files. Results from the build this was shipped with:
+`tests/compare_spice.py` compares the engine with ngspice; `tests/unit_tests.cpp` checks operating points against Fender's published voltages, `tests/supply_tests.cpp` checks supply sag and the Variac, and `tests/plugin_tests.cpp` tests the plugin itself: saved sessions, undo, the drawing board, bypass, sample rates and buffer sizes, cabinets, the equalizer, the delay and reverb, the tuner and damaged files. Results from the build this was shipped with:
 
 - Against ngspice at 96 kHz: 0.004 to 0.02 % RMS error for 110 to 440 Hz tones, clean to fully driven; 1.5 % for a 3 kHz tone in heavy overdrive (0.34 % at 192 kHz).
 - JCM800, AC30, 5F8-A and S.I.R. amps against ngspice at 96 kHz: 0.001 to 0.07 % RMS error (220 or 330 Hz tones).
@@ -294,6 +312,7 @@ Known limits:
 - The cabinets are models, not measurements, and haven't been compared with recordings. The speaker models are corrected by up to about 10 dB towards typical published curves, and the microphone curves are drawn by hand from memory of the makers' charts. They are not data for one speaker or microphone. A good measured IR may still sound more real.
 - The room is an empty box with flat walls, and a microphone doesn't disturb the sound around it.
 - Two close mics and a stereo room mic in a large, bright room take about 2.5 % of a core at 48 kHz on the test machine, and 15 % at 192 kHz. With 64-sample buffers at 192 kHz single buffers can still take 70 % of the time there is, before the amp is added; use 256 there.
+- The delay and reverb take at most 0.6 % of a core at 48 kHz each on the test machine, and a 3-second stereo impulse response about 2 %. At 96 kHz with 64-sample buffers, a single buffer of a long impulse response can take more than half of the time there is; use a larger buffer there. The tape delay and the reverbs aren't models of particular units.
 - Not modelled: switching on from cold, wall outlets that sag, transformer hysteresis, tube noise, even harmonics from a speaker's long low-note travel, the half-frequency tones some speakers make, a speaker coil whose inductance changes as it moves, a magnet that warms up over a long set.
 
 ## Files

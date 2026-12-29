@@ -29,7 +29,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout SolderProcessor::layout()
     }
     addCabinetParameters (l);
     l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID ("autoLevel", 1), "Automatic input level", false));
-    addEqParameters (l);
+    addEqParameters (l); addEffectParameters (l);
     l.add (std::make_unique<F> (juce::ParameterID ("variac", 1), "Variac", R (60, 140, 1), (float) AmpEngine::nominalMains, juce::AudioParameterFloatAttributes().withLabel ("V").withStringFromValueFunction ([] (float v, int) { return juce::String (juce::roundToInt (v)); })));
     return l;
 }
@@ -75,6 +75,30 @@ void SolderProcessor::addEqParameters (juce::AudioProcessorValueTreeState::Param
         l.add (std::make_unique<juce::AudioParameterChoice> (id ("slope"), n + "slope", juce::StringArray { "12 dB/octave", "24 dB/octave", "48 dB/octave" }, 0));
     }
 }
+
+void SolderProcessor::addEffectParameters (juce::AudioProcessorValueTreeState::ParameterLayout& l)
+{
+    using F = juce::AudioParameterFloat; using R = juce::NormalisableRange<float>; using A = juce::AudioParameterFloatAttributes;
+    auto num = [&l] (const char* id, const char* name, R r, float def, const char* unit, int places) { l.add (std::make_unique<F> (juce::ParameterID (id, 1), name, r, def, A().withLabel (unit).withStringFromValueFunction ([places] (float v, int) { return places == 0 ? juce::String (juce::roundToInt (v)) : juce::String (v, places); }))); };
+    auto flag = [&l] (const char* id, const char* name, bool def) { l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID (id, 1), name, def)); };
+    auto pick = [&l] (const char* id, const char* name, const juce::StringArray& c, int def) { l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID (id, 1), name, c, def)); };
+    juce::StringArray notes; for (auto* n : DelaySettings::noteNames) notes.add (n);
+    flag ("delay", "Delay", false); pick ("delayType", "Delay type", { "Digital", "Tape" }, 0); flag ("delaySync", "Delay follows tempo", false); pick ("delayNote", "Delay note", notes, 6); num ("delayTime", "Delay time", R (20, 2000, 1, 0.5f), 380, "ms", 0); num ("delayBpm", "Delay tempo", R (40, 240, 0.1f), 120, "BPM", 1);
+    num ("delayFeedback", "Delay feedback", R (0, 100, 1), 35, "%", 0); num ("delayMix", "Delay mix", R (0, 100, 1), 25, "%", 0); flag ("delayPing", "Delay ping-pong", false); num ("delayWow", "Tape wow and flutter", R (0, 100, 1), 40, "%", 0); num ("delayLow", "Delay low cut", R (20, 1000, 1, 0.4f), 120, "Hz", 0); num ("delayHigh", "Delay high cut", R (1000, 19000, 1, 0.5f), 6000, "Hz", 0);
+    flag ("reverb", "Reverb", false); pick ("reverbType", "Reverb type", { "Plate", "Hall", "Impulse response" }, 0); num ("reverbDecay", "Reverb decay", R (0.3f, 12, 0.01f, 0.4f), 1.8f, "s", 2); num ("reverbPre", "Reverb pre-delay", R (0, 250, 1, 0.6f), 20, "ms", 0); num ("reverbDamp", "Reverb damping", R (0, 100, 1), 40, "%", 0);
+    num ("reverbLow", "Reverb low cut", R (20, 1000, 1, 0.4f), 150, "Hz", 0); num ("reverbHigh", "Reverb high cut", R (1000, 19000, 1, 0.5f), 9000, "Hz", 0); num ("reverbWidth", "Reverb width", R (0, 100, 1), 100, "%", 0); num ("reverbMix", "Reverb mix", R (0, 100, 1), 20, "%", 0);
+}
+
+DelaySettings SolderProcessor::delaySettings() const noexcept
+{
+    DelaySettings s; s.on = pd.on->load() > 0.5f; s.type = juce::roundToInt (pd.type->load()); s.seconds = pd.sync->load() > 0.5f ? DelaySettings::noteSeconds (juce::roundToInt (pd.note->load()), tempo()) : pd.time->load() * 0.001; s.feedback = pd.feedback->load() * 0.01; s.mix = pd.mix->load() * 0.01; s.ping = pd.ping->load() > 0.5f; s.wow = pd.wow->load() * 0.01; s.lowCut = pd.low->load(); s.highCut = pd.high->load(); return s;
+}
+ReverbSettings SolderProcessor::reverbSettings() const noexcept
+{
+    ReverbSettings s; s.on = pv.on->load() > 0.5f; s.type = juce::roundToInt (pv.type->load()); s.decay = pv.decay->load(); s.pre = pv.pre->load() * 0.001; s.damp = pv.damp->load() * 0.01; s.lowCut = pv.low->load(); s.highCut = pv.high->load(); s.width = pv.width->load() * 0.01; s.mix = pv.mix->load() * 0.01; return s;
+}
+double SolderProcessor::effectsTail() const { const auto r = reverbSettings(); return delaySettings().tail() + (! r.on ? 0.0 : r.pre + (r.type == ReverbSettings::impulse ? reverb.impulseSeconds() : r.decay)); }
+juce::Result SolderProcessor::loadReverbIR (const juce::File& f) { const auto r = reverb.loadFile (f); if (r.wasOk()) { set ("reverbType", ReverbSettings::impulse); set ("reverb", 1); } return r; }
 
 Equalizer::Bands SolderProcessor::eqBands() const noexcept
 {
@@ -164,6 +188,8 @@ SolderProcessor::SolderProcessor()
     pc.rw = raw ("roomWidth"); pc.rl = raw ("roomLength"); pc.rh = raw ("roomHeight"); pc.floor = raw ("roomFloor"); pc.walls = raw ("roomWalls"); pc.ceiling = raw ("roomCeiling"); pc.panels = raw ("roomPanels"); pc.thickness = raw ("roomThickness"); pc.traps = raw ("roomTraps"); pc.diffusers = raw ("roomDiffusers");
     pc.cabX = raw ("roomCabX"); pc.cabY = raw ("roomCabY"); pc.micX = raw ("roomMicX"); pc.micY = raw ("roomMicY"); pc.micH = raw ("roomMicHeight"); pc.mic3 = raw ("roomMicType"); pc.stereo = raw ("roomStereo");
     pEq = raw ("eq"); pEqLevel = raw ("eqLevel"); for (int i = 0; i < Equalizer::numBands; ++i) pe[(size_t) i] = { raw (eqId (i, "type")), raw (eqId (i, "on")), raw (eqId (i, "freq")), raw (eqId (i, "gain")), raw (eqId (i, "q")), raw (eqId (i, "slope")) };
+    pd = { raw ("delay"), raw ("delayType"), raw ("delaySync"), raw ("delayNote"), raw ("delayTime"), raw ("delayBpm"), raw ("delayFeedback"), raw ("delayMix"), raw ("delayPing"), raw ("delayWow"), raw ("delayLow"), raw ("delayHigh") };
+    pv = { raw ("reverb"), raw ("reverbType"), raw ("reverbDecay"), raw ("reverbPre"), raw ("reverbDamp"), raw ("reverbLow"), raw ("reverbHigh"), raw ("reverbWidth"), raw ("reverbMix") };
     slots[0] = std::make_unique<CircuitSlot> (0, std::vector<KnobParameter*> (knobParams.begin(), knobParams.end()), nullptr);
     for (int d = 0; d < numPedals; ++d) { auto b = pedalParams.begin() + d * pedalKnobs; slots[(size_t) d + 1] = std::make_unique<CircuitSlot> (d + 1, std::vector<KnobParameter*> (b, b + pedalKnobs), pedalOn[(size_t) d]); }
     for (auto& q : slots) { q->onChange = [this] { sendChangeMessage(); }; q->onLatency = [this] { setLatencySamples (chainLatency()); }; q->onRename = [this] { updateHostDisplay (ChangeDetails().withParameterInfoChanged (true)); }; }
@@ -226,7 +252,7 @@ void SolderProcessor::prepareToPlay (double rate, int block)
 {
     amp().engine.setCabinet (cabSettings().cab); hostRate = rate; hostBlock = block; offline = isNonRealtime(); for (auto& q : slots) q->prepare (rate, block, qualityFor (*q)); meter.reset(); preparedAt = juce::Time::getMillisecondCounter();
     work.setSize (2, block); side.setSize (3, block); dry.setSize (2, block); for (auto& q : past) q.fill (0); bypassed = pBypass->load() > 0.5f ? 1.0f : 0.0f; nam.prepare (rate, block);
-    cab.prepare ({ rate, (juce::uint32) block, 2 }, cabSettings()); eq.prepare (rate);
+    cab.prepare ({ rate, (juce::uint32) block, 2 }, cabSettings()); eq.prepare (rate); delay.prepare (rate); reverb.prepare (rate);
     level.prepare (rate); inGain.reset (rate, 0.02); outGain.reset (rate, 0.02);
     inGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pIn->load())); outGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
     if (juce::MessageManager::existsAndIsCurrentThread()) for (auto& q : slots) q->engine.finishNow();        // so the delay reported below is this circuit's, also for the first render
@@ -311,12 +337,13 @@ void SolderProcessor::processBlock (juce::AudioBuffer<float>& b, juce::MidiBuffe
 
     tuner.listen (b, inCh, total);
     float pkIn = 0, pkOut = 0, pkRaw = 0; const auto points = eqBands();
+    { double bpm = 0; if (auto* h = getPlayHead()) if (const auto at = h->getPosition()) if (const auto t = at->getBpm(); t && std::isfinite (*t) && *t > 1) bpm = *t; hostTempo = bpm; } const auto echo = delaySettings(); const auto space = reverbSettings();
     for (int pos = 0; pos < total;)
     {
         const int n = juce::jmin (total - pos, work.getNumSamples());
         float* m = work.getWritePointer (0);
         for (int c = 0; c < 2; ++c) { const float* x = b.getReadPointer (juce::jmin (c, inCh - 1), pos); float* d = dry.getWritePointer (c); auto& q = past[(size_t) c]; for (int i = 0; i < n; ++i) { const int at = (pastPos + i) & 511; q[(size_t) at] = x[i]; d[i] = q[(size_t) ((at - late0) & 511)]; } } pastPos = (pastPos + n) & 511;
-        if (wantBypass == 1.0f && bypassed == 1.0f) { cab.rest(); eq.rest(); for (int c = 0; c < outCh; ++c) b.copyFrom (c, pos, dry, juce::jmin (c, 1), 0, n); pos += n; continue; }
+        if (wantBypass == 1.0f && bypassed == 1.0f) { cab.rest(); eq.rest(); delay.rest(); reverb.rest(); for (int c = 0; c < outCh; ++c) b.copyFrom (c, pos, dry, juce::jmin (c, 1), 0, n); pos += n; continue; }
         juce::FloatVectorOperations::copy (m, b.getReadPointer (0, pos), n);
         if (inCh > 1) { juce::FloatVectorOperations::add (m, b.getReadPointer (1, pos), n); juce::FloatVectorOperations::multiply (m, 0.5f, n); }
         for (int i = 0; i < n; ++i) { const float x = std::isfinite (m[i]) ? m[i] : 0.0f; pkRaw = juce::jmax (pkRaw, std::abs (x)); m[i] = levelling ? level.process (juce::jlimit (-16.0f, 16.0f, x), autoVolts / voltsAtFullScale) : juce::jlimit (-16.0f, 16.0f, x * inGain.getNextValue()); pkIn = juce::jmax (pkIn, std::abs (m[i])); waves.put (0, i, m[i] * voltsAtFullScale); }
@@ -345,6 +372,7 @@ void SolderProcessor::processBlock (juce::AudioBuffer<float>& b, juce::MidiBuffe
         }
         auto tap = [&] (int ch) { for (int c = 0; c < 2; ++c) { const float* d = work.getReadPointer (c); for (int i = 0; i < n; ++i) eqWaves.put (ch + c, i, d[i]); } };
         tap (0); eq.process (work.getWritePointer (0), work.getWritePointer (1), n, points, eqOn(), pEqLevel->load()); tap (2); eqWaves.advance (n);
+        delay.process (work.getWritePointer (0), work.getWritePointer (1), n, echo); reverb.process (work.getWritePointer (0), work.getWritePointer (1), n, space);
         for (int i = 0; i < n; ++i)
         {
             const float g = outGain.getNextValue();
@@ -371,6 +399,7 @@ void SolderProcessor::getStateInformation (juce::MemoryBlock& mb)
     t.setProperty ("cabBuiltIn", cab.curveIndex(), nullptr);
     if (nam.loaded()) { juce::MemoryOutputStream z; { juce::GZIPCompressorOutputStream gz (z, 9); gz << nam.json(); } t.setProperty ("namName", nam.info.name, nullptr); t.setProperty ("namFile", nam.info.file.getFullPathName(), nullptr); t.setProperty ("namData", juce::Base64::toBase64 (z.getData(), z.getDataSize()), nullptr); t.setProperty ("namLite", nam.isLite(), nullptr); t.setProperty ("namRegion", nam.region.load(), nullptr); }
     if (cab.curveIndex() < 0) { t.setProperty ("cabName", cab.irName(), nullptr); t.setProperty ("cabData", juce::Base64::toBase64 (cab.fileData().getData(), cab.fileData().getSize()), nullptr); }
+    if (reverb.loaded()) { t.setProperty ("reverbIRName", reverb.name(), nullptr); t.setProperty ("reverbIRData", reverb.savedText(), nullptr); }
     if (auto xml = t.createXml()) copyXmlToBinary (*xml, mb);
 }
 
@@ -380,10 +409,10 @@ void SolderProcessor::setStateInformation (const void* d, int size)
     if (xml == nullptr) return;
     auto t = juce::ValueTree::fromXml (*xml);
     if (! t.hasType (params.state.getType())) return;
-    const juce::String ampText = t["amp"], cabData = t["cabData"], cabName = t["cabName"], namData = t["namData"], namName = t["namName"], namFile = t["namFile"]; const bool namLite = t["namLite"]; const int namRegion = t.getProperty ("namRegion", -1); const int bi = t.getProperty ("cabBuiltIn", 0);
+    const juce::String ampText = t["amp"], cabData = t["cabData"], cabName = t["cabName"], namData = t["namData"], namName = t["namName"], namFile = t["namFile"], verbData = t["reverbIRData"], verbName = t["reverbIRName"]; const bool namLite = t["namLite"]; const int namRegion = t.getProperty ("namRegion", -1); const int bi = t.getProperty ("cabBuiltIn", 0);
     auto asFile = [&t] (const juce::String& k) { const auto p = t[juce::Identifier (k)].toString(); return juce::File::isAbsolutePath (p) ? juce::File (p) : juce::File(); };
     bool edited[numPedals + 1] = { t["ampModified"] }; const auto ampPath = asFile ("ampFile"); juce::String text[numPedals]; juce::File path[numPedals]; for (int i = 0; i < numPedals; ++i) { const juce::String k = "pedal" + juce::String (i + 1); text[i] = t[juce::Identifier (k)].toString(); path[i] = asFile (k + "File"); t.removeProperty (k, nullptr); t.removeProperty (k + "File", nullptr); edited[i + 1] = t[juce::Identifier (k + "Modified")]; t.removeProperty (k + "Modified", nullptr); }
-    for (auto* p : { "amp", "ampFile", "ampModified", "cabBuiltIn", "cabName", "cabData", "namName", "namFile", "namData", "namLite", "namRegion" }) t.removeProperty (p, nullptr);
+    for (auto* p : { "amp", "ampFile", "ampModified", "cabBuiltIn", "cabName", "cabData", "reverbIRName", "reverbIRData", "namName", "namFile", "namData", "namLite", "namRegion" }) t.removeProperty (p, nullptr);
     Schematic s; std::string err;
     if (Schematic::fromText (ampText.toStdString(), s, err)) { for (auto& f : factoryAmps()) if (s.splitSignal.empty() && f.amp.title == s.title) { s.splitSignal = f.amp.splitSignal; s.splitSupply = f.amp.splitSupply; }        // saved before amps could be split
         amp().setSchematic (s, CircuitSlot::newAmp); amp().clearHistory(); } amp().file = ampPath;
@@ -396,6 +425,7 @@ void SolderProcessor::setStateInformation (const void* d, int size)
     juce::MemoryOutputStream mo;
     if (bi < 0 && juce::Base64::convertFromBase64 (mo, cabData)) { if (cab.loadMemory (mo.getMemoryBlock(), cabName).failed()) cab.useCurve (0); }
     else cab.useCurve (juce::jmax (0, bi));
+    if (verbData.isEmpty() || reverb.loadText (verbData, verbName).failed()) reverb.unload();
     nam.clear(); nam.setLite (namLite); juce::MemoryOutputStream zo;
     if (namData.isNotEmpty() && juce::Base64::convertFromBase64 (zo, namData)) { juce::MemoryInputStream mi (zo.getMemoryBlock(), false); juce::GZIPDecompressorInputStream gz (mi); nam.loadData (gz.readEntireStreamAsString(), namName, juce::File::isAbsolutePath (namFile) ? juce::File (namFile) : juce::File()); if (namRegion >= 0) nam.region = namRegion; }
     for (auto& q : slots) q->modified = q->loaded() && edited[q->index];       // so choosing another amp still asks first

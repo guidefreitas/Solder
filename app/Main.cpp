@@ -83,7 +83,7 @@ public:
         constexpr int B = 512; const double sr = reader->sampleRate; p.setRateAndBufferSizeDetails (sr, B); p.prepareToPlay (sr, B);
         juce::TemporaryFile tmp (dest); juce::WavAudioFormat wav; std::unique_ptr<juce::OutputStream> os = tmp.getFile().createOutputStream(); if (os == nullptr) { error = "Couldn't write to " + dest.getFullPathName() + "."; return; }
         auto w = wav.createWriterFor (os, juce::AudioFormatWriterOptions().withSampleRate (sr).withNumChannels (2).withBitsPerSample (24)); if (w == nullptr) { error = "Couldn't create the WAV file."; return; }
-        const auto total = reader->lengthInSamples + (juce::int64) (sr * 2); juce::AudioBuffer<float> b (2, B); juce::MidiBuffer m;
+        const auto total = reader->lengthInSamples + (juce::int64) (sr * (2 + p.effectsTail())); juce::AudioBuffer<float> b (2, B); juce::MidiBuffer m;       // with room for the last repeats and the reverb
         for (juce::int64 pos = 0; pos < total; pos += B)
         {
             if (threadShouldExit()) return;
@@ -249,7 +249,7 @@ private:
     int commandLineRender()
     {
         auto a = getCommandLineParameterArray(); a.remove (a.indexOf ("--render")); auto say = [] (const juce::String& t) { std::cout << t << std::endl; return 1; };
-        if (a.size() < 2) return say ("usage: Solder --render in.wav out.wav [amp.solder or amp title] [Knob=0-10] [pedal=name or file.solder, then its knobs] [capture=amp/amp_cab/pedals/pedals_amp/all] [input=dB] [output=dB] [cab=0/1] [ir=file.wav] [cabout=file.wav, roomout=file.wav, irout=file.wav: export the cabinet, the room or both as impulse responses] [any cabinet, mic or room setting=value, such as roomon=1] [state=app-state] [tail=seconds] [exact=1] [nam=model.nam] [listen=0/1/2] [lite=1]");
+        if (a.size() < 2) return say ("usage: Solder --render in.wav out.wav [amp.solder or amp title] [Knob=0-10] [pedal=name or file.solder, then its knobs] [capture=amp/amp_cab/pedals/pedals_amp/all] [input=dB] [output=dB] [cab=0/1] [ir=file.wav] [cabout=file.wav, roomout=file.wav, irout=file.wav: export the cabinet, the room or both as impulse responses] [reverbir=file.wav] [any cabinet, mic, room, EQ, delay or reverb setting=value, such as roomon=1] [state=app-state] [tail=seconds] [exact=1] [nam=model.nam] [listen=0/1/2] [lite=1]");
         auto path = [] (const juce::String& t) { return juce::File::getCurrentWorkingDirectory().getChildFile (t); };
         std::unique_ptr<juce::AudioFormatReader> r (a[0] == "demo" ? host->formats.createReaderFor (std::make_unique<juce::MemoryInputStream> (BinaryData::demo_riff_flac, (size_t) BinaryData::demo_riff_flacSize, false)) : host->formats.createReaderFor (path (a[0]))); if (r == nullptr) return say ("Can't read " + a[0]);
         auto& p = host->processor; std::vector<std::pair<Cabinet::Export, juce::String>> exports; double tail = 1; bool exact = false; int current = 0, used = 0; juce::String capture;      // current: the circuit that knob settings go to, the amp until a pedal is added
@@ -272,6 +272,7 @@ private:
             else if (k == "tail") tail = v.getDoubleValue();
             else if (k == "irout") exports.push_back ({ Cabinet::Export::all, v }); else if (k == "cabout") exports.push_back ({ Cabinet::Export::close, v }); else if (k == "roomout") exports.push_back ({ Cabinet::Export::room, v });      // written once every setting is known
             else if (k == "ir") { const auto res = p.loadIR (path (v)); if (res.failed()) return say (res.getErrorMessage()); }
+            else if (k == "reverbir") { const auto res = p.loadReverbIR (path (v)); if (res.failed()) return say (res.getErrorMessage()); }
             else if (auto* q = p.params.getParameter (k)) q->setValueNotifyingHost (q->convertTo0to1 (v.getFloatValue()));
             else { bool ok = false; for (auto* q : p.slot (current).knobs) if (q->getLabelOnly().equalsIgnoreCase (k)) { q->setValueNotifyingHost (v.getFloatValue() / 10.0f); ok = true; } if (! ok) return say (p.slot (current).title() + " has no control called " + k); }
         }
@@ -279,7 +280,7 @@ private:
         {
             if (! juce::StringArray { "amp", "amp_cab", "pedals", "pedals_amp", "all" }.contains (capture)) return say ("capture has to be amp, amp_cab, pedals, pedals_amp or all");
             if (! capture.startsWith ("p") && capture != "all") for (int i = 0; i < SolderProcessor::numPedals; ++i) p.pedal (i).clear(); else if (! p.anyPedalOn()) return say ("No pedal is switched on.");
-            p.pedalsOnly = capture == "pedals"; p.mixAmp = true; p.params.getParameter ("cab")->setValueNotifyingHost (capture == "amp_cab" || capture == "all" ? 1.0f : 0.0f); p.set ("roomon", 0); p.set ("autoLevel", 0); p.set ("eq", 0);        // a model needs one fixed input level, and a NAM model can't hold a room's long decay. The equalizer plays after a model too, so it would count twice
+            p.pedalsOnly = capture == "pedals"; p.mixAmp = true; p.params.getParameter ("cab")->setValueNotifyingHost (capture == "amp_cab" || capture == "all" ? 1.0f : 0.0f); p.set ("roomon", 0); p.set ("autoLevel", 0); p.set ("eq", 0); p.set ("delay", 0); p.set ("reverb", 0);        // a model needs one fixed input level, and a NAM model can't hold a room's long decay. The equalizer, the delay and the reverb play after a model too, so they would count twice
         }
         constexpr int B = 512; const double sr = r->sampleRate; for (auto& [what, to] : exports) { const auto res = p.exportIR (what, path (to), sr); if (res.failed()) return say (res.getErrorMessage()); }
         p.setNonRealtime (true); p.setRateAndBufferSizeDetails (sr, B); p.prepareToPlay (sr, B); for (int i = 0; i <= SolderProcessor::numPedals; ++i) if (p.slot (i).loaded()) for (auto& d : p.slot (i).engine.diagnostics()) say (p.slot (i).title() + ": " + juce::String::fromUTF8 (d.message.c_str()));
@@ -313,7 +314,9 @@ private:
                 e.cabPageView().refresh(); shot ("4-room"); e.cabPageView().showRoom (false); auto& q = e.eqPageView(); e.showPage (SolderEditor::eqPage); shot ("4-eq-empty");
                 q.add (EqBand::highPass, 75); p.set (SolderProcessor::eqId (0, "slope"), 1); q.add (EqBand::lowPass, 9000); q.add (EqBand::lowShelf, 150, 3); q.add (EqBand::peak, 420, -5.5); q.add (EqBand::peak, 2600, 4.5);
                 if (std::unique_ptr<juce::AudioFormatReader> riff { host->formats.createReaderFor (std::make_unique<juce::MemoryInputStream> (BinaryData::demo_riff_flac, (size_t) BinaryData::demo_riff_flacSize, false)) }) { juce::AudioBuffer<float> b (2, 512); juce::MidiBuffer m; for (int k = 0; k < 220; ++k) { b.clear(); riff->read (&b, 0, 512, k * 512, true, false); p.processBlock (b, m); if (k > 120 && k % 3 == 0) q.curve().analyse(); } }
-                q.refresh(); shot ("4-eq"); for (int i = 0; i < 5; ++i) q.remove (i); load (1); e.showPage (SolderEditor::ampPage); main->bar.setSource (Source::file);
+                q.refresh(); shot ("4-eq"); for (int i = 0; i < 5; ++i) q.remove (i);
+                e.showPage (SolderEditor::effectsPage); shot ("4-effects-off"); for (auto* id : { "delay", "delaySync", "delayPing", "reverb" }) p.set (id, 1); p.set ("delayType", 1); p.set ("delayNote", 5); p.set ("reverbType", 1); p.set ("reverbDecay", 2.8f); feed(); e.effectsPageView().refresh(); shot ("4-effects");
+                { juce::Random rnd (4); juce::AudioBuffer<float> ir (2, 72000); for (int c = 0; c < 2; ++c) for (int i = 0; i < 72000; ++i) ir.setSample (c, i, (rnd.nextFloat() - 0.5f) * std::exp (-(float) i / 9000.0f)); const auto f = juce::File::createTempFile (".wav"); Cabinet::writeWav (f, ir, 48000); p.loadReverbIR (f); f.deleteFile(); } e.effectsPageView().refresh(); shot ("4-effects-ir"); for (auto* id : { "delay", "delaySync", "delayPing", "reverb", "delayType" }) p.set (id, 0); load (1); e.showPage (SolderEditor::ampPage); main->bar.setSource (Source::file);
             }
             else if (s == 9) { feed(); shot ("5-reverb-amp"); e.showPage (SolderEditor::circuitPage); v.zoomToFit(); }
             else if (s == 10) { feed(); shot ("6-reverb-circuit"); load (2); }

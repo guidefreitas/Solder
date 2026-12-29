@@ -427,6 +427,104 @@ static void equalizerPage()
     });
 }
 
+// Plays an impulse through an effect and returns what comes back, in blocks of changing size
+template <class Effect, class Settings> static juce::AudioBuffer<float> echoOf (Effect& e, const Settings& s, int n, float left = 1, float right = 1)
+{
+    juce::ScopedNoDenormals nd; juce::AudioBuffer<float> b (2, n); b.clear(); b.setSample (0, 0, left); b.setSample (1, 0, right); juce::Random rnd (3); for (int pos = 0; pos < n;) { const int m = juce::jmin (n - pos, 1 + rnd.nextInt (600)); e.process (b.getWritePointer (0) + pos, b.getWritePointer (1) + pos, m, s); pos += m; } return b;
+}
+static double energy (const juce::AudioBuffer<float>& b, int c, int from, int to) { double e = 0; for (int i = juce::jmax (0, from); i < juce::jmin (to, b.getNumSamples()); ++i) e += juce::square ((double) b.getSample (c, i)); return e; }
+
+static void delayRepeats()
+{
+    auto near = [] (double v, double want, double tol, const juce::String& what) { check (std::abs (v - want) < tol, what + ": " + juce::String (v, 4) + ", expected " + juce::String (want, 4)); };
+    for (double rate : { 44100.0, 96000.0 }) for (int type : { 0, 1 }) for (bool ping : { false, true })
+    {
+        DelaySettings s; s.on = true; s.type = type; s.seconds = 0.25; s.feedback = 0.5; s.mix = 0.5; s.ping = ping; s.wow = 0; s.lowCut = 20; s.highCut = 19000; StereoDelay d; d.prepare (rate); auto b = echoOf (d, s, (int) (rate * 1.2)); const juce::String at = juce::String (type ? "tape" : "digital") + (ping ? " ping-pong " : " ") + juce::String (rate) + ": ";
+        check (b.getSample (0, 0) == 1 && b.getSample (1, 0) == 1, at + "the direct sound is untouched"); { Equalizer e; e.prepare (rate); Equalizer::Bands q; q[0].type = EqBand::lowPass; q[0].hz = 4000; e.process (b.getWritePointer (0), b.getWritePointer (1), b.getNumSamples(), q, true, 0); }      // below what the high cut takes away
+        double first = 0; for (int k = 1; k <= 4; ++k)
+        {
+            const int c = ping && k % 2 == 0 ? 1 : 0, mid = (int) (k * 0.25 * rate), w = (int) (0.01 * rate); double e = energy (b, c, mid - w, mid + w), when = 0; for (int i = mid - w; i < mid + w; ++i) when += i * juce::square ((double) b.getSample (c, i)) / e; near (when / rate, k * 0.25, 0.0004 * k, at + "repeat " + juce::String (k) + " in seconds"); if (ping) check (energy (b, 1 - c, mid - w, mid + w) < 1e-6 * e, at + "only on one side");
+            if (type == 0) { if (k == 1) first = e; else near (std::sqrt (e / first), std::pow (0.5, k - 1), 0.04 * std::pow (0.6, k - 1), at + "level of repeat " + juce::String (k)); }
+        }
+    }
+    near (DelaySettings::noteSeconds (5, 120), 0.375, 1e-9, "dotted eighth at 120"); near (DelaySettings::noteSeconds (6, 100), 0.6, 1e-9, "quarter at 100"); near (DelaySettings::noteSeconds (9, 20), 3, 1e-9, "too long: halved");
+    // Off: rings out, then the very same samples
+    DelaySettings s; s.on = true; s.seconds = 0.1; StereoDelay d; d.prepare (48000); echoOf (d, s, 4000); s.on = false; std::vector<float> l (48000), r (l); d.process (l.data(), r.data(), 48000, s); float tail = 0; for (float x : l) tail = juce::jmax (tail, std::abs (x)); check (tail > 0.05f, "the repeats ring out"); for (int i = 0; i < 6 && d.isRinging(); ++i) { std::fill (l.begin(), l.end(), 0.0f); d.process (l.data(), r.data(), 48000, s); } check (! d.isRinging(), "and stop"); for (size_t i = 0; i < l.size(); ++i) l[i] = r[i] = 0.3f; d.process (l.data(), r.data(), 48000, s); check (l[100] == 0.3f && r[47999] == 0.3f, "then nothing is touched");
+}
+
+static double octave (juce::AudioBuffer<float> b, double hz, double rate) { Equalizer e; e.prepare (rate); Equalizer::Bands w; w[0].type = w[1].type = EqBand::bandPass; w[0].hz = w[1].hz = hz; w[0].q = w[1].q = 1.4; e.process (b.getWritePointer (0), b.getWritePointer (1), b.getNumSamples(), w, true, 0); /* Schroeder's backward integration, from -5 to -35 dB */ const int n = b.getNumSamples(); std::vector<double> left ((size_t) n + 1, 0); for (int i = n; --i >= 0;) left[(size_t) i] = left[(size_t) i + 1] + juce::square ((double) b.getSample (0, i)) + juce::square ((double) b.getSample (1, i)); int a = -1, z = -1; for (int i = 0; i < n; ++i) { const double db = 10 * std::log10 (left[(size_t) i] / left[0] + 1e-30); if (a < 0 && db < -5) a = i; if (db < -35) { z = i; break; } } return z < 0 ? -1 : 2 * (z - a) / rate; }
+static double loudness (const juce::AudioBuffer<float>& b, double rate) { juce::dsp::FFT fft (19); double e = 0; int n = 0; for (int c = 0; c < 2; ++c) { std::vector<float> x ((size_t) 1 << 20, 0.0f); std::copy (b.getReadPointer (c), b.getReadPointer (c) + juce::jmin (b.getNumSamples(), 1 << 19), x.begin()); fft.performRealOnlyForwardTransform (x.data(), true); for (int k = (int) (150 * (1 << 19) / rate); k < (int) (4000 * (1 << 19) / rate); ++k, ++n) e += juce::square ((double) x[(size_t) (2 * k)]) + juce::square ((double) x[(size_t) (2 * k + 1)]); } return 10 * std::log10 (e / n); }
+
+static void reverbDecay()
+{
+    for (double rate : { 48000.0, 96000.0 }) for (int type : { 0, 1 }) for (double t60 : { 0.6, 2.0, 5.0 })
+    {
+        ReverbSettings s; s.on = true; s.type = type; s.decay = t60; s.pre = 0.03; s.damp = 0.5; s.lowCut = 20; s.highCut = 19000; s.mix = 1; StudioReverb v; v.prepare (rate); auto b = echoOf (v, s, (int) (rate * juce::jmin (5.4, t60 * 1.6 + 0.5))); const juce::String at = juce::String (type ? "hall " : "plate ") + juce::String (t60) + " s at " + juce::String (rate) + ": ";
+        const double mid = octave (b, 500, rate), high = octave (b, 6000, rate), want = s.highDecay(), db = loudness (b, rate); 
+        check (std::abs (mid / t60 - 1) < 0.15, at + "falls in " + juce::String (mid, 2) + " s"); check (std::abs (high - want) < juce::jmax (0.2, 0.25 * want), at + "highs fall in " + juce::String (high, 2) + " s, expected " + juce::String (want, 2)); check (std::abs (db + 6) < 3, at + "level " + juce::String (db, 1) + " dB");
+        check (energy (b, 0, 0, (int) (0.03 * rate)) == 0 && energy (b, 0, 0, (int) (0.09 * rate)) > 0, at + "waits for the pre-delay"); double lr = 0; for (int i = 0; i < b.getNumSamples(); ++i) lr += (double) b.getSample (0, i) * b.getSample (1, i); check (std::abs (lr) / std::sqrt (energy (b, 0, 0, 1 << 30) * energy (b, 1, 0, 1 << 30)) < 0.2, at + "left and right differ"); const double bal = energy (b, 0, 0, 1 << 30) / energy (b, 1, 0, 1 << 30); check (bal > 0.7 && bal < 1.4, at + "as loud on both sides (" + juce::String (bal, 2) + ")");
+    }
+    ReverbSettings s; s.on = true; s.type = 1; s.width = 0; s.mix = 0.3; StudioReverb v; v.prepare (48000); const auto b = echoOf (v, s, 48000); check (b.getSample (0, 0) == 1, "up to 50% the direct sound is untouched"); bool same = true; for (int i = 0; i < 48000; ++i) same = same && std::abs (b.getSample (0, i) - b.getSample (1, i)) < 1e-6f; check (same, "no width is mono");
+}
+
+static juce::MemoryBlock wavOf (const juce::AudioBuffer<float>& b, double rate) { const auto f = juce::File::createTempFile (".wav"); Cabinet::writeWav (f, b, rate); juce::MemoryBlock m; f.loadFileAsData (m); f.deleteFile(); return m; }
+static void reverbImpulse()
+{
+    juce::Random rnd (12); const int N = 30000; for (int chans : { 1, 2 }) for (double fileRate : { 48000.0, 96000.0, 44100.0 })
+    {
+        juce::AudioBuffer<float> ir (chans, N); ir.clear(); for (int c = 0; c < chans; ++c) for (int i = 140; i < N; i += 1 + rnd.nextInt (3000)) ir.setSample (c, i, rnd.nextFloat() - 0.5f); ir.setSample (0, 100, 0.9f); const juce::String at = juce::String (chans) + " channels at " + juce::String (fileRate) + ": ";
+        StudioReverb v; v.prepare (48000); const auto r = v.loadMemory (wavOf (ir, fileRate), "Test"); check (r.wasOk() && v.loaded() && v.impulseChannels() == chans, at + "loads " + r.getErrorMessage()); ReverbSettings s; s.on = true; s.type = ReverbSettings::impulse; s.pre = 0; s.mix = 1; s.lowCut = 20; s.highCut = 19000; const auto b = echoOf (v, s, 48000);
+        // The same spectrum and timing as the file's, apart from the level and what the chain itself does to a single spike
+        juce::AudioBuffer<float> one (1, N); one.clear(); one.setSample (0, 100, 0.9f); StudioReverb u; u.prepare (48000); u.loadMemory (wavOf (one, fileRate), "One"); const auto alone = echoOf (u, s, 48000);
+        auto spectrum = [] (const juce::AudioBuffer<float>& x, int c, double hz, double rate) { std::complex<double> h = 0; for (int i = 0; i < x.getNumSamples(); ++i) h += (double) x.getSample (c, i) * std::polar (1.0, -juce::MathConstants<double>::twoPi * hz * i / rate); return h; };
+        double worst = 0; std::complex<double> level = 0; for (int c = 0; c < chans; ++c) for (double hz : { 1000.0, 200.0, 431.0, 1777.0, 3100.0, 7000.0, 12000.0 }) { const auto got = spectrum (b, c, hz, 48000) / spectrum (alone, 0, hz, 48000), want = spectrum (ir, c, hz, fileRate) / spectrum (one, 0, hz, fileRate); if (level == 0.0) level = got / want; worst = juce::jmax (worst, std::abs (got / level - want)); } check (worst < 0.05 && std::abs (std::arg (level)) < 0.05, at + "plays the file (off by " + juce::String (worst, 4) + ")");
+        const double db = loudness (b, 48000); check (std::abs (db + 6) < 1.5, at + "level " + juce::String (db, 1) + " dB");
+        StudioReverb w; w.prepare (48000); check (w.loadText (v.savedText(), "Again").wasOk() && std::abs (w.impulseSeconds() - v.impulseSeconds()) < 0.001, at + "comes back from a project"); const auto c = echoOf (w, s, 48000); double off = 0; for (int i = 0; i < 48000; ++i) off = juce::jmax (off, (double) std::abs (b.getSample (0, i) - c.getSample (0, i))); check (off < 1e-3, at + "and sounds the same (" + juce::String (off, 6) + ")");
+        v.unload(); auto e = echoOf (v, s, 48000); v.collect(); e = echoOf (v, s, 4800); check (! v.loaded() && e.getSample (0, 0) == 1, at + "without a file the sound passes");
+    }
+    // Four channels: from each side to each side
+    juce::AudioBuffer<float> four (4, 9600); four.clear(); for (int c = 0; c < 4; ++c) four.setSample (c, 1000 * (c + 1), 0.5f); juce::MemoryBlock m; { juce::WavAudioFormat wav; std::unique_ptr<juce::OutputStream> os = std::make_unique<juce::MemoryOutputStream> (m, false); auto w = wav.createWriterFor (os, juce::AudioFormatWriterOptions().withSampleRate (48000).withNumChannels (4).withBitsPerSample (24)); w->writeFromAudioSampleBuffer (four, 0, 9600); }
+    StudioReverb v; v.prepare (48000); check (v.loadMemory (m, "Four").wasOk() && v.impulseChannels() == 4, "true stereo loads"); StudioReverb again; again.prepare (48000); check (again.loadText (v.savedText(), "Four").wasOk() && again.impulseChannels() == 4, "and comes back"); ReverbSettings s; s.on = true; s.type = 2; s.pre = 0; s.mix = 1; s.lowCut = 20; s.highCut = 19000; const auto b = echoOf (v, s, 9600, 1, 0); auto hit = [&] (int c, int at) { return energy (b, c, at - 1010, at - 970) > 0.001; }; check (hit (0, 1000) && hit (1, 2000) && ! hit (0, 3000) && ! hit (1, 4000), "the left side goes through its own two");
+    for (auto bad : { juce::MemoryBlock (100, true), juce::MemoryBlock(), wavOf (juce::AudioBuffer<float> (1, 4), 48000), [] { juce::AudioBuffer<float> z (1, 1000); z.clear(); return wavOf (z, 48000); }() }) check (v.loadMemory (bad, "Bad").failed() && v.name() == "Four", "an unusable file is refused and the old one stays");
+}
+
+static void effectsUnderFire()
+{
+    // Everything moved at random while a tone plays: nothing runs away, nothing clicks
+    juce::ScopedNoDenormals nd; for (int seed : { 1, 2, 3 }) { juce::Random rnd (seed); StereoDelay d; StudioReverb v; d.prepare (48000); v.prepare (48000); juce::AudioBuffer<float> ir (2, 9000); for (int c = 0; c < 2; ++c) for (int i = 0; i < 9000; ++i) ir.setSample (c, i, (rnd.nextFloat() - 0.5f) * std::exp (-(float) i / 2000)); const auto file = wavOf (ir, 48000); DelaySettings a; ReverbSettings s; float top = 0, kink = 0, last = 0, prior = 0; double ph = 0;
+        for (int k = 0; k < 9000; ++k)
+        {
+            if (k % 25 == 0) { switch (rnd.nextInt (14)) { case 0: a.on = ! a.on; break; case 1: a.type = rnd.nextInt (2); break; case 2: a.seconds = 0.02 + 1.9 * rnd.nextDouble(); break; case 3: a.feedback = 0.9 * rnd.nextDouble(); break; case 4: a.mix = rnd.nextDouble(); break; case 5: a.ping = ! a.ping; break; case 6: a.wow = rnd.nextDouble(); break; case 7: s.on = ! s.on; break; case 8: s.type = rnd.nextInt (3); break; case 9: s.decay = 0.3 + 5 * rnd.nextDouble(); break; case 10: s.mix = rnd.nextDouble(); break; case 11: s.pre = 0.25 * rnd.nextDouble(); break; case 12: s.width = rnd.nextDouble(); break; default: if (rnd.nextBool()) v.loadMemory (file, "x"); else v.unload(); } } v.collect();
+            float l[256], r[256]; const int n = 1 + rnd.nextInt (256); for (int i = 0; i < n; ++i) { l[i] = r[i] = 0.1f * (float) std::sin (ph); ph += juce::MathConstants<double>::twoPi * 110 / 48000; } d.process (l, r, n, a); v.process (l, r, n, s); for (int i = 0; i < n; ++i) { kink = juce::jmax (kink, std::abs (l[i] - last - prior)); prior = l[i] - last; last = l[i]; top = juce::jmax (top, std::abs (l[i]), std::abs (r[i])); }
+        }
+        check (std::isfinite (top) && top < 3, "stays bounded (peak " + juce::String (top, 2) + ")"); check (kink < 0.03f, "no clicks (kink of " + juce::String (kink, 4) + ")"); }
+    // As much feedback as there is, and a loud input: loud, not endless
+    for (int type : { 0, 1 }) { DelaySettings a; a.on = true; a.type = type; a.seconds = 0.05; a.feedback = 1; a.mix = 0.5; StereoDelay d; d.prepare (48000); std::vector<float> l (480), r (480); float top = 0; double ph = 0; for (int k = 0; k < 3000; ++k) { for (size_t i = 0; i < 480; ++i) { l[i] = r[i] = k < 2000 ? (float) std::sin (ph) : 0.0f; ph += 0.0262; } d.process (l.data(), r.data(), 480, a); for (float x : l) top = juce::jmax (top, std::abs (x)); } check (std::isfinite (top) && top < 4, "full feedback peaks at " + juce::String (top, 2)); }
+}
+
+struct Tempo : public juce::AudioPlayHead { double bpm = 100; juce::Optional<PositionInfo> getPosition() const override { PositionInfo p; if (bpm > 0) p.setBpm (bpm); return p; } };
+static void effectsInTheChain()
+{
+    auto fresh = [] (std::function<void (SolderProcessor&)> f) { Rig q; ui ([&] { f (*q.p); }); q.prepare(); q.settle(); return q.play (0.4); }; const auto x = fresh ([] (auto&) {}); auto apart = [&x] (const juce::AudioBuffer<float>& y) { float d = 0; for (int c = 0; c < 2; ++c) for (int i = 0; i < x.getNumSamples(); ++i) d = juce::jmax (d, std::abs (x.getSample (c, i) - y.getSample (c, i))); return d; };
+    check (apart (fresh ([] (auto& p) { p.set ("delayMix", 90); p.set ("reverbMix", 90); p.set ("reverbType", 1); })) == 0, "both are off to begin with, and off is untouched"); check (apart (fresh ([] (auto& p) { p.set ("delay", 1); p.set ("delayTime", 100); })) > 1e-3f, "the delay is heard"); check (apart (fresh ([] (auto& p) { p.set ("reverb", 1); })) > 1e-3f, "the reverb is heard");
+    // The tempo: the DAW's when there is one, otherwise the plugin's own
+    Rig r; auto& p = *r.p; Tempo t; r.prepare(); p.setPlayHead (&t); ui ([&] { p.set ("delay", 1); p.set ("delaySync", 1); p.set ("delayNote", 5); p.set ("delayBpm", 150); }); r.play (0.02); check (p.tempoFromHost() && std::abs (p.delaySettings().seconds - 0.45) < 1e-6, "dotted eighth at the DAW's 100 BPM"); t.bpm = 0; r.play (0.02); check (! p.tempoFromHost() && std::abs (p.delaySettings().seconds - 0.3) < 1e-6, "and at our own 150"); p.setPlayHead (nullptr);
+    // Saved, restored, and absent from an older session
+    juce::AudioBuffer<float> ir (2, 20000); juce::Random rnd (2); for (int c = 0; c < 2; ++c) for (int i = 0; i < 20000; ++i) ir.setSample (c, i, (rnd.nextFloat() - 0.5f) * std::exp (-(float) i / 5000)); const auto f = juce::File::createTempFile (".wav"); Cabinet::writeWav (f, ir, 48000);
+    const auto before = r.state(); ui ([&] { check (p.loadReverbIR (f).wasOk() && p.reverbSettings().type == 2 && p.reverbSettings().on, "loading a file switches the reverb to it"); }); f.deleteFile(); check (p.getTailLengthSeconds() >= 5, "the tail is reported"); const auto with = r.state(); Rig q; q.prepare(); q.restore (with); check (q.p->reverb.loaded() && q.p->reverb.name() == p.reverb.name() && q.p->reverbSettings().type == 2 && q.p->delaySettings().on, "a session brings back the file and the settings"); check (finite (q.play (0.3)), "and plays"); q.restore (before); check (! q.p->reverb.loaded(), "a session without a file has none");
+    auto old = p.params.copyState(); for (int i = old.getNumChildren(); --i >= 0;) if (const auto id = old.getChild (i)["id"].toString(); id.startsWith ("delay") || id.startsWith ("reverb")) old.removeChild (i, nullptr); juce::MemoryBlock m; ui ([&] { if (auto xml = old.createXml()) juce::AudioProcessor::copyXmlToBinary (*xml, m); }); q.restore (with); q.restore (m); check (! q.p->delaySettings().on && ! q.p->reverbSettings().on && ! q.p->reverb.loaded(), "an older session opens without either");
+}
+
+static void effectsPage()
+{
+    Rig r; r.prepare(); r.settle(); r.open(); auto& p = *r.p; auto& page = r.e->effectsPageView(); ui ([&]
+    {
+        r.e->showPage (SolderEditor::effectsPage); for (juce::uint32 at : { 1000u, 1500u, 2000u, 2500u }) page.tap (at); check (std::abs (p.get ("delayTime") - 500) < 1, "tapping sets the time"); p.set ("delaySync", 1); for (juce::uint32 at : { 9000u, 9400u, 9800u }) page.tap (at); check (std::abs (p.get ("delayBpm") - 150) < 0.2f, "or the tempo");
+        page.loadIR (juce::File::getCurrentWorkingDirectory().getChildFile ("not there.wav")); check (! p.reverb.loaded() && p.reverbSettings().type == 0, "a missing file changes nothing");
+        juce::Image im (juce::Image::ARGB, 900, 500, true); for (int k = 0; k < 24; ++k) { p.set ("delay", k & 1); p.set ("delaySync", k & 2 ? 1.0f : 0.0f); p.set ("delayPing", k & 4 ? 1.0f : 0.0f); p.set ("reverbType", k % 3); p.set ("delayFeedback", k * 4.2f); page.setSize (k % 2 ? 900 : 2400, k % 2 ? 330 : 1500); page.refresh(); juce::Graphics g (im); page.paintEntireComponent (g, false); }
+    });
+}
+
 static void autoQuality()
 {
     AutoQuality q; const std::vector<float> costs { 1.5f, 1.8f }; const double dt = 1.0 / 30; auto run = [&] (double s, float load, int high = 0, bool playing = true, bool busy = false) { int l = q.current(); for (double t = 0; t < s; t += dt) { LoadMeter::Reading r; r.slowest = load; r.high = high; r.blocks = 3; l = q.update (dt, r, playing, busy, costs); } return l; };
@@ -494,7 +592,7 @@ int main (int argc, char** argv)
     const auto settings = juce::File::createTempFile (".settings"); QualityMode::file() = settings;        // never the ones of the person at this computer
     juce::ScopedJuceInitialiser_GUI gui; juce::StringArray only; for (int i = 1; i < argc; ++i) only.add (argv[i]);        // parts of test names; none: all of them
     std::thread t ([&] {
-        struct T { const char* n; void (*f)(); }; const T all[] = { { "units", units }, { "equalizerFilters", equalizerFilters }, { "equalizerInTheChain", equalizerInTheChain }, { "equalizerPage", equalizerPage }, { "undoAcrossAmps", undoAcrossAmps }, { "stereoAmp", stereoAmp }, { "undoKeepsKnobsWithinOneAmp", undoKeepsKnobsWithinOneAmp }, { "renamedKnobPart", renamedKnobPart }, { "editorFollowsProcessor", editorFollowsProcessor }, { "movingWires", movingWires }, { "fitShowsTheWholeDrawing", fitShowsTheWholeDrawing }, { "unsavedEditsSurviveReopening", unsavedEditsSurviveReopening }, { "stateRoundTrip", stateRoundTrip }, { "variac", variac }, { "removedPedalStaysSilent", removedPedalStaysSilent }, { "unbuildableAtANewRate", unbuildableAtANewRate }, { "savedFileNames", savedFileNames }, { "autoLevel", autoLevel }, { "bypassing", bypassing }, { "oversamplingChange", oversamplingChange }, { "ratesAndBlocks", ratesAndBlocks }, { "busLayouts", busLayouts }, { "changingAmpsWhilePlaying", changingAmpsWhilePlaying }, { "cabinets", cabinets }, { "longConvolution", longConvolution }, { "roomAfterRateChange", roomAfterRateChange }, { "damagedCircuits", damagedCircuits }, { "qualityModes", qualityModes }, { "rendersAtBest", rendersAtBest }, { "changingQualityWhilePlaying", changingQualityWhilePlaying }, { "speakerLoadsTheAmp", speakerLoadsTheAmp }, { "autoQuality", autoQuality }, { "tunerPitch", tunerPitch }, { "tunerMutes", tunerMutes } };
+        struct T { const char* n; void (*f)(); }; const T all[] = { { "units", units }, { "equalizerFilters", equalizerFilters }, { "equalizerInTheChain", equalizerInTheChain }, { "equalizerPage", equalizerPage }, { "delayRepeats", delayRepeats }, { "reverbDecay", reverbDecay }, { "reverbImpulse", reverbImpulse }, { "effectsUnderFire", effectsUnderFire }, { "effectsInTheChain", effectsInTheChain }, { "effectsPage", effectsPage }, { "undoAcrossAmps", undoAcrossAmps }, { "stereoAmp", stereoAmp }, { "undoKeepsKnobsWithinOneAmp", undoKeepsKnobsWithinOneAmp }, { "renamedKnobPart", renamedKnobPart }, { "editorFollowsProcessor", editorFollowsProcessor }, { "movingWires", movingWires }, { "fitShowsTheWholeDrawing", fitShowsTheWholeDrawing }, { "unsavedEditsSurviveReopening", unsavedEditsSurviveReopening }, { "stateRoundTrip", stateRoundTrip }, { "variac", variac }, { "removedPedalStaysSilent", removedPedalStaysSilent }, { "unbuildableAtANewRate", unbuildableAtANewRate }, { "savedFileNames", savedFileNames }, { "autoLevel", autoLevel }, { "bypassing", bypassing }, { "oversamplingChange", oversamplingChange }, { "ratesAndBlocks", ratesAndBlocks }, { "busLayouts", busLayouts }, { "changingAmpsWhilePlaying", changingAmpsWhilePlaying }, { "cabinets", cabinets }, { "longConvolution", longConvolution }, { "roomAfterRateChange", roomAfterRateChange }, { "damagedCircuits", damagedCircuits }, { "qualityModes", qualityModes }, { "rendersAtBest", rendersAtBest }, { "changingQualityWhilePlaying", changingQualityWhilePlaying }, { "speakerLoadsTheAmp", speakerLoadsTheAmp }, { "autoQuality", autoQuality }, { "tunerPitch", tunerPitch }, { "tunerMutes", tunerMutes } };
         for (auto& x : all) if (only.isEmpty() || std::any_of (only.begin(), only.end(), [&] (const juce::String& o) { return juce::String (x.n).containsIgnoreCase (o); })) { testName = x.n; const auto t0 = juce::Time::getMillisecondCounter(); const int f = failed; x.f(); std::cout << (failed == f ? "ok    " : "      ") << x.n << " (" << (juce::Time::getMillisecondCounter() - t0) / 1000.0 << " s)" << std::endl; }
         juce::MessageManager::getInstance()->stopDispatchLoop();
     });
