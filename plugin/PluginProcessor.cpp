@@ -45,7 +45,7 @@ void SolderProcessor::addCabinetParameters (juce::AudioProcessorValueTreeState::
     auto flag = [&l] (const juce::String& id, const juce::String& name, bool def) { l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID (id, 1), name, def)); };
     auto names = [] (auto& list) { juce::StringArray a; for (auto& x : list) a.add (x.name); return a; };
     const auto c = cabinetPresets()[1].spec;
-    pick ("cabSpeaker", "Speaker", names (speakerModels()), c.speaker); l.add (std::make_unique<juce::AudioParameterInt> (juce::ParameterID ("cabCount", 1), "Speakers", 1, 4, c.count));
+    pick ("cabSpeaker", "Speaker", names (speakerModels()), c.speaker); l.add (std::make_unique<juce::AudioParameterInt> (juce::ParameterID ("cabCount", 1), "Speakers", 1, CabinetSpec::maxCount, c.count));
     num ("cabWidth", "Cabinet width", R (35, 120, 0.5f), (float) c.width * 100, "cm", 1); num ("cabHeight", "Cabinet height", R (35, 120, 0.5f), (float) c.height * 100, "cm", 1); num ("cabDepth", "Cabinet depth", R (18, 60, 0.5f), (float) c.depth * 100, "cm", 1); num ("cabOpen", "Open back", R (0, 100, 1), (float) c.open * 100, "%", 0);
     const char* title[] = { "Mic A", "Mic B", "Room mic", "IR" };
     for (int i = 0; i < 2; ++i) { const juce::String d (stripId[i]), n (title[i]); pick (d + "type", n + " type", names (micModels()), i == 0 ? 0 : 3); num (d + "x", n + " across", R (-60, 60, 0.1f), i == 0 ? 3.0f : -4.0f, "cm", 1); num (d + "y", n + " up", R (-60, 60, 0.1f), 0, "cm", 1); num (d + "dist", n + " distance", R (0.5f, 100, 0.1f, 0.4f), i == 0 ? 3.0f : 10.0f, "cm", 1); num (d + "angle", n + " angle", R (-75, 75, 1), 0, "deg", 0); }

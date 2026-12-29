@@ -142,7 +142,7 @@ CabPage::CabPage (SolderProcessor& p) : proc (p), front (p, "Cabinet from the fr
 {
     addAndMakeVisible (on); const char* tn[] = { "Cabinet and mics", "Room" }; for (int i = 0; i < 2; ++i) { tabs[i].setButtonText (tn[i]); tabs[i].onClick = [this, i] { showRoom (i == 1); }; addAndMakeVisible (tabs[i]); }
     preset.setTitle ("Cabinet preset"); int id = 1; for (auto& q : cabinetPresets()) preset.addItem (q.name, id++); preset.setTextWhenNothingSelected ("Custom cabinet"); preset.onChange = [this] { const int i = preset.getSelectedId() - 1; if (i >= 0 && i != proc.cabinetPreset()) proc.setCabinet (cabinetPresets()[(size_t) i].spec); }; addChildComponent (preset);
-    for (int i = 0; i < 4; ++i) { count[i].setButtonText (juce::String (i + 1)); count[i].setTitle (juce::String (i + 1) + (i ? " speakers" : " speaker")); count[i].onClick = [this, i] { setCount (i + 1); }; addChildComponent (count[i]); }
+    for (int i = 0; i < (int) std::size (counts); ++i) { const int n = counts[i]; count[i].setButtonText (juce::String (n)); count[i].setTitle (juce::String (n) + (n > 1 ? " speakers" : " speaker")); count[i].onClick = [this, n] { setCount (n); }; addChildComponent (count[i]); }
     auto bar = [&] (std::vector<std::unique_ptr<juce::Component>>& v, const char* i, const char* n, const char* unit, const char* tip = "") { v.push_back (std::make_unique<BarSetting> (p, i, n, unit, tip)); addChildComponent (*v.back()); }; auto pick = [&] (std::vector<std::unique_ptr<juce::Component>>& v, const char* i, const char* n) { v.push_back (std::make_unique<PickSetting> (p, i, n)); addChildComponent (*v.back()); };
     pick (cabSettings, "cabSpeaker", "Speaker"); bar (cabSettings, "cabWidth", "Width", "cm"); bar (cabSettings, "cabHeight", "Height", "cm"); bar (cabSettings, "cabDepth", "Depth", "cm"); bar (cabSettings, "cabOpen", "Open back", "%", "How much of the back is missing. 0 is a closed cabinet.");
     for (int m = 0; m < 2; ++m) { const juce::String d (stripId[m]); auto& v = micSettings[m]; v.push_back (std::make_unique<BarSetting> (p, d + "dist", "Distance", "cm", "From the grille cloth")); v.push_back (std::make_unique<BarSetting> (p, d + "angle", "Angle", "deg", "0 is square to the cabinet")); for (auto& c : v) addChildComponent (*c); }
@@ -157,7 +157,7 @@ CabPage::CabPage (SolderProcessor& p) : proc (p), front (p, "Cabinet from the fr
 void CabPage::pickMic (int i) { mic = i; front.selected = above.selected = i; front.repaint(); above.repaint(); for (int m = 0; m < 2; ++m) for (auto& c : micSettings[m]) c->setVisible (! room && m == mic); repaint(); }
 void CabPage::showRoom (bool r)
 {
-    room = r; for (int i = 0; i < 2; ++i) tabs[i].setToggleState ((i == 1) == r, juce::dontSendNotification); for (auto* c : std::initializer_list<juce::Component*> { &front, &above, &align, &preset, &count[0], &count[1], &count[2], &count[3] }) c->setVisible (! r); for (auto* c : std::initializer_list<juce::Component*> { &plan, &traps, &stereo }) c->setVisible (r);
+    room = r; for (int i = 0; i < 2; ++i) tabs[i].setToggleState ((i == 1) == r, juce::dontSendNotification); for (auto* c : std::initializer_list<juce::Component*> { &front, &above, &align, &preset }) c->setVisible (! r); for (auto& c : count) c.setVisible (! r); for (auto* c : std::initializer_list<juce::Component*> { &plan, &traps, &stereo }) c->setVisible (r);
     for (auto& c : cabSettings) c->setVisible (! r); for (auto& c : roomSettings) c->setVisible (r); if (r) plan.selected = 1; pickMic (mic); resized(); repaint();
 }
 void CabPage::setCount (int n) { auto c = proc.cabSettings().cab; if (n == c.count) return; c.count = n; proc.setCabinet (c); }
@@ -194,7 +194,7 @@ void CabPage::refresh() { fillIR(); shown = proc.cab.shown(); follow(); repaint(
 void CabPage::timerCallback() { if (isShowing()) follow(); }
 void CabPage::follow()
 {
-    for (auto& s : strips) s->tick(); const auto now = proc.cabSettings(); const int p = proc.cabinetPreset(); if (preset.getSelectedId() != p + 1) preset.setSelectedId (p + 1, juce::dontSendNotification); for (int i = 0; i < 4; ++i) count[i].setToggleState (now.cab.count == i + 1, juce::dontSendNotification);
+    for (auto& s : strips) s->tick(); const auto now = proc.cabSettings(); const int p = proc.cabinetPreset(); if (preset.getSelectedId() != p + 1) preset.setSelectedId (p + 1, juce::dontSendNotification); for (int i = 0; i < (int) std::size (counts); ++i) count[i].setToggleState (now.cab.count == counts[i], juce::dontSendNotification);
     if (! (now == last)) { last = now; front.repaint(); above.repaint(); plan.repaint(); repaint (note); } repaint (plot);
 }
 
@@ -205,7 +205,7 @@ void CabPage::resized()
     auto side = r.removeFromRight (290); r.removeFromRight (8); const int rows = room ? 13 : 11, line = juce::jlimit (18, 29, side.getHeight() / rows); auto next = [&] { return side.removeFromTop (line).reduced (0, juce::jmax (1, (line - 24) / 2)); };
     if (! room)
     {
-        cabHead = next(); preset.setBounds (cabHead.removeFromRight (198)); countRow = next(); auto c = countRow.withTrimmedLeft (92); const int q = c.getWidth() / 4; for (auto& b : count) b.setBounds (c.removeFromLeft (q).reduced (1, 0)); for (auto& s : cabSettings) s->setBounds (next()); side.removeFromTop (line / 3); micHead = next();
+        cabHead = next(); preset.setBounds (cabHead.removeFromRight (198)); countRow = next(); auto c = countRow.withTrimmedLeft (92); const int q = c.getWidth() / (int) std::size (counts); for (auto& b : count) b.setBounds (c.removeFromLeft (q).reduced (1, 0)); for (auto& s : cabSettings) s->setBounds (next()); side.removeFromTop (line / 3); micHead = next();
         for (size_t i = 0; i < 2; ++i) { const auto b = next(); for (auto& v : micSettings) v[i]->setBounds (b); } align.setBounds (next());
         front.setBounds (r.removeFromLeft (r.getWidth() * 47 / 100)); r.removeFromLeft (8); above.setBounds (r.removeFromTop (r.getHeight() * 55 / 100)); r.removeFromTop (8); plot = r;
     }

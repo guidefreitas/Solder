@@ -174,7 +174,7 @@ Rendering to a file, bouncing in a DAW and NAM training always use the project's
 
 ![The Cabinet page: a 4x12 with two microphones, their responses and the mixer](docs/cabinet.png)
 
-- **Cabinet:** fourteen presets, or set the width, height, depth, open back, speaker type (fifteen, among them ten Celestions and the EVM12L Black Label) and one to four speakers yourself. The box grows if the speakers don't fit.
+- **Cabinet:** 22 presets, or set the width, height, depth, open back, speaker type (twenty, among them eleven Celestions, three Jensens and the EVM12L Black Label) and one to eight speakers yourself, in one size and type. The box grows if the speakers don't fit.
 - **Mics A and B:** SM57, MD 421, e 906, R-121, U 87 or an omni condenser. Drag them in the front view, and set distance and angle in the view from above. Two mics add and cancel because of the difference in travel time; **Line up in time** removes it.
 - **Room:** width, length and height; floor, wall (drywall, brick, concrete, stone, wood) and ceiling materials; absorbing panels, corner bass traps and diffusers. Drag the cabinet and the room mic on the floor plan. The page shows the reverberation time and how the sound dies away.
 - **Mixer:** level, pan, solo and polarity for mic A, mic B, the room mic and an impulse response strip. Drop a WAV, AIFF or FLAC on the page to load one; it plays alone until you switch a mic back on.
@@ -327,6 +327,7 @@ Known limits:
 - Published winding resistances were found for the 50 W Marshalls, the JTM45, the Deluxe Reverb and the Twin Reverb's high-voltage winding. The other amps' are scaled from those by the current they deliver, so how much they sag is an estimate. The heaters' response to the Variac follows textbook figures for oxide cathodes; its time constant (6 s) and the power tubes' emission limit are estimates.
 - Pedals don't load each other or see the amp's input impedance, except where a drawing includes the load.
 - The Celestion models follow the makers' published response charts, read off by eye. Their moving mass, inductance, damping and cone travel are estimates. The EVM12L uses published Thiele-Small values and the chart of the EVM12L Classic, which has the same values; the Black Label's own chart wasn't available.
+- The Jensen P12R, C12N and C15N and the Eminence B810 use the makers' data sheets for everything but the cone travel and shape. They are today's speakers: the B810 stands in for the CTS speakers of an early SVT cabinet, and the C15N for the C15P, neither of which has published data.
 - Cone break-up is measured for two Celestions only. The others follow from their magnet strength and moving mass, as if their cones were built alike. The EVM12L is set to bend 40 % less, an estimate.
 - The cabinets are models, not measurements, and haven't been compared with recordings. The speaker models are corrected by up to about 10 dB towards typical published curves, and the microphone curves are drawn by hand from memory of the makers' charts. They are not data for one speaker or microphone. A good measured IR may still sound more real.
 - The room is an empty box with flat walls, and a microphone doesn't disturb the sound around it.
