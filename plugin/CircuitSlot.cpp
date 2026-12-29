@@ -3,7 +3,7 @@ using namespace solder;
 
 CircuitSlot::CircuitSlot (int i, std::vector<KnobParameter*> k, juce::AudioParameterBool* o) : index (i), knobs (std::move (k)), on (o)
 {
-    engine.onNewRunner = [this] (Runner& r) { alignKnobs (r); };
+    engine.onNewRunner = [this] (Runner& r) { if (filled) alignKnobs (r); };        // a pedal taken off while it was being built mustn't name the empty place's knobs
     engine.onBuildFinished = [this] { if (onLatency) onLatency(); if (onChange) onChange(); };
 }
 
@@ -144,6 +144,7 @@ void CircuitSlot::prepare (double rate, int block, const SimQuality& quality)
 {
     pullKnobs(); wet.assign ((size_t) juce::jmax (64, block), 0.0f); past.fill (0); step = (float) (1.0 / (0.006 * rate)); mix = isOn() ? 1.0f : 0.0f;
     engine.prepare (rate, block, quality);
+    if (removed.load() != engine.live()) removed = nullptr;       // it's gone, and a later circuit may get the same address
 }
 
 void CircuitSlot::processPedal (float* x, int n, float volts) noexcept

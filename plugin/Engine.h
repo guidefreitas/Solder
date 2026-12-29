@@ -62,8 +62,9 @@ public:
 
     // Display taps
     std::vector<std::atomic<float>> nodeVolts;
-    struct Tube { std::atomic<float> volts { 0 }, amps { 0 }, screen { 0 }, watts { 0 }; float maxWatts = 1; juce::String part; };
+    struct Tube { std::atomic<float> volts { 0 }, amps { 0 }, screen { 0 }, watts { 0 }; float maxWatts = 1; juce::String part; std::string model; };
     std::vector<std::unique_ptr<Tube>> tubes;
+    std::string title;                                          // of the schematic it was built from
     std::atomic<int> failures { 0 };
 
 private:

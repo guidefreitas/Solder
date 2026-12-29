@@ -96,7 +96,7 @@ public:
             // Ping-pong: both sides go into the left line, which feeds the right one, which feeds the left
             const float p = (float) ping, b = (float) back, g = (float) send, mid = 0.5f * (left[i] + right[i]);
             const float in[] = { g * (left[i] * (1 - p) + mid * p) + b * (y[0] * (1 - p) + y[1] * p), g * right[i] * (1 - p) + b * (y[1] * (1 - p) + y[0] * p) };
-            for (int c = 0; c < 2; ++c) { const float x = hold (in[c]); lines[(size_t) c].put (x); quiet = std::abs (x) > 1e-5f ? 0 : quiet + 1; }
+            for (int c = 0; c < 2; ++c) { const float x = hold (in[c]); lines[(size_t) c].put (x); quiet = std::abs (x) > 1e-5f ? 0 : std::min (quiet + 1, 1 << 30); }
             const float v = (float) (wet * gate), d = (float) dry; left[i] = left[i] * d + y[0] * v; right[i] = right[i] * d + y[1] * v;
         }
         if (! std::isfinite (tone[0] + tone[1] + left[n - 1] + right[n - 1])) forget();

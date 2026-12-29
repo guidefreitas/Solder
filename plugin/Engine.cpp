@@ -8,7 +8,7 @@ std::shared_ptr<Runner> Runner::create (const Schematic& s, double hostRate, con
     for (int i = 0; i < juce::jmin (q.halvings, AmpEngine::maxHalvings (q.oversampling, hostRate)); ++i) { if (factor > 1) factor /= 2; else ++reduce; }
     auto c = SplitCircuit::build (s, q.split, d);
     if (c == nullptr) return nullptr;
-    auto r = std::make_shared<Runner>();
+    auto r = std::make_shared<Runner>(); r->title = s.title;
     r->factor = factor;
     r->hostRate = hostRate; r->rate = hostRate * factor / (1 << reduce);
     r->fullScale = c->outputFullScale(); r->stereo = c->stereo(); const int channels = r->stereo ? 2 : 1;
@@ -48,7 +48,7 @@ std::shared_ptr<Runner> Runner::create (const Schematic& s, double hostRate, con
     c->nodeVoltages (r->nodeTmp.data());
     for (size_t i = 0; i < r->nodeTmp.size(); ++i) r->nodeVolts[i].store ((float) r->nodeTmp[i]);
     c->tubeReadings (r->readTmp);
-    for (auto& t : r->readTmp) { auto u = std::make_unique<Tube>(); u->part = juce::String::fromUTF8 (t.part.c_str()); u->maxWatts = (float) t.maxDissipation; u->volts = (float) t.plateVolts; u->amps = (float) t.plateAmps; u->screen = (float) t.screenAmps; u->watts = (float) t.dissipation; r->tubes.push_back (std::move (u)); }
+    for (auto& t : r->readTmp) { auto u = std::make_unique<Tube>(); u->part = juce::String::fromUTF8 (t.part.c_str()); if (const int i = s.findPart (t.part); i >= 0) u->model = s.parts[(size_t) i].get ("model"); u->maxWatts = (float) t.maxDissipation; u->volts = (float) t.plateVolts; u->amps = (float) t.plateAmps; u->screen = (float) t.screenAmps; u->watts = (float) t.dissipation; r->tubes.push_back (std::move (u)); }
     r->circuit = std::move (c);
     return r;
 }

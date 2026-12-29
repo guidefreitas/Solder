@@ -7,7 +7,9 @@
 #include "../core/HeadSim.h"
 #include "../core/SpeakerLoad.h"
 #include "../app/SignalGenerator.h"
+#include <clocale>
 #include <cmath>
+#include <locale>
 #include <complex>
 #include <cstdio>
 #include <fstream>
@@ -30,6 +32,21 @@ int main()
 {
     auto P = [] (const char* s) { double v = -1; return parseValue (s, v) ? v : -999; };
     CHECK (std::abs (P ("4k7") - 4700) < 1e-9, "4k7"); CHECK (std::abs (P ("100k") - 1e5) < 1e-6, "100k"); CHECK (std::abs (P ("0.022u") / 22e-9 - 1) < 1e-9, "0.022u"); CHECK (std::abs (P ("250pF") / 250e-12 - 1) < 1e-9, "250pF"); CHECK (P ("1M") == 1e6 && P ("2.2meg") == 2.2e6, "M"); CHECK (std::abs (P ("10m") - 0.01) < 1e-12, "m"); CHECK (std::abs (P ("4.7 k\xce\xa9") - 4700) < 1e-9, "ohm sign"); CHECK (std::abs (P ("22\xc2\xb5") / 22e-6 - 1) < 1e-9, "micro"); CHECK (P ("abc") == -999 && P ("") == -999, "junk"); CHECK (std::abs (P ("2u2") / 2.2e-6 - 1) < 1e-9, "2u2");
+
+    // A program set to a language with a decimal comma reads and writes the same circuits
+    {
+        const std::string was = std::setlocale (LC_ALL, nullptr); auto s = load ("04 Marshall JCM800 2203.solder"); s.unit = { 7, 8, 8, true }; const auto text = s.toText(), unit = applyUnit (s).toText(), spice = exportSpice (s, {}); bool found = false;
+        for (auto* l : { "pt_BR.UTF-8", "de_DE.UTF-8", "fr_FR.UTF-8", "Portuguese_Brazil.1252", "German_Germany.1252" })
+            if (std::setlocale (LC_ALL, l) != nullptr)
+            {
+                found = true; const auto global = std::locale(); try { std::locale::global (std::locale (l)); } catch (...) {}
+                CHECK (std::abs (P ("4.7k") - 4700) < 1e-9 && std::abs (P ("0,022u") / 22e-9 - 1) < 1e-9 && std::abs (P ("4k7") - 4700) < 1e-9 && P ("1.5e3") == 1500, "%s reads numbers wrongly: 4.7k is %g", l, P ("4.7k"));
+                CHECK (formatValue (4700) == "4.7k" && formatValue (0.022e-6) == "22n" && formatValue (1234.5, 5) == "1.2345k", "%s writes 4700 as %s", l, formatValue (4700).c_str());
+                Schematic back; std::string err; CHECK (Schematic::fromText (text, back, err) && back.toText() == text && applyUnit (back).toText() == unit && exportSpice (back, {}) == spice, "%s changes the circuit %s", l, err.c_str());
+                std::locale::global (global); std::setlocale (LC_ALL, was.c_str());
+            }
+        if (! found) std::printf ("no language with a decimal comma on this computer: not tested\n");
+    }
 
     // Signal generator: level, frequency, DC, aliasing, silence when stopped
     for (int w = 0; w < SignalGenerator::numWaves; ++w)
@@ -505,6 +522,17 @@ int main()
         }
         RoomSpec dead = rooms[0]; const double live = roomFacts (dead, cab.spec()).t60mid(); dead.panels = 0.5; CHECK (roomFacts (dead, cab.spec()).t60mid() < live * 0.6, "panels shorten the decay"); dead = rooms[0]; dead.traps = true; CHECK (roomFacts (dead, cab.spec()).t60[0] < roomFacts (rooms[0], cab.spec()).t60[0] * 0.8, "traps shorten the lows");
         const auto a = roomResponse (rooms[0], cab, sr, 0), b = roomResponse (rooms[0], cab, sr, 0.005); RoomSpec two = rooms[0]; two.stereo = true; const auto c = roomResponse (two, cab, sr, 0); CHECK (a.size() == 1 && c.size() == 2 && b[0].size() + 240 == a[0].size() && std::abs (b[0][1000] - a[0][1240]) < 1e-9, "delay and stereo");
+        {       // Cabinet and mics close to one side wall: the mic of the pair on that side hears its echo louder, and the echo of the left wall is on the left
+            CabinetSpec box {}; const CabinetModel m (box, 48000, 8192); double louder[2][2];
+            for (int wall = 0; wall < 2; ++wall) for (int old = 0; old < 2; ++old)
+            {
+                RoomSpec r; r.cabX = r.micX = wall ? 0.8 : 0.2; r.stereo = true; r.swapped = old == 1; const auto x = roomResponse (r, m, 48000, 0); const double away = 0.48 * r.length, side = 2 * 0.2 * r.width; double e[2] = {};
+                for (int k = 0; k < 2; ++k) { const int at = (int) (std::sqrt (away * away + (side - 0.25) * (side - 0.25) + 1.0) / 343.4 * 48000); for (int i = at - 20; i < at + 30; ++i) e[k] += x[(size_t) k][(size_t) i] * x[(size_t) k][(size_t) i]; }
+                louder[old][wall] = 10 * std::log10 (e[0] / e[1]);
+            }
+            std::printf ("  stereo pair: echo of the left wall %+.1f dB on the left, of the right wall %+.1f dB; before 1.7 %+.1f and %+.1f\n", louder[0][0], louder[0][1], louder[1][0], louder[1][1]);
+            CHECK (louder[0][0] > louder[0][1] + 1 && louder[1][0] < louder[1][1] - 1, "the room's stereo pair has left and right the wrong way round");
+        }
         for (auto& q : { RoomSpec { 1.5, 2, 2, 2, 1, 1, 0, 0.05, false, 0, 1, 1, 0, 0, 8, 3, true }, RoomSpec { 15, 25, 9, 5, 4, 3, 0.8, 0.2, true, 0.8, 0, 0, 1, 1, 0.1, 0, true } }) for (auto& h : roomResponse (q, cab, 44100, 0)) { bool ok = true; for (float v : h) ok = ok && std::isfinite (v); CHECK (ok, "extreme room"); }
     }
     {   // Two ears in the room. The head: published size and shape of the effect

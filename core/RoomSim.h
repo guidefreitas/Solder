@@ -33,6 +33,7 @@ struct RoomSpec
     double panels = 0.15, thickness = 0.05; bool traps = false; double diffusers = 0;       // panels and diffusers: share of the walls and ceiling
     double cabX = 0.5, cabY = 0.12;                        // cabinet front, as a share of the room; it stands on the floor and faces along the length
     double micX = 0.62, micY = 0.6, micHeight = 1.4; int mic = 5; bool stereo = false;
+    bool swapped = false;                                  // the pair the wrong way round, right mic first: how it was up to version 1.6.1, for projects from then
     bool operator== (const RoomSpec&) const = default;
     double volume() const { return width * length * height; }
     double surface() const { return 2 * (width * length + width * height + length * height); }

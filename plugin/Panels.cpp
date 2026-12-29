@@ -314,15 +314,21 @@ void AmpPage::paint (juce::Graphics& g)
     // service tag with live tube readings, taped to the cloth
     auto run = proc.amp().engine.current();
     if (run == nullptr) { return; }
-    const int n = (int) run->tubes.size(); const juce::String notes = juce::String::fromUTF8 (proc.amp().schematic().notes.c_str()); if (n == 0 && notes.isEmpty()) return;
+    auto& drawn = proc.amp().schematic(); bool previous = proc.amp().engine.isBuilding() && run->title != drawn.title;      // still the amp before this one, whose readings would be shown under this one's tubes
+    for (auto& t : run->tubes) if (std::none_of (drawn.parts.begin(), drawn.parts.end(), [&] (const Part& p) { return t->part == juce::String::fromUTF8 (p.name.c_str()) && t->model == p.get ("model"); })) previous = true;
+    const int n = previous ? 0 : (int) run->tubes.size(); const juce::String notes = juce::String::fromUTF8 (proc.amp().schematic().notes.c_str()); if (n == 0 && notes.isEmpty()) return;
     const int colsN = n > 6 ? 2 : 1, rows = (n + colsN - 1) / colsN, colW = 330, rh = juce::jlimit (16, 22, (cloth.getHeight() - 82) / juce::jmax (1, rows)); auto card = juce::Rectangle<int> (colW * colsN + 30, rows * rh + 62).constrainedWithin (cloth.reduced (10)).withCentre (cloth.getCentre()).getIntersection (cloth.reduced (6));
     if (n == 0) card = card.withWidth (0);              // no tubes in it: just the notes
     if (notes.isNotEmpty() && cloth.getWidth() - card.getWidth() > 340)
     {
         const int nw = juce::jmin (n == 0 ? 900 : 400, cloth.getWidth() - card.getWidth() - 60), gap = n == 0 ? 0 : 24, x0 = cloth.getCentreX() - (card.getWidth() + gap + nw) / 2; card.setX (x0);
-        juce::AttributedString as; as.append (notes, theme::font (14.5f), theme::ink); as.setLineSpacing (1.0f); juce::TextLayout tl; tl.createLayout (as, (float) nw - 30);
+        juce::TextLayout tl; const float room = (float) cloth.getHeight() - 66;        // long notes: smaller letters, and if that isn't enough, as many whole lines as fit
+        for (float size = 14.5f; ; size -= 0.5f) { juce::AttributedString as; as.append (notes, theme::font (size), theme::ink); as.setLineSpacing (1.0f); tl = {}; tl.createLayout (as, (float) nw - 30); if (tl.getHeight() <= room || size <= 12.5f) break; }
         const int nh = juce::jlimit (juce::jmin (card.getHeight(), cloth.getHeight() - 20), cloth.getHeight() - 20, (int) tl.getHeight() + 50); juce::Rectangle<int> nc (card.getRight() + gap, cloth.getCentreY() - nh / 2, nw, nh); card.setY (nc.getY());
-        g.setColour (juce::Colours::black.withAlpha (0.3f)); g.fillRect (nc.translated (2, 3)); g.setColour (theme::paper); g.fillRect (nc); auto ni = nc.reduced (15, 10); g.setColour (theme::ink); g.setFont (theme::font (16, 600)); g.drawText ("About this circuit", ni.removeFromTop (20), juce::Justification::centredLeft); ni.removeFromTop (6); g.saveState(); g.reduceClipRegion (ni); tl.draw (g, ni.toFloat().withHeight (tl.getHeight())); g.restoreState();
+        g.setColour (juce::Colours::black.withAlpha (0.3f)); g.fillRect (nc.translated (2, 3)); g.setColour (theme::paper); g.fillRect (nc); auto ni = nc.reduced (15, 10); g.setColour (theme::ink); g.setFont (theme::font (16, 600)); g.drawText ("About this circuit", ni.removeFromTop (20), juce::Justification::centredLeft); ni.removeFromTop (6); const bool all = tl.getHeight() <= (float) ni.getHeight(); auto foot = ni; if (! all) foot = ni.removeFromBottom (18);
+        int fits = 0; for (int i = 0; i < tl.getNumLines(); ++i) { auto& l = tl.getLine (i); const float end = l.lineOrigin.y + l.descent; if (all || end <= (float) ni.getHeight()) fits = juce::jmax (fits, juce::roundToInt (std::ceil (end)) + 1); }
+        g.saveState(); g.reduceClipRegion (ni.withHeight (all ? ni.getHeight() : juce::jmin (fits, ni.getHeight()))); tl.draw (g, ni.toFloat().withHeight (tl.getHeight())); g.restoreState();
+        if (! all) { g.setFont (theme::font (12.5f)); g.setColour (theme::inkSoft); g.drawText ("The rest is on the Circuit page.", foot, juce::Justification::centredLeft); }
     }
     if (n == 0 || card.getHeight() < 70) return;
     g.setColour (juce::Colours::black.withAlpha (0.3f)); g.fillRect (card.translated (2, 3)); g.setColour (theme::paper); g.fillRect (card);
