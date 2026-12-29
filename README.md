@@ -11,6 +11,7 @@ A guitar amp and pedal simulator that simulates the actual circuits. Every resis
 - **Variac.** Dial the mains voltage from 60 to 140 V while you play. Supplies, bias and tube heaters follow, as in the amp.
 - **Live measurements.** Click any wire for its voltage and waveform, watch tube currents and dissipation, and compare input and output on a two-channel scope.
 - **Cabinet, microphones and room, calculated from acoustics.** Choose the box size, open or closed back and one to four speakers, drag two mics around in front of it, add a room mic in a room you describe, and mix them. Your own impulse responses still work, alone or in the mix.
+- **In the room, for headphones.** Instead of listening through microphones, stand in the room with the amp: each ear hears the cabinet and every reflection from its own direction. Walk around on the floor plan and turn your head.
 - **Parametric equalizer** after the cabinet: up to ten points, drawn over live spectra of the sound before and after it.
 - **Delay and reverb** after the cabinet: digital or tape echoes that follow the DAW's tempo, a plate, a hall, or a reverb impulse response of your own.
 - **Tuner** that mutes the sound while you tune.
@@ -190,6 +191,19 @@ Rendering to a file, bouncing in a DAW and NAM training always use the project's
 - **Mixer:** level, pan, solo and polarity for mic A, mic B, the room mic and an impulse response strip. Drop a WAV, AIFF or FLAC on the page to load one; it plays alone until you switch a mic back on.
 - **Export IR** saves the cabinet, the room, or cabinet and room as a 24-bit WAV at 44.1 to 96 kHz, for any impulse response loader. Mic levels, pans, polarity, and the low and high cut are included; solo, the impulse response strip and the overall level are not. The room is exported even if its mic is switched off, at that strip's level. Cabinet and room exported separately add up to the combined file, as long as the loader doesn't trim or normalise them.
 
+### In the room, for headphones
+
+![The Room tab with the listener on the floor plan](docs/in-the-room.png)
+
+**In the room**, at the top right of the Cabinet page, replaces the microphones by you. Drag yourself around on the Room tab's floor plan, turn by the nose, and set how high your ears are. It's made for headphones; over speakers it sounds wrong.
+
+- The mixer's strips aren't heard, and neither is a cabinet impulse response of your own, because that already holds a microphone's sound. The low cut, high cut and level still work, and so do the EQ, delay and reverb after it.
+- The left and right speakers of a stereo amp, such as the JC-120, each sound from their own place.
+- Loudness stays about the same as you walk away, as when you move a microphone, and the time the sound takes to reach you is left out, so playing doesn't feel late.
+- The setting is saved in projects and rigs. NAM training and Export IR leave it out, and rendering to WAV includes it. A NAM model with the cabinet inside is played as it is, without the room.
+
+### The calculation
+
 Nothing here is simulated in real time. Each change calculates new impulse responses in the background, and the amp plays through those by convolution. Projects saved before this page existed keep the sound they had.
 
 How it's calculated:
@@ -197,6 +211,7 @@ How it's calculated:
 - Speaker and box: Thiele-Small parameters, with the air in the box as a duct closed by the back panel or its opening. A wave travels out along the cone, and the sound at the mic is the sum over small pieces of it (Rayleigh integral), plus waves from the cabinet's edges and, with an open back, from behind.
 - Microphones: polar pattern, on-axis response, and the bass boost close up that directional mics have.
 - Room, low notes: standing waves. Above that: image sources (Allen and Berkley) for the early reflections, then a diffuse tail that follows Eyring's reverberation formula. Air absorption follows ISO 9613-1, porous panels Miki's model, and the materials are published octave-band absorption figures.
+- Ears: how a head changes sound from about 400 directions, measured on a Neumann KU 100 dummy head (University of York, SADIE database), as level and arrival time at each ear. The direct sound and the first reflections use the cabinet's sound at exactly that angle and distance; later ones its average per octave. In the diffuse tail the two ears hear the same lows and unrelated highs, as they do in a real room.
 
 ## Equalizer
 
@@ -345,6 +360,8 @@ Known limits:
 - Cone break-up is measured for two Celestions only. The others follow from their magnet strength and moving mass, as if their cones were built alike. The EVM12L is set to bend 40 % less, an estimate.
 - The cabinets are models, not measurements, and haven't been compared with recordings. The speaker models are corrected by up to about 10 dB towards typical published curves, and the microphone curves are drawn by hand from memory of the makers' charts. They are not data for one speaker or microphone. A good measured IR may still sound more real.
 - The room is an empty box with flat walls, and a microphone doesn't disturb the sound around it.
+- In the room you hear with a dummy head's ears, not your own, and the sound turns with you when you move your head, because nothing tracks it. Some people will hear the amp too close, or confuse front and back; turning a little away from the amp helps. It assumes headphones tuned like most, for ordinary recordings, and hasn't been compared with a real room.
+- Listening in the room takes about 1.6 % of a core at 48 kHz on the test machine, and twice that with a stereo amp. With 64-sample buffers single buffers can take 15 % of the time there is, or 30 % at 96 kHz.
 - Two close mics and a stereo room mic in a large, bright room take about 2.5 % of a core at 48 kHz on the test machine, and 15 % at 192 kHz. With 64-sample buffers at 192 kHz single buffers can still take 70 % of the time there is, before the amp is added; use 256 there.
 - The delay and reverb take at most 0.6 % of a core at 48 kHz each on the test machine, and a 3-second stereo impulse response about 2 %. At 96 kHz with 64-sample buffers, a single buffer of a long impulse response can take more than half of the time there is; use a larger buffer there. The tape delay and the reverbs aren't models of particular units.
 - Not modelled: switching on from cold, wall outlets that sag, transformer hysteresis, tube noise, even harmonics from a speaker's long low-note travel, the half-frequency tones some speakers make, a speaker coil whose inductance changes as it moves, a magnet that warms up over a long set.
@@ -359,4 +376,4 @@ Copyright 2026 guidefreitas. Solder's own code, amp and pedal files and document
 
 The finished app and plugins also contain JUCE. Unless you hold a commercial JUCE licence that covers your use, a build you distribute has to follow the AGPLv3 as a whole, which includes offering its complete source. Apache 2.0 code may be combined with AGPLv3 code in this way.
 
-NAM export uses [neural-amp-modeler](https://github.com/sdatkinson/neural-amp-modeler) by Steven Atkinson (MIT), downloaded at first use. NAM playback uses his [NeuralAmpModelerCore](https://github.com/sdatkinson/NeuralAmpModelerCore) (MIT) with [Eigen](https://eigen.tuxfamily.org) (MPL 2.0) and [JSON for Modern C++](https://github.com/nlohmann/json) (MIT). Built on [JUCE](https://juce.com) 9, which is dual-licensed: AGPLv3 or a commercial licence. The demo guitar is from [DryGuitarSamples](https://github.com/mikeoliphant/DryGuitarSamples) by Mike Oliphant ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), edited: see `assets/LICENSE-demo-riff.txt`. Fonts: Barlow and IBM Plex Mono (SIL Open Font License, texts in `assets/`). Fender, Princeton, Champ, Twin, Bassman, Marshall, JCM800, Hiwatt, Orange, Mesa/Boogie, Mark IIC+, Vox, AC30, AC4, Ibanez, Tube Screamer, Boss, ProCo, RAT and Fuzz Face are trademarks of their owners, and Slash is the guitarist's name; all are used only to identify the circuits being modelled. This project isn't affiliated with or endorsed by any of them.
+NAM export uses [neural-amp-modeler](https://github.com/sdatkinson/neural-amp-modeler) by Steven Atkinson (MIT), downloaded at first use. NAM playback uses his [NeuralAmpModelerCore](https://github.com/sdatkinson/NeuralAmpModelerCore) (MIT) with [Eigen](https://eigen.tuxfamily.org) (MPL 2.0) and [JSON for Modern C++](https://github.com/nlohmann/json) (MIT). Built on [JUCE](https://juce.com) 9, which is dual-licensed: AGPLv3 or a commercial licence. The demo guitar is from [DryGuitarSamples](https://github.com/mikeoliphant/DryGuitarSamples) by Mike Oliphant ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), edited: see `assets/LICENSE-demo-riff.txt`. The head in `core/HeadData.inc` is made from the [SADIE database](https://www.york.ac.uk/sadie-project/database.html) of the University of York's Audio Lab (Apache License 2.0, [doi 10.3390/app8112029](https://doi.org/10.3390/app8112029)); `tools/make_head.py` says what was changed. Fonts: Barlow and IBM Plex Mono (SIL Open Font License, texts in `assets/`). Fender, Princeton, Champ, Twin, Bassman, Marshall, JCM800, Hiwatt, Orange, Mesa/Boogie, Mark IIC+, Vox, AC30, AC4, Ibanez, Tube Screamer, Boss, ProCo, RAT and Fuzz Face are trademarks of their owners, and Slash is the guitarist's name; all are used only to identify the circuits being modelled. This project isn't affiliated with or endorsed by any of them.

@@ -1,4 +1,5 @@
 #include "RoomSim.h"
+#include "HeadSim.h"
 #include <algorithm>
 #include <random>
 
@@ -55,6 +56,18 @@ Vec3 cabinetInRoom (const RoomSpec& r, const CabinetSpec& c)
 }
 Vec3 micInRoom (const RoomSpec& r) { const double m = 0.1; return { std::clamp (r.micX * r.width, m, r.width - m), std::clamp (r.micY * r.length, m, r.length - m), std::clamp (r.micHeight, m, r.height - m) }; }
 
+Vec3 listenerInRoom (const RoomSpec& r, const CabinetSpec& c, const Listener& you)
+{
+    const double m = 0.2, gap = 0.35; const auto cab = cabinetInRoom (r, c); Vec3 p { std::clamp (you.x * r.width, m, r.width - m), std::clamp (you.y * r.length, m, r.length - m), std::clamp (you.height, m, r.height - 0.1) };
+    if (std::abs (p.x - cab.x) < c.width / 2 + gap && p.y < cab.y + gap && p.y > cab.y - c.depth - gap && p.z < cab.z + c.height / 2 + gap) p.y = cab.y + gap;       // room for a head in front of it
+    return p;
+}
+Vec3 listenerFacing (const RoomSpec& r, const CabinetSpec& c, const Listener& you)
+{
+    // Seen from above with the cabinet at the top: x to the right, y down
+    const auto d = cabinetInRoom (r, c) - listenerInRoom (r, c, you); const double n = std::max (0.01, std::hypot (d.x, d.y)), a = you.turn * pi / 180, s = std::sin (a), k = std::cos (a); return { (d.x * k - d.y * s) / n, (d.x * s + d.y * k) / n, 0 };
+}
+
 RoomFacts roomFacts (const RoomSpec& r, const CabinetSpec& cab)
 {
     RoomFacts f; const auto panel = panelAbsorption (std::max (0.01, r.thickness), 12000), trap = panelAbsorption (0.40, 6000);
@@ -78,13 +91,21 @@ RoomFacts roomFacts (const RoomSpec& r, const CabinetSpec& cab)
 // ------------------------------------------------------------------------------------------- Response
 static double between (const Bands& b, double hz) { const double x = std::clamp (std::log2 (hz / 62.5), 0.0, numBands - 1.0); const int i = std::min (numBands - 2, (int) x); return b[(size_t) i] + (b[(size_t) i + 1] - b[(size_t) i]) * (x - i); }
 
-std::vector<std::vector<float>> roomResponse (const RoomSpec& room, const CabinetModel& cab, double rate, double delay)
+/** A microphone's signal, or with `you` what two ears hear. */
+static std::vector<std::vector<float>> respond (const RoomSpec& room, const CabinetModel& cab, double rate, double delay, const Listener* you, int side)
 {
     const auto& cs = cab.spec(); const auto facts = roomFacts (room, cs); const double L[] = { room.width, room.length, room.height }, V = room.volume(), S = room.surface(), c = airSpeed;
-    const Vec3 src = cabinetInRoom (room, cs), mid = micInRoom (room); const auto& mic = micModels()[(size_t) room.mic]; const double B = mic.gradient, A = 1 - B;
+    const Vec3 middle = cabinetInRoom (room, cs), mid = you ? listenerInRoom (room, cs, *you) : micInRoom (room); const auto& mic = micModels()[(size_t) room.mic]; const double B = you ? 0.0 : mic.gradient, A = 1 - B;
+    // One side of the cabinet: half of it, a little off the middle
+    Vec3 src = middle; const double part = side == 0 ? 1.0 : 0.5; if (side != 0) { double off = 0; for (auto& s : cs.speakers()) off += std::abs (s.x) / cs.count; src.x += side * off; }
     Vec3 look = src - mid; { const double d = std::max (0.01, look.length()); look = { look.x / d, look.y / d, look.z / d }; }
     struct Ear { Vec3 at, aim; }; std::vector<Ear> ears { { mid, look } };
-    if (room.stereo)       // two of the same microphone, half a metre apart and turned 25 degrees outwards
+    const Vec3 ahead = you ? listenerFacing (room, cs, *you) : Vec3(), toRight { -ahead.y, ahead.x, 0 };
+    if (you)               // for the standing waves. Low notes bend around a head, which delays them as if the ears were half as far apart again
+    {
+        ears.clear(); for (double s : { -0.13, 0.13 }) ears.push_back ({ { mid.x + s * toRight.x, mid.y + s * toRight.y, mid.z }, {} });
+    }
+    else if (room.stereo)       // two of the same microphone, half a metre apart and turned 25 degrees outwards
     {
         const double h = std::max (0.01, std::hypot (look.x, look.y)); const Vec3 side { -look.y / h, look.x / h, 0 }; ears.clear();
         for (double s : { 1.0, -1.0 }) { Ear e { { std::clamp (mid.x + s * 0.25 * side.x, 0.05, L[0] - 0.05), std::clamp (mid.y + s * 0.25 * side.y, 0.05, L[1] - 0.05), mid.z }, {} }; const double p = std::cos (0.436), q = std::sin (0.436) * s; e.aim = { look.x * p + side.x * q, look.y * p + side.y * q, look.z }; const double n = e.aim.length(); e.aim = { e.aim.x / n, e.aim.y / n, e.aim.z / n }; ears.push_back (e); }
@@ -113,7 +134,7 @@ std::vector<std::vector<float>> roomResponse (const RoomSpec& room, const Cabine
             all[b] += g * g * std::sin (t) * (pi / (angles - 1)) / 2;
         }
     }
-    const int cabSize = 2 * (cab.bins() - 1); const Fourier cabFft (cabSize); const auto micH = micFilter (mic, rate, cabSize);
+    const int cabSize = 2 * (cab.bins() - 1); const Fourier cabFft (cabSize); const auto micH = you ? std::vector<Cpx> ((size_t) cabSize / 2 + 1, 1.0) : micFilter (mic, rate, cabSize);
     auto widen = [&] (std::vector<Cpx> h)          // the same response on this transform's finer grid
     {
         for (size_t k = 0; k < h.size(); ++k) h[k] *= micH[k];
@@ -135,7 +156,7 @@ std::vector<std::vector<float>> roomResponse (const RoomSpec& room, const Cabine
         const double ex = nx ? 2 : 1, ey = ny ? 2 : 1, ez = nz ? 2 : 1, at = std::max (fn, 31.0); auto loss = [&] (const Bands& b) { return -std::log (1 - between (b, at)); };
         // A wave running along a surface loses half as much to it as one that hits it
         const double damping = c / (16 * V) * (2 * ex * wallArea[0] * loss (facts.walls) + 2 * ey * wallArea[1] * loss (facts.walls) + ez * wallArea[2] * (loss (facts.floor) + loss (facts.ceiling))) + c * airLoss (at) / 8.686;
-        const double g = c * c * ex * ey * ez / V * std::cos (k[0] * src.x) * std::cos (k[2] * src.z), sf = g * std::cos (k[1] * src.y), sb = g * std::cos (k[1] * srcBack);
+        const double g = part * c * c * ex * ey * ez / V * std::cos (k[0] * src.x) * std::cos (k[2] * src.z), sf = g * std::cos (k[1] * src.y), sb = g * std::cos (k[1] * srcBack);
         std::array<double, 2> ps {}, gr {};
         for (size_t e = 0; e < ears.size(); ++e) { const auto& q = ears[e]; const double cx = std::cos (k[0] * q.at.x), cy = std::cos (k[1] * q.at.y), cz = std::cos (k[2] * q.at.z); ps[e] = cx * cy * cz; gr[e] = -(q.aim.x * k[0] * std::sin (k[0] * q.at.x) * cy * cz + q.aim.y * k[1] * cx * std::sin (k[1] * q.at.y) * cz + q.aim.z * k[2] * cx * cy * std::sin (k[2] * q.at.z)); }
         for (int i = 1; i <= lowBins; ++i)
@@ -154,16 +175,63 @@ std::vector<std::vector<float>> roomResponse (const RoomSpec& room, const Cabine
         decay[b] = 6 * std::log (10.0) / facts.t60[b]; spread[b] = keep; airNeper[b] = airLoss (bandHz ((int) b)) / 8.686;
     }
     std::vector<float> weight ((size_t) numBands * (size_t) (size / 2 + 1)); for (int k = 0; k <= size / 2; ++k) { const double x = std::clamp (std::log2 (std::max (1.0, k * hz) / 62.5), 0.0, numBands - 1.0); const int b = std::min (numBands - 2, (int) x); const double u = x - b, s = u * u * (3 - 2 * u); weight[(size_t) (b * (size / 2 + 1) + k)] = (float) (1 - s); weight[(size_t) ((b + 1) * (size / 2 + 1) + k)] = (float) s; }
+    // Calls f (from the listening point to the image, how far, hits per surface, which axes are mirrored) for all images within reach
+    const double reach = c * mixing; auto images = [&] (const Vec3& at, auto&& f)
+    {
+        const int mx = (int) (reach / (2 * L[0])) + 1, my = (int) (reach / (2 * L[1])) + 1, mz = (int) (reach / (2 * L[2])) + 1;
+        for (int ix = -mx; ix <= mx; ++ix) for (int ux = 0; ux < 2; ++ux) for (int iy = -my; iy <= my; ++iy) for (int uy = 0; uy < 2; ++uy) for (int iz = -mz; iz <= mz; ++iz) for (int uz = 0; uz < 2; ++uz)
+        {
+            const Vec3 image { (1 - 2 * ux) * src.x + 2 * ix * L[0], (1 - 2 * uy) * src.y + 2 * iy * L[1], (1 - 2 * uz) * src.z + 2 * iz * L[2] }, to = image - at; const double r = std::max (0.05, to.length()); if (r > reach) continue;
+            const std::array<int, 6> n { std::abs (ix - ux), std::abs (ix), std::abs (iy - uy), std::abs (iy), std::abs (iz - uz), std::abs (iz) }; f (to, r, n, Vec3 { 1.0 - 2 * ux, 1.0 - 2 * uy, 1.0 - 2 * uz });
+        }
+    };
+    auto fadeAt = [&] (double t) { return t < fadeFrom ? 1 : 0.5 + 0.5 * std::cos (pi * (t - fadeFrom) / (mixing - fadeFrom)); };
+
+    // For ears, each image goes through a filter of its own: what the walls and air took, times what the head does from there
+    std::array<std::vector<Cpx>, 2> heard;
+    if (you)
+    {
+        std::array<std::vector<double>, 2> usual, exact; for (auto* v : { &usual, &exact }) for (auto& x : *v) x.assign ((size_t) size, 0.0);
+        int few = 512; while (few < rate / 100) few *= 2; const Fourier fine (few);
+        images (mid, [&] (const Vec3& to, double r, const std::array<int, 6>& n, const Vec3& flip)
+        {
+            const double t = r / c, gain = fadeAt (t); if (gain < 1e-6) return; int hits6 = 0; for (int q : n) hits6 += q; const bool first = hits6 <= 1;
+            Bands lost; for (size_t b = 0; b < numBands; ++b) { lost[b] = -airNeper[b] * r; for (size_t w = 0; w < 6; ++w) lost[b] += n[w] * beta[w][b]; }
+            const auto& f = first ? cabFft : fine; const int N = f.size(); std::vector<Cpx> x;
+            if (first)          // the cabinet itself, from where the listener is in this mirror image of the room
+            {
+                const Vec3 centre = to + Vec3 { (middle.x - src.x) * flip.x, 0, 0 }; x = cab.at ({ -centre.x * flip.x, -centre.z * flip.z, -centre.y * flip.y }, nullptr, { 0, 0, -1 }, t, false, side); for (auto& v : x) v *= gain;
+            }
+            else
+            {
+                const double angle = std::acos (std::clamp (-to.y * flip.y / r, -1.0, 1.0)) / pi * (angles - 1); const int ai = std::min (angles - 2, (int) angle); const double af = angle - ai;
+                for (size_t b = 0; b < numBands; ++b) lost[b] += std::log (std::max (1e-4, std::abs (towards[(size_t) ai][b] * (1 - af) + towards[(size_t) ai + 1][b] * af)));
+                x.assign ((size_t) N / 2 + 1, part * gain / (4 * pi * r));
+            }
+            const Vec3 from { to.dot (toRight), to.z, to.dot (ahead) }; std::vector<double> db (x.size());
+            for (size_t e = 0; e < 2; ++e)
+            {
+                const auto ear = e ? Head::right (from) : Head::left (from); for (size_t k = 0; k < db.size(); ++k) { const double h = (double) k * rate / N; db[k] = ear.db (h) + 8.686 * between (lost, std::max (1.0, h)); }
+                auto y = f.minimumPhase (db); const double pos = (t + ear.late) * rate; const int i0 = (int) std::floor (pos); const double frac = pos - i0;
+                for (size_t k = 0; k < y.size(); ++k) y[k] *= x[k] * std::polar (1.0, -2 * pi * (double) k * frac / N);
+                const auto h = f.toTime (y); auto& d = first ? exact[e] : usual[e]; const int before = N / 8; for (int i = 0; i < N; ++i) if (const int q = i0 + (i < N - before ? i : i - N); q >= 0 && q < size) d[(size_t) q] += h[(size_t) i];
+            }
+        });
+        for (size_t e = 0; e < 2; ++e)
+        {
+            std::vector<Cpx> pair ((size_t) size); for (size_t i = 0; i < pair.size(); ++i) pair[i] = { usual[e][i], exact[e][i] }; fft.run (pair, false); heard[e].resize ((size_t) size / 2 + 1);
+            for (int k = 0; k <= size / 2; ++k) { const Cpx p = pair[(size_t) k], q = std::conj (pair[(size_t) ((size - k) & (size - 1))]); heard[e][(size_t) k] = 0.5 * (p + q) * H[(size_t) k] + Cpx (0, -0.5) * (p - q); }
+        }
+    }
+
+    std::vector<Cpx> firstTail;
     for (size_t e = 0; e < ears.size(); ++e)
     {
         const auto& ear = ears[e]; std::array<std::vector<double>, numBands> band; for (auto& v : band) v.assign ((size_t) size, 0.0);
-        const double reach = c * mixing; const int mx = (int) (reach / (2 * L[0])) + 1, my = (int) (reach / (2 * L[1])) + 1, mz = (int) (reach / (2 * L[2])) + 1;
-        for (int ix = -mx; ix <= mx; ++ix) for (int ux = 0; ux < 2; ++ux) for (int iy = -my; iy <= my; ++iy) for (int uy = 0; uy < 2; ++uy) for (int iz = -mz; iz <= mz; ++iz) for (int uz = 0; uz < 2; ++uz)
+        if (! you) images (ear.at, [&] (const Vec3& to, double r, const std::array<int, 6>& n, const Vec3& flip)
         {
-            const Vec3 image { (1 - 2 * ux) * src.x + 2 * ix * L[0], (1 - 2 * uy) * src.y + 2 * iy * L[1], (1 - 2 * uz) * src.z + 2 * iz * L[2] }, to = image - ear.at; const double r = std::max (0.05, to.length()); if (r > reach) continue;
-            const int n[] = { std::abs (ix - ux), std::abs (ix), std::abs (iy - uy), std::abs (iy), std::abs (iz - uz), std::abs (iz) };
-            const double angle = std::acos (std::clamp (-to.y * (1 - 2 * uy) / r, -1.0, 1.0)) / pi * (angles - 1); const int ai = std::min (angles - 2, (int) angle); const double af = angle - ai;
-            const double t = r / c, fade = t < fadeFrom ? 1 : 0.5 + 0.5 * std::cos (pi * (t - fadeFrom) / (mixing - fadeFrom)), g = fade * (A + B * to.dot (ear.aim) / r) / (4 * pi * r);
+            const double angle = std::acos (std::clamp (-to.y * flip.y / r, -1.0, 1.0)) / pi * (angles - 1); const int ai = std::min (angles - 2, (int) angle); const double af = angle - ai;
+            const double t = r / c, fade = fadeAt (t), g = fade * (A + B * to.dot (ear.aim) / r) / (4 * pi * r);
             const double pos = t * rate; const int i0 = (int) pos; const double frac = pos - i0; double tap[16]; const double sn = std::sin (pi * frac) / pi;
             for (int q = 0; q < 16; ++q) { const double x = q - 7 - frac; tap[q] = (std::abs (x) < 1e-9 ? 1.0 : (q & 1 ? -1 : 1) * sn / x) * (0.5 + 0.5 * std::cos (pi * x / 8.5)); }
             if (frac < 1e-9) for (int q = 0; q < 16; ++q) tap[q] = q == 7 ? 1 : 0;
@@ -173,9 +241,10 @@ std::vector<std::vector<float>> roomResponse (const RoomSpec& room, const Cabine
                 const double a = g * std::exp (lg) * (towards[(size_t) ai][b] * (1 - af) + towards[(size_t) ai + 1][b] * af); auto* d = band[b].data();
                 for (int q = 0; q < 16; ++q) if (const int i = i0 + q - 7; i >= 0 && i < size) d[i] += a * tap[q];
             }
-        }
-        std::mt19937 rnd ((unsigned) (71 + e)); std::normal_distribution<double> gauss; const int start = (int) ((src - ear.at).length() / c * rate); Bands level {}, step {}, off {}, offStep {};
-        for (size_t b = 0; b < numBands; ++b) { const double t0 = start / rate; level[b] = c / (4 * pi * V) / rate * all[b] * (A * A + B * B / 3) * std::exp (-decay[b] * t0); step[b] = std::exp (-decay[b] / rate); off[b] = std::exp (spread[b] * hits * t0); offStep[b] = std::exp (spread[b] * hits / rate); }
+        });
+        // The two sides of a stereo amp ring differently
+        std::mt19937 rnd ((unsigned) (71 + (int) e + 10 * (side == 0 ? 0 : side + 2))); std::normal_distribution<double> gauss; const int start = (int) ((src - ear.at).length() / c * rate); Bands level {}, step {}, off {}, offStep {};
+        for (size_t b = 0; b < numBands; ++b) { const double t0 = start / rate; level[b] = part * c / (4 * pi * V) / rate * all[b] * (A * A + B * B / 3) * std::exp (-decay[b] * t0); step[b] = std::exp (-decay[b] / rate); off[b] = std::exp (spread[b] * hits * t0); offStep[b] = std::exp (spread[b] * hits / rate); }
         for (int i = start; i < length; ++i)
         {
             const double t = i / rate, w = t < fadeFrom ? 1 : t < mixing ? 0.5 + 0.5 * std::cos (pi * (t - fadeFrom) / (mixing - fadeFrom)) : 0, n = gauss (rnd);
@@ -189,9 +258,13 @@ std::vector<std::vector<float>> roomResponse (const RoomSpec& room, const Cabine
             fft.run (pair, false); const float *w0 = &weight[(size_t) (b * (size / 2 + 1))], *w1 = w0 + size / 2 + 1;
             for (int k = 0; k <= size / 2; ++k) { const Cpx p = pair[(size_t) k], q = std::conj (pair[(size_t) ((size - k) & (size - 1))]); sum[(size_t) k] += 0.5 * (p + q) * (double) w0[k] + Cpx (0, -0.5) * (p - q) * (double) w1[k]; }
         }
+        if (you)           // the late sound reaches both ears from everywhere: much the same in the lows, unrelated higher up
+        {
+            if (e == 0) firstTail = sum; else for (int k = 0; k <= size / 2; ++k) { const double same = Head::likeness (k * hz); sum[(size_t) k] = same * firstTail[(size_t) k] + std::sqrt (std::max (0.0, 1 - same * same)) * sum[(size_t) k]; }
+        }
         for (int k = 0; k <= size / 2; ++k)
         {
-            const Cpx s (0, k * hz / fx), d = s * s + std::sqrt (2.0) * s + 1.0, lp = 1.0 / (d * d); Cpx x = sum[(size_t) k] * H[(size_t) k] * (s * s * s * s * lp);        // fourth-order Linkwitz-Riley pair
+            const Cpx s (0, k * hz / fx), d = s * s + std::sqrt (2.0) * s + 1.0, lp = 1.0 / (d * d); Cpx x = (sum[(size_t) k] * H[(size_t) k] + (you ? heard[e][(size_t) k] : Cpx())) * (s * s * s * s * lp);        // fourth-order Linkwitz-Riley pair
             if (k >= 1 && k <= lowBins) { const Cpx grad = B / Cpx (0, 2 * pi * k * hz / c); const auto& l = low[e]; const size_t i = (size_t) k; const double end = k > lowBins * 0.8 ? 5.0 * (lowBins - k) / lowBins : 1.0; x += lp * end * (front[i] * (A * l.fp[i] + grad * l.fg[i]) + behind[i] * (A * l.bp[i] + grad * l.bg[i])); }
             sum[(size_t) k] = x;
         }
@@ -201,4 +274,7 @@ std::vector<std::vector<float>> roomResponse (const RoomSpec& room, const Cabine
     }
     return out;
 }
+
+std::vector<std::vector<float>> roomResponse (const RoomSpec& room, const CabinetModel& cab, double rate, double delay) { return respond (room, cab, rate, delay, nullptr, 0); }
+std::vector<std::vector<float>> earResponse (const RoomSpec& room, const Listener& you, const CabinetModel& cab, double rate, double delay, int side) { return respond (room, cab, rate, delay, &you, side); }
 }

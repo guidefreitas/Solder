@@ -4,6 +4,7 @@
 #include "../core/Units.h"
 #include "../core/Variation.h"
 #include "../core/RoomSim.h"
+#include "../core/HeadSim.h"
 #include "../core/SpeakerLoad.h"
 #include "../app/SignalGenerator.h"
 #include <cmath>
@@ -505,6 +506,20 @@ int main()
         RoomSpec dead = rooms[0]; const double live = roomFacts (dead, cab.spec()).t60mid(); dead.panels = 0.5; CHECK (roomFacts (dead, cab.spec()).t60mid() < live * 0.6, "panels shorten the decay"); dead = rooms[0]; dead.traps = true; CHECK (roomFacts (dead, cab.spec()).t60[0] < roomFacts (rooms[0], cab.spec()).t60[0] * 0.8, "traps shorten the lows");
         const auto a = roomResponse (rooms[0], cab, sr, 0), b = roomResponse (rooms[0], cab, sr, 0.005); RoomSpec two = rooms[0]; two.stereo = true; const auto c = roomResponse (two, cab, sr, 0); CHECK (a.size() == 1 && c.size() == 2 && b[0].size() + 240 == a[0].size() && std::abs (b[0][1000] - a[0][1240]) < 1e-9, "delay and stereo");
         for (auto& q : { RoomSpec { 1.5, 2, 2, 2, 1, 1, 0, 0.05, false, 0, 1, 1, 0, 0, 8, 3, true }, RoomSpec { 15, 25, 9, 5, 4, 3, 0.8, 0.2, true, 0.8, 0, 0, 1, 1, 0.1, 0, true } }) for (auto& h : roomResponse (q, cab, 44100, 0)) { bool ok = true; for (float v : h) ok = ok && std::isfinite (v); CHECK (ok, "extreme room"); }
+    }
+    {   // Two ears in the room. The head: published size and shape of the effect
+        const auto l = Head::left ({ -1, 0, 0 }), r = Head::right ({ -1, 0, 0 }), ahead = Head::left ({ 0, 0, 1 }), aheadR = Head::right ({ 0, 0, 1 }); const double apart = (r.late - l.late) * 1e6;
+        CHECK (apart > 600 && apart < 800, "from the side the ears hear it %.0f us apart", apart); CHECK (std::abs (ahead.late - aheadR.late) < 2e-6 && std::abs (ahead.db (4000) - aheadR.db (4000)) < 0.1, "straight ahead both hear the same"); CHECK (l.db (6000) - r.db (6000) > 15 && l.db (300) - r.db (300) < 5 && std::abs (l.db (60)) < 0.5, "the head shades highs, not lows");
+        double worst = 0; auto was = Head::left ({ 0, 0.2, 1 }); for (int a = 1; a <= 360; ++a) { const auto now = Head::left ({ std::sin (a * pi / 180), 0.2, std::cos (a * pi / 180) }); for (double f : { 500.0, 2000.0, 5000.0 }) worst = std::max (worst, std::abs (now.db (f) - was.db (f))); was = now; } CHECK (worst < 3, "smooth from one direction to the next: %.1f dB per degree", worst);
+        CHECK (Head::likeness (50) > 0.95 && std::abs (Head::likeness (1500)) < 0.2, "sound from everywhere");
+        const double sr = 48000; for (int c : { 1, 8, 17 }) for (int big = 0; big < 2; ++big)
+        {
+            const CabinetModel cab (cabinetPresets()[(size_t) c].spec, sr, 4096); RoomSpec room; if (big) room = { 12, 18, 6, 1, 1, 2, 0.1, 0.05, false, 0.2 }; const Listener you { 0.45, 0.5, 1.5, 90 }; const auto at = listenerInRoom (room, cab.spec(), you), box = cabinetInRoom (room, cab.spec()); const double away = (at - box).length();
+            const auto h = earResponse (room, you, cab, sr, 0), a = earResponse (room, you, cab, sr, 0, -1), b = earResponse (room, you, cab, sr, 0, 1); room.micX = at.x / room.width; room.micY = at.y / room.length; room.micHeight = at.z; const auto mic = roomResponse (room, cab, sr, 0);
+            auto energy = [] (const std::vector<float>& x, double from, double to) { double e = 0; for (size_t i = (size_t) std::max (0.0, from); i < x.size() && (double) i < to; ++i) e += (double) x[i] * x[i]; return 10 * std::log10 (e + 1e-30); }; const double t = away / airSpeed * sr;
+            CHECK (h.size() == 2 && energy (h[0], 0, t - 60) < energy (h[0], 0, 1e9) - 35, "nothing arrives before the sound can: %.1f dB", energy (h[0], 0, t - 60) - energy (h[0], 0, 1e9)); CHECK (energy (h[0], t - 40, t + 100) > energy (h[1], t - 40, t + 100) + 4, "the amp is on the left");
+            for (size_t e = 0; e < 2; ++e) { CHECK (std::abs (energy (h[e], t + 3000, 1e9) - energy (mic[0], t + 3000, 1e9)) < 1.0, "the late sound is as loud as at a perfect microphone: %.1f dB off", energy (h[e], t + 3000, 1e9) - energy (mic[0], t + 3000, 1e9)); auto both = a[e]; for (size_t i = 0; i < both.size(); ++i) both[i] += b[e][i]; CHECK (std::abs (energy (both, 0, 1e9) - energy (h[e], 0, 1e9)) < 1.5, "left and right speakers add up to the cabinet: %.1f dB off", energy (both, 0, 1e9) - energy (h[e], 0, 1e9)); }
+        }
     }
     {   // The Mark IIC+ as a preamp and a power amp has to sound like the whole one
         const Schematic m = load ("11 Mesa Boogie Mark IIC+.solder"); const double fs = 96000; std::vector<Diagnostic> dg; Schematic again; std::string err;
