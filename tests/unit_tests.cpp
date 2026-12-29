@@ -78,7 +78,7 @@ int main()
         std::printf ("%-46s vs drawing:%s\n", f, line.c_str());
     }
 
-    const char* files[] = { "01 Fender Princeton AA964.solder", "02 Fender Princeton Reverb AA1164.solder", "03 Fender Champ 5F1.solder", "08 Starter - one gain stage.solder", "04 Marshall JCM800 2203.solder", "05 Vox AC30 Top Boost.solder", "06 Fender Twin 5F8-A.solder", "07 Marshall 1959 Slash SIR 34-36.solder", "09 Fender 65 Deluxe Reverb AB763.solder", "10 Vox AC4.solder", "11 Mesa Boogie Mark IIC+.solder", "12 Soldano SLO-100.solder", "13 Fender Bassman 5F6-A.solder", "14 Marshall JTM45.solder", "15 Marshall 1987 50 W Plexi.solder", "16 Hiwatt DR103.solder", "17 Orange OR120.solder", "18 Peavey 5150.solder", "19 Fender Twin Reverb AB763.solder", "20 Matchless DC-30.solder", "21 Mesa Boogie Dual Rectifier.solder", "22 Roland JC-120.solder", "23 Marshall JCM800 2203 Zakk Wylde.solder" };
+    const char* files[] = { "01 Fender Princeton AA964.solder", "02 Fender Princeton Reverb AA1164.solder", "03 Fender Champ 5F1.solder", "08 Starter - one gain stage.solder", "04 Marshall JCM800 2203.solder", "05 Vox AC30 Top Boost.solder", "06 Fender Twin 5F8-A.solder", "07 Marshall 1959 Slash SIR 34-36.solder", "09 Fender 65 Deluxe Reverb AB763.solder", "10 Vox AC4.solder", "11 Mesa Boogie Mark IIC+.solder", "12 Soldano SLO-100.solder", "13 Fender Bassman 5F6-A.solder", "14 Marshall JTM45.solder", "15 Marshall 1987 50 W Plexi.solder", "16 Hiwatt DR103.solder", "17 Orange OR120.solder", "18 Peavey 5150.solder", "19 Fender Twin Reverb AB763.solder", "20 Matchless DC-30.solder", "21 Mesa Boogie Dual Rectifier.solder", "22 Roland JC-120.solder", "23 Marshall JCM800 2203 Zakk Wylde.solder", "30 Dumble Overdrive Special.solder", "31 Trainwreck Express.solder", "32 Bogner Ecstasy.solder", "33 Diezel VH4.solder" };
     for (auto* f : files)
     {
         auto s = load (f); Schematic t; std::string e; CHECK (Schematic::fromText (s.toText(), t, e) && t.toText() == s.toText(), "round trip %s", f);
@@ -292,12 +292,16 @@ int main()
         for (auto& p : s.parts) if (p.get ("knob") == "F.A.C.") p.params["pos"] = "6"; Schematic r; std::string e; CHECK (Schematic::fromText (s.toText(), r, e), "%s", e.c_str()); auto b = Circuit::build (r, d); b->prepare (96000); b->warmUp(); CHECK (std::abs (level (*b, 100) - last) < 0.2, "saved F.A.C. position isn't used");
         Part plain; plain.type = PartType::Switch; CHECK (SwitchSetting (plain).steps == 2 && SwitchSetting (plain).threshold == 0.5 && SwitchSetting (plain).value == 0, "plain switch"); plain.params["set"] = "closed"; CHECK (SwitchSetting (plain).value == 1, "closed switch");
     }
-    {   // 5150, Twin Reverb, DC-30 and Dual Rectifier: voltages from the drawings (5150: plate and bias as owners measure them), and what their channel and mode switches do
+    {   // 5150, Twin Reverb, DC-30, Dual Rectifier and the four boutique amps: voltages from the drawings (5150: plate and bias as owners measure them), and what their channel and mode switches do
         struct Q { const char* part; int pin; double volts; }; struct Amp { const char *file, *what, *feedback; double tolerance; std::vector<Q> chart; };
         const std::vector<Amp> amps { { "18 Peavey 5150.solder", "5150", "R56", 0.05, { {"V5",0,487},{"V5",1,-55} } },
             { "19 Fender Twin Reverb AB763.solder", "Twin", "R67", 0.2, { {"C60",0,460},{"C62",0,450},{"C63",0,410},{"V7",1,-52},{"V6A",0,245},{"V6B",0,235},{"V1A",0,270} } },
             { "20 Matchless DC-30.solder", "DC-30", nullptr, 0.05, { {"C23",0,350},{"C24",0,338},{"C25",0,308},{"C26",0,317},{"C27",0,319},{"C28",0,320} } },
-            { "21 Mesa Boogie Dual Rectifier.solder", "Rectifier", "R275", 0.05, { {"C30",0,460},{"C31",0,454},{"C32",0,422},{"C33",0,406},{"C34",0,402},{"V7",1,-51},{"V1A",0,200},{"V2A",0,280},{"V2B",0,384},{"V3A",0,213},{"V3B",2,216},{"V5B",0,280},{"V5A",0,280} } } };
+            { "21 Mesa Boogie Dual Rectifier.solder", "Rectifier", "R275", 0.05, { {"C30",0,460},{"C31",0,454},{"C32",0,422},{"C33",0,406},{"C34",0,402},{"V7",1,-51},{"V1A",0,200},{"V2A",0,280},{"V2B",0,384},{"V3A",0,213},{"V3B",2,216},{"V5B",0,280},{"V5A",0,280} } },
+            { "30 Dumble Overdrive Special.solder", "Dumble", "R28", 0.05, { {"C22",0,465},{"C23",0,458},{"C24",0,433},{"C25",0,361},{"C26",0,323},{"V4",1,-40.7},{"V1B",0,206},{"V1A",0,209.6},{"V2A",0,227.5},{"V2B",0,229},{"V3A",0,317},{"V3B",0,303},{"V3A",2,60.9},{"V2A",2,2.03},{"V2B",2,2.03} } },
+            { "31 Trainwreck Express.solder", "Express", "R16", 0.05, { {"C14",0,410},{"V4",1,-30} } },
+            { "32 Bogner Ecstasy.solder", "Ecstasy", "R43", 0.05, { {"C37",0,415},{"C38",0,400},{"C39",0,265},{"C40",0,256},{"C41",0,240},{"V6",1,-36} } },
+            { "33 Diezel VH4.solder", "VH4", "R60", 0.05, { {"C37",0,463},{"C38",0,460},{"C39",0,380},{"C40",0,367} } } };
         for (auto& a : amps)
         {
             const std::string amp = a.what; auto s = load (a.file); std::vector<Diagnostic> d; auto c = Circuit::build (s, d); auto pin = [&] (const char* p, int i) { return c->netlist().pinNet[(size_t) s.findPart (p)][(size_t) i]; };
@@ -314,6 +318,22 @@ int main()
             if (amp == "Rectifier") set ("Red channel", 1);
             c->prepare (96000); c->warmUp(); auto v = dc (*c);
             for (auto& q : a.chart) { const double x = v[std::to_string (pin (q.part, q.pin))]; std::printf ("  %-9s %-4s %-8s drawing %6.1f  model %7.2f  (%+.1f%%)\n", a.what, q.part, partDef (s.parts[(size_t) s.findPart (q.part)].type).pins[(size_t) q.pin].name, q.volts, x, 100 * (x / q.volts - 1)); CHECK (std::abs (x / q.volts - 1) < a.tolerance, "%s %s pin %d is %g V, wanted %g", a.what, q.part, q.pin, x, q.volts); }
+            std::vector<TubeReading> tubes; c->tubeReadings (tubes); for (auto& q : tubes) CHECK (q.dissipation < q.maxDissipation, "%s: %s idles at %.1f W of %.0f", a.what, q.part.c_str(), q.dissipation, q.maxDissipation);
+            if (amp == "Dumble") { const double clean = level (750, -1); set ("Drive", 1); CHECK (std::abs (level (750, -1) - clean) < 0.5, "Dumble: Drive works while Overdrive is off"); set ("Drive", 0.6); set ("Overdrive", 1); const double od = level (750, -1); set ("Master", 0); const double same = level (750, -1); std::printf ("  Dumble: overdrive %+.0f dB over clean\n", od - clean); CHECK (od - clean > 10 && std::abs (same - od) < 1, "Dumble overdrive adds %g dB, and Master changes it by %g dB", od - clean, same - od); }
+            if (amp == "Express") { double last = -1e9; set ("Volume", 0.3); for (double x : { 0.0, 0.5, 1.0 }) { set ("Bright", x); const double hi = level (3000, -1) - level (150, -1); CHECK (hi > last + 1, "Express bright position %g: %g dB after %g", x, hi, last); last = hi; } }
+            if (amp == "Ecstasy")
+            {   // each channel has its own gain and volume, the drive channels share tone controls, and Boost and Structure add gain
+                const char* names[] = { "Clean", "Blue", "Red" }; double base[3];
+                for (int k = 0; k < 3; ++k) { set ("Channel", k / 2.0); base[k] = level (750, -1); for (int j = 0; j < 3; ++j) for (auto* knob : { " Gain", " Volume" }) { const std::string n = std::string (names[j]) + knob; set (n.c_str(), 0); const double lost = base[k] - level (750, -1); set (n.c_str(), knob[1] == 'G' ? (j ? 0.6 : 0.5) : j == 0 ? 0.5 : j == 1 ? 0.3 : 0.25); CHECK (j == k ? lost > 15 : std::abs (lost) < 0.5, "Ecstasy %s: %s takes off %g dB", names[k], n.c_str(), lost); } }
+                set ("Structure", 0); const double low = level (750, -1); set ("Structure", 1); set ("Boost", 1); const double high = level (750, -1); std::printf ("  Ecstasy: clean %.0f, blue %.0f, red %.0f dB; structure %+.1f dB, boost %+.1f dB\n", base[0], base[1], base[2], base[2] - low, high - base[2]); CHECK (base[1] > base[0] + 5 && base[2] > base[1] + 5 && base[2] > low + 2 && high > base[2] + 5, "Ecstasy gains: %g %g %g %g %g dB", base[0], base[1], base[2], low, high);
+            }
+            if (amp == "VH4")
+            {
+                double base[4], gain[] = { 0.5, 0.6, 0.6, 0.6 }, volume[] = { 0.6, 0.35, 0.3, 0.3 };
+                for (int k = 0; k < 4; ++k) { set ("Channel", k / 3.0); base[k] = level (750, -1); for (int j = 0; j < 4; ++j) for (bool g : { true, false }) { const std::string n = (g ? "Gain " : "Volume ") + std::to_string (j + 1); set (n.c_str(), 0); const double lost = base[k] - level (750, -1); set (n.c_str(), g ? gain[j] : volume[j]); CHECK (j == k ? lost > 15 : std::abs (lost) < 0.7, "VH4 channel %d: %s takes off %g dB", k + 1, n.c_str(), lost); } }
+                std::printf ("  VH4: channels at %.0f, %.0f, %.0f and %.0f dB\n", base[0], base[1], base[2], base[3]); CHECK (base[1] > base[0] + 5 && base[2] > base[1] && base[3] > base[2], "VH4 gains: %g %g %g %g dB", base[0], base[1], base[2], base[3]);
+                for (auto* n : { "Gain 4", "Volume 4", "Master", "Deep", "Presence", "Bass", "Middle", "Treble" }) set (n, 1); double howl = 0; for (int i = 0; i < 96000 * 3; ++i) { const double y = c->process (i < 9600 ? 0.01 * std::sin (6.283185307179586 * 142 * i / 96000) : 0); if (i > 192000) howl = std::max (howl, std::abs (y)); } CHECK (howl < 1, "VH4 howls at %g V with everything on 10", howl);
+            }
             if (amp == "5150") { set ("Lead Gain", 0.5); set ("Rhythm Gain", 0.5); set ("Lead Volume", 0.3); set ("Rhythm Volume", 0.3); set ("Ultra", 1); const double lead = level (750, -1); set ("Ultra", 0); const double rhythm = level (750, -1); std::printf ("  5150: lead %+.0f dB over rhythm\n", lead - rhythm); CHECK (lead - rhythm > 10, "5150 lead only adds %g dB", lead - rhythm); }
             if (amp == "Twin") { set ("Reverb", 0); set ("Volume", 0); set ("Normal volume", 0.5); const double off = level (400, pin ("V1B", 0)); set ("Normal channel", 1); const double on = level (400, pin ("V1B", 0)); CHECK (on > off + 25, "Twin normal channel: %.1f dB on, %.1f dB off", on, off); }
             if (amp == "DC-30")

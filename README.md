@@ -4,7 +4,7 @@ A guitar amp and pedal simulator that simulates the actual circuits. Every resis
 
 ![The amp page with panel controls, live tube readings and the input/output scope](docs/amp.png)
 
-- **Twenty-two amps, drawn part by part** from factory schematics (five from owners' and builders' drawings), and an editor for changing them or drawing your own.
+- **Twenty-six amps, drawn part by part** from factory schematics (nine from owners' and builders' drawings), and an editor for changing them or drawing your own.
 - **Nine pedals, simulated the same way**: Tube Screamer, SD-1, RAT, Fuzz Face, Klon Centaur, Nobels ODR-Mini 2, Rangemaster, Schaffer Replica and the Boss NS-2 noise gate, plus a starter circuit for building your own.
 - **Rigs.** Seventeen ready-made ones after famous guitarists, among them Slash, Zakk Wylde and David Gilmour, and your own: amp, pedals, cabinet, mics, room, EQ, delay and reverb under one name, back with a click.
 - **Real circuit simulation in real time.** The whole amp, power supply included, is solved as one system with the methods SPICE uses, and matches ngspice closely (figures below).
@@ -46,6 +46,10 @@ A guitar amp and pedal simulator that simulates the actual circuits. Every resis
 | Hiwatt DR103 | Drawing in the Hiwatt owner's manual |
 | Orange OR120 (Graphic, MkII) | 1972 circuit as redrawn by B. Hickmott, 2004 |
 | Roland JC-120 Jazz Chorus (channel 2, stereo) | S. Nagata's traced schematic of a JC-120U, revision b, at juggbox.blog.jp |
+| Dumble Overdrive Special (one 100 W amp, late 1997) | An owner's drawing with measured values and voltages, ["1997 Humble Overdraft Specimen"](https://www.schematicheaven.net/dumbleamps/97fullschem.pdf), and that person's notes |
+| Trainwreck Express (EL34s) | [Version A1a](https://www.schematicheaven.net/newamps/trainwreck_express.pdf) of the circuits collected in the 1990s, from someone who had been inside a real one; not a measured drawing |
+| Bogner Ecstasy (101B type, EL34s) | An owner's traced drawing of the overdrive channels at el34world.com, and MarkTheRence's redraw of a modified Ecstasy for the clean channel and power amp; no factory drawing was found |
+| Diezel VH4 | Drawings of the recent version made in December 2012 by a member of the guitar-gear.ru forum, with supply voltages |
 
 Each amp's notes list what isn't on the drawings and had to be estimated.
 
@@ -297,6 +301,8 @@ The 5150 has no such place, so it is cut at a resistor (`split R7 R61`) and the 
 - Mark IIC+ against ngspice at 96 kHz: 0.02 % RMS error on the rhythm channel, 0.03 % on the lead channel. The Dual Rectifier is the heaviest amp to run and the Mark IIC+ comes next, at about a quarter more work than the S.I.R. Marshall.
 - Soldano SLO-100: the five supply voltages on the drawing and five published preamp plate voltages all come out within 5 %. Against ngspice at 96 kHz: 0.16 % RMS error on the Normal channel, 0.36 % on Overdrive. It takes about as much work to run as the Mark IIC+.
 - 5150, Twin Reverb, DC-30 and Dual Rectifier against ngspice at 96 kHz: 0.003 to 0.1 % RMS error on every channel, except 0.2 % on the Twin's Vibrato channel.
+- Dumble, Express, Ecstasy and VH4 against ngspice at 96 kHz: 0.005 to 0.05 % RMS error on every channel.
+- Dumble: all 15 voltages checked are within 5 % of the ones measured in the real amp. VH4 and Ecstasy: supplies within 2 % of the drawings; the Ecstasy's were set to them, because its filter parts aren't drawn. Express: set to about 410 V and -30 V, the published figures.
 - Twin Reverb: supplies and bias within 2 % of Fender's printed voltages, preamp and phase inverter plates within 5 %. DC-30: all six supply voltages within 3 % of the drawing. Dual Rectifier: all 13 supply, bias and plate voltages checked are within 5 %. Peavey's drawing has no voltages, so the 5150's supply and bias were set to what owners measure (487 V and -55 V).
 - Bassman 5F6-A, JTM45, 1987, DR103 and OR120 against ngspice at 96 kHz: 0.01 to 0.11 % RMS error.
 - Bassman 5F6-A and JTM45: supplies, plates and bias within 10 % of the voltages on their drawings, leaving out two readings: the Bassman's phase inverter cathode, 26 % higher than drawn, and a JTM45 bias figure of 10.5 V, too low for KT66s at these voltages.
@@ -317,6 +323,7 @@ Known limits:
 
 - The factory drawings don't give transformer internals. Those values are estimates (usually parts T1, T2, T3), and so are the reverb tank, the Deluxe Reverb's optocoupler, bias tap and speaker, the Champ's HT voltage and speaker, the AC4's speaker and winding voltage, and the 1987's and OR120's high voltage and bias. In the pedals, the ODR-Mini 2's bass parts, the Rangemaster's transistor gain and the Schaffer's optocoupler and output chip are estimates too; the optocoupler reacts faster than its data sheet says.
 - The NS-2 is drawn without its Send and Return loop, Mute mode and lights. How sharply its zener diode limits the listening circuit is an estimate.
+- The Express is one of several circuits in circulation, and Trainwreck changed values from amp to amp. The Ecstasy joins two owners' drawings. The VH4 has one set of tone controls instead of four identical ones, EL34s instead of KT77s, and one larger supply capacitor (C40), without which it howls with channel 4's Gain and Volume on 10. The Dumble's internal trimmer settings are a guess.
 - The JC-120's power amps are simplified and how far their rails sag is an estimate. How its delay chip's clock follows the control voltage is calculated from the clock chip's timing parts, not measured.
 - Published winding resistances were found for the 50 W Marshalls, the JTM45, the Deluxe Reverb and the Twin Reverb's high-voltage winding. The other amps' are scaled from those by the current they deliver, so how much they sag is an estimate. The heaters' response to the Variac follows textbook figures for oxide cathodes; its time constant (6 s) and the power tubes' emission limit are estimates.
 - Pedals don't load each other or see the amp's input impedance, except where a drawing includes the load.
