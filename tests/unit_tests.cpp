@@ -78,7 +78,8 @@ int main()
         std::printf ("%-46s vs drawing:%s\n", f, line.c_str());
     }
 
-    const char* files[] = { "01 Fender Princeton AA964.solder", "02 Fender Princeton Reverb AA1164.solder", "03 Fender Champ 5F1.solder", "08 Starter - one gain stage.solder", "04 Marshall JCM800 2203.solder", "05 Vox AC30 Top Boost.solder", "06 Fender Twin 5F8-A.solder", "07 Marshall 1959 Slash SIR 34-36.solder", "09 Fender 65 Deluxe Reverb AB763.solder", "10 Vox AC4.solder", "11 Mesa Boogie Mark IIC+.solder", "12 Soldano SLO-100.solder", "13 Fender Bassman 5F6-A.solder", "14 Marshall JTM45.solder", "15 Marshall 1987 50 W Plexi.solder", "16 Hiwatt DR103.solder", "17 Orange OR120.solder", "18 Peavey 5150.solder", "19 Fender Twin Reverb AB763.solder", "20 Matchless DC-30.solder", "21 Mesa Boogie Dual Rectifier.solder", "22 Roland JC-120.solder", "23 Marshall JCM800 2203 Zakk Wylde.solder" };
+    const char* files[] = { "01 Fender Princeton AA964.solder", "02 Fender Princeton Reverb AA1164.solder", "03 Fender Champ 5F1.solder", "08 Starter - one gain stage.solder", "04 Marshall JCM800 2203.solder", "05 Vox AC30 Top Boost.solder", "06 Fender Twin 5F8-A.solder", "07 Marshall 1959 Slash SIR 34-36.solder", "09 Fender 65 Deluxe Reverb AB763.solder", "10 Vox AC4.solder", "11 Mesa Boogie Mark IIC+.solder", "12 Soldano SLO-100.solder", "13 Fender Bassman 5F6-A.solder", "14 Marshall JTM45.solder", "15 Marshall 1987 50 W Plexi.solder", "16 Hiwatt DR103.solder", "17 Orange OR120.solder", "18 Peavey 5150.solder", "19 Fender Twin Reverb AB763.solder", "20 Matchless DC-30.solder", "21 Mesa Boogie Dual Rectifier.solder", "22 Roland JC-120.solder", "23 Marshall JCM800 2203 Zakk Wylde.solder",
+        "34 Fender Super Reverb AB763.solder", "35 Vox AC15.solder", "36 Friedman BE-100.solder", "37 Supro Thunderbolt S6420.solder" };
     for (auto* f : files)
     {
         auto s = load (f); Schematic t; std::string e; CHECK (Schematic::fromText (s.toText(), t, e) && t.toText() == s.toText(), "round trip %s", f);
@@ -93,8 +94,8 @@ int main()
         // Torture: 20 V white noise at the full internal rate. No real signal looks like this; it must stay bounded and all but solve.
         const long before = c->failedSamples(); pk = 0;
         for (int i = 0; i < 96000 * 4; ++i) { thrash (i); const double y = c->process (20 * (2 * u (r) - 1)); finite = finite && std::isfinite (y); pk = std::max (pk, std::abs (y)); }
-        // A 16 ohm tap swings further, and a real coil pushes back harder at high notes than the plain one did: 203 V on the Mark IIC+, 321 V on the Hiwatt with its 16 ohm load, and 239 V on the 2203ZW with its high-inductance EVM12Ls (226 V if the plain 2203 gets them)
-        const double most = std::max (std::string (f).rfind ("16 ", 0) == 0 ? 350.0 : 250.0, 4 * std::atof (s.parts[(size_t) s.findPart ("OUT1")].get ("fs").c_str())); CHECK (finite && pk < most, "%s torture peak %f", f, pk);
+        // A 16 ohm tap swings further, and a real coil pushes back harder at high notes than the plain one did: 203 V on the Mark IIC+, 321 V on the Hiwatt and 255 V on the BE-100 with their 16 ohm loads, and 239 V on the 2203ZW with its high-inductance EVM12Ls (226 V if the plain 2203 gets them)
+        const double most = std::max (std::string (f).rfind ("16 ", 0) == 0 || std::string (f).rfind ("36 ", 0) == 0 ? 350.0 : 250.0, 4 * std::atof (s.parts[(size_t) s.findPart ("OUT1")].get ("fs").c_str())); CHECK (finite && pk < most, "%s torture peak %f", f, pk);
         CHECK (c->failedSamples() - before < 400, "%s: %ld unsolved torture samples", f, c->failedSamples() - before);
         std::printf ("%-46s hot input: peak %5.1f V, %.2f Newton steps/sample | torture: peak %5.1f V, %ld of 384000 samples unsolved\n", f, hot, hotIt, pk, c->failedSamples() - before);
     }
@@ -292,12 +293,16 @@ int main()
         for (auto& p : s.parts) if (p.get ("knob") == "F.A.C.") p.params["pos"] = "6"; Schematic r; std::string e; CHECK (Schematic::fromText (s.toText(), r, e), "%s", e.c_str()); auto b = Circuit::build (r, d); b->prepare (96000); b->warmUp(); CHECK (std::abs (level (*b, 100) - last) < 0.2, "saved F.A.C. position isn't used");
         Part plain; plain.type = PartType::Switch; CHECK (SwitchSetting (plain).steps == 2 && SwitchSetting (plain).threshold == 0.5 && SwitchSetting (plain).value == 0, "plain switch"); plain.params["set"] = "closed"; CHECK (SwitchSetting (plain).value == 1, "closed switch");
     }
-    {   // 5150, Twin Reverb, DC-30 and Dual Rectifier: voltages from the drawings (5150: plate and bias as owners measure them), and what their channel and mode switches do
+    {   // The amps from the 5150 on: voltages from the drawings (5150: plate and bias as owners measure them), and what their channel and mode switches do
         struct Q { const char* part; int pin; double volts; }; struct Amp { const char *file, *what, *feedback; double tolerance; std::vector<Q> chart; };
         const std::vector<Amp> amps { { "18 Peavey 5150.solder", "5150", "R56", 0.05, { {"V5",0,487},{"V5",1,-55} } },
             { "19 Fender Twin Reverb AB763.solder", "Twin", "R67", 0.2, { {"C60",0,460},{"C62",0,450},{"C63",0,410},{"V7",1,-52},{"V6A",0,245},{"V6B",0,235},{"V1A",0,270} } },
             { "20 Matchless DC-30.solder", "DC-30", nullptr, 0.05, { {"C23",0,350},{"C24",0,338},{"C25",0,308},{"C26",0,317},{"C27",0,319},{"C28",0,320} } },
-            { "21 Mesa Boogie Dual Rectifier.solder", "Rectifier", "R275", 0.05, { {"C30",0,460},{"C31",0,454},{"C32",0,422},{"C33",0,406},{"C34",0,402},{"V7",1,-51},{"V1A",0,200},{"V2A",0,280},{"V2B",0,384},{"V3A",0,213},{"V3B",2,216},{"V5B",0,280},{"V5A",0,280} } } };
+            { "21 Mesa Boogie Dual Rectifier.solder", "Rectifier", "R275", 0.05, { {"C30",0,460},{"C31",0,454},{"C32",0,422},{"C33",0,406},{"C34",0,402},{"V7",1,-51},{"V1A",0,200},{"V2A",0,280},{"V2B",0,384},{"V3A",0,213},{"V3B",2,216},{"V5B",0,280},{"V5A",0,280} } },
+            { "34 Fender Super Reverb AB763.solder", "Super", "R67", 0.2, { {"C60",0,460},{"C61",0,460},{"C62",0,450},{"C63",0,410},{"V7",1,-52},{"V6A",0,230},{"V6B",0,230},{"V6A",2,106},{"V1A",0,270} } },
+            { "35 Vox AC15.solder", "AC15", nullptr, 0.2, { {"C40",0,325},{"C41",0,315},{"C20",0,210},{"V1",0,90},{"V2A",0,220},{"V5B",0,190},{"V5B",2,22},{"V6A",0,80},{"V7B",0,200} } },
+            { "36 Friedman BE-100.solder", "BE-100", "R50", 0.05, { {"C37",0,470},{"V5",1,-43} } },    // as owners measure them: the drawing has none
+            { "37 Supro Thunderbolt S6420.solder", "Supro", nullptr, 0.15, { {"C10",0,380},{"C11",0,370},{"C12",0,330},{"C13",0,230} } } };
         for (auto& a : amps)
         {
             const std::string amp = a.what; auto s = load (a.file); std::vector<Diagnostic> d; auto c = Circuit::build (s, d); auto pin = [&] (const char* p, int i) { return c->netlist().pinNet[(size_t) s.findPart (p)][(size_t) i]; };
@@ -315,7 +320,26 @@ int main()
             c->prepare (96000); c->warmUp(); auto v = dc (*c);
             for (auto& q : a.chart) { const double x = v[std::to_string (pin (q.part, q.pin))]; std::printf ("  %-9s %-4s %-8s drawing %6.1f  model %7.2f  (%+.1f%%)\n", a.what, q.part, partDef (s.parts[(size_t) s.findPart (q.part)].type).pins[(size_t) q.pin].name, q.volts, x, 100 * (x / q.volts - 1)); CHECK (std::abs (x / q.volts - 1) < a.tolerance, "%s %s pin %d is %g V, wanted %g", a.what, q.part, q.pin, x, q.volts); }
             if (amp == "5150") { set ("Lead Gain", 0.5); set ("Rhythm Gain", 0.5); set ("Lead Volume", 0.3); set ("Rhythm Volume", 0.3); set ("Ultra", 1); const double lead = level (750, -1); set ("Ultra", 0); const double rhythm = level (750, -1); std::printf ("  5150: lead %+.0f dB over rhythm\n", lead - rhythm); CHECK (lead - rhythm > 10, "5150 lead only adds %g dB", lead - rhythm); }
-            if (amp == "Twin") { set ("Reverb", 0); set ("Volume", 0); set ("Normal volume", 0.5); const double off = level (400, pin ("V1B", 0)); set ("Normal channel", 1); const double on = level (400, pin ("V1B", 0)); CHECK (on > off + 25, "Twin normal channel: %.1f dB on, %.1f dB off", on, off); }
+            if (amp == "Twin" || amp == "Super") { set ("Reverb", 0); set ("Volume", 0); set ("Normal volume", 0.5); const double off = level (400, pin ("V1B", 0)); set ("Normal channel", 1); const double on = level (400, pin ("V1B", 0)); CHECK (on > off + 25, "%s normal channel: %.1f dB on, %.1f dB off", a.what, on, off); }
+            if (amp == "AC15")
+            {   // the Vib/Trem channel bends the pitch, or with Tremolo on changes the volume; and Brilliance takes out bass
+                const double full = level (100, -1) - level (3000, -1); set ("Brilliance", 1); const double thin = level (100, -1) - level (3000, -1); CHECK (full - thin > 6, "AC15 Brilliance takes out %g dB of bass", full - thin); set ("Brilliance", 0);
+                auto wobble = [&] { double phase = 0, last = 0, sw = 0, lo = 1e9, hi = -1e9, slow = 1e9, fast = -1e9; bool started = false; Cpx sum = 0; const int bin = 960;     // volume (dB) and pitch (cents) over 100 Hz slices of a 400 Hz note
+                    for (int i = 0; i < 96000 * 3; ++i) { const double w = 6.283185307179586 * 400 * i / 96000, y = c->process (0.002 * std::sin (w)); if (i < 96000 * 2) continue; sum += y * Cpx (std::cos (w), -std::sin (w)); if ((i + 1) % bin) continue;
+                        const double db = 20 * std::log10 (std::abs (sum)); phase = std::arg (sum); if (started) { const double turn = std::remainder (phase - last, 6.283185307179586) * 100 / 6.283185307179586, cents = 1731 * turn / 400; slow = std::min (slow, cents); fast = std::max (fast, cents); } last = phase; started = true; lo = std::min (lo, db); hi = std::max (hi, db); sum = 0; }
+                    sw = hi - lo; return std::pair (sw, fast - slow); };
+                const double dry = level (400, -1); set ("Vib/Trem channel", 1); const double wet = level (400, -1); CHECK (std::abs (wet - dry) < 40 && wet > -80, "AC15 Vib/Trem channel: %g dB, Normal %g dB", wet, dry);
+                const auto [volume, pitch] = wobble(); set ("Tremolo", 1); const auto [volume2, pitch2] = wobble(); set ("Vibrato", 0); for (int i = 0; i < 96000 * 2; ++i) c->process (0); const auto [volume3, pitch3] = wobble();
+                std::printf ("  AC15: vibrato %.1f dB and %.0f cents, tremolo %.1f dB and %.0f cents, off %.1f dB\n", volume, pitch, volume2, pitch2, volume3); CHECK (pitch > 15 && volume < 5, "AC15 vibrato"); CHECK (volume2 > 8 && pitch2 < pitch / 2, "AC15 tremolo"); CHECK (volume3 < 0.5 && pitch3 < 3, "AC15 vibrato off");
+            }
+            if (amp == "BE-100")
+            {
+                auto tilt = [&] { return level (100, -1) - level (1500, -1); }; const double be = level (750, -1), flat = tilt(); set ("C45", 1); const double c45 = level (750, -1); set ("C45", 0); set ("Fat", 1); const double fat = tilt(); set ("Fat", 0); set ("HBE", 1); const double hbe = level (750, -1); set ("HBE", 0);
+                std::printf ("  BE-100: HBE %+.0f dB, C45 %+.1f dB, bass with Fat %+.1f dB\n", hbe - be, c45 - be, fat - flat); CHECK (hbe - be > 6 && c45 > be + 2 && fat > flat + 3, "BE-100 switches");
+                set ("Clean channel", 1); const double clean = level (750, -1); set ("Gain", 0); set ("Master", 0); const double same = level (750, -1); CHECK (clean < be - 6 && std::abs (clean - same) < 0.5, "BE-100 clean %g dB under BE, %g dB with the other channel down", be - clean, same - clean);
+                set ("Clean Volume", 0.3); double last = -1e9; for (double x : { 0.5, 1.0, 0.0 }) { set ("Clean Bright", x); const double top = level (5000, -1) - level (400, -1); CHECK (top > last + 1, "BE-100 clean bright at %g: %g dB after %g dB", x, top, last); last = top; }     // off, 100p, 220p
+            }
+            if (amp == "Supro") { auto at = [&] (double hz) { set ("Tone", 0); const double dark = level (hz, -1); set ("Tone", 1); return level (hz, -1) - dark; }; const double low = at (80), high = at (3000); std::printf ("  Supro: Tone %+.0f dB at 80 Hz, %+.0f dB at 3 kHz\n", low, high); CHECK (low < -6 && high > 10, "Supro tone control"); }
             if (amp == "DC-30")
             {   // the rotary switch: each step clockwise lets more bass through, and it only ever closes one contact
                 const int plate = pin ("V3", 0), out = pin ("S3", 6); set ("EF86 channel", 1); double last = -1e9;
