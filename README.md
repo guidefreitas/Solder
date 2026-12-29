@@ -4,12 +4,14 @@ A guitar amp and pedal simulator that simulates the actual circuits. Every resis
 
 ![The amp page with panel controls, live tube readings and the input/output scope](docs/amp.png)
 
-- **Twenty-one amps, drawn part by part** from factory schematics (five from owners' and builders' drawings), and an editor for changing them or drawing your own.
+- **Twenty-two amps, drawn part by part** from factory schematics (five from owners' and builders' drawings), and an editor for changing them or drawing your own.
 - **Nine pedals, simulated the same way**: Tube Screamer, SD-1, RAT, Fuzz Face, Klon Centaur, Nobels ODR-Mini 2, Rangemaster, Schaffer Replica and the Boss NS-2 noise gate, plus a starter circuit for building your own.
 - **Real circuit simulation in real time.** The whole amp, power supply included, is solved as one system with the methods SPICE uses, and matches ngspice closely (figures below).
+- **Variac.** Dial the mains voltage from 60 to 140 V while you play. Supplies, bias and tube heaters follow, as in the amp.
 - **Live measurements.** Click any wire for its voltage and waveform, watch tube currents and dissipation, and compare input and output on a two-channel scope.
 - **Cabinet, microphones and room, calculated from acoustics.** Choose the box size, open or closed back and one to four speakers, drag two mics around in front of it, add a room mic in a room you describe, and mix them. Your own impulse responses still work, alone or in the mix.
 - **Parametric equalizer** after the cabinet: up to ten points, drawn over live spectra of the sound before and after it.
+- **Tuner** that mutes the sound while you tune.
 - **Standalone app** with three sources: your audio interface, an audio file (a real guitar DI is built in), or a signal generator.
 - **Tolerance and wear.** Real amps of the same model differ. Give every part a value within its tolerance, age it, and see which parts matter.
 - **NAM training.** Make a Neural Amp Modeler A2 file of any amp, pedal or both, at any knob settings, from inside the app, with a report of how far it is from the circuit.
@@ -25,6 +27,7 @@ A guitar amp and pedal simulator that simulates the actual circuits. Every resis
 | Fender '65 Deluxe Reverb AB763 | Fender schematic |
 | Fender Champ 5F1 | Fender schematic |
 | Marshall JCM800 2203 | Marshall preamp and output stage drawings, 1988 |
+| Marshall JCM800 2203 Zakk Wylde (2203ZW) | The 2203 drawings above, with 6550s and the bias parts technicians report for Marshall's 6550 amps; no drawing of the 2203ZW was found |
 | Vox AC30 Top Boost | Vox Sound circuit diagram, February 1971 |
 | Vox AC4 (single-ended Class A) | Vox drawing V-1-1, US version |
 | Fender Twin 5F8-A | Fender schematic |
@@ -182,6 +185,18 @@ The settings are saved with the project, stay when you change amps, and can be a
 
 On the command line: `eq1type=1 eq1freq=800 eq1gain=-4 eq1q=1.5`, up to `eq10`. Types are 1 peak, 2 low shelf, 3 high shelf, 4 high pass, 5 low pass, 6 band pass, 7 notch; `eq1slope` is 0, 1 or 2.
 
+## Tuner
+
+![The tuner: an A string nine cents flat](docs/tuner.png)
+
+**Tuner** in the bottom bar, or `T`, opens the tuner over any page and mutes the sound. Close it, press `T` or `Esc`, or choose a page, and the sound comes back.
+
+- It hears the guitar as it comes in, before the Input knob, the pedals and the amp, so their settings don't matter. It covers a five-string bass's low B up to a guitar's 24th fret, in any tuning.
+- Green is within 2 cents. **A4** sets the reference pitch, 430 to 450 Hz, and is remembered for this computer.
+- The amp keeps running silently, so nothing has to warm up again. Files are never rendered muted, and a project saved with the tuner open doesn't open silent.
+
+On synthetic plucked strings, with overtones as sharp as a stiff string's, it is within 1.5 cents, and closer on all but the lowest notes.
+
 ## Tolerance and wear
 
 ![The Parts page: one particular JCM800, with its parts ranked by effect on the sound](docs/parts.png)
@@ -234,7 +249,8 @@ The 5150 has no such place, so it is cut at a resistor (`split R7 R61`) and the 
 - Tubes: Koren-type equations fitted to datasheet operating points, with grid current, screen current and interelectrode capacitance.
 - Op-amps: gain-bandwidth, slew rate and output swing from datasheets. The RAT's LM308 is as slow as the real one (1 MHz, 0.3 V/us). Transistors: Ebers-Moll; JFETs: square law.
 - Transformers: turns ratio, magnetising and leakage inductance, winding resistance and capacitance, core saturation.
-- Power supply: mains sine, winding resistance, vacuum rectifier, filter capacitors, ripple.
+- Power supply: mains sine, one power transformer whose primary resistance is shared by the high-voltage and bias windings, winding resistance, vacuum rectifier, filter capacitors, ripple. A loud chord pulls down the high voltage and, a little, the bias. The JC-120's power amps are simplified, but their rails sag through a resistance into the filter capacitors.
+- Variac: the **Variac** knob on the amp panel (host parameter `variac`, also on the command line, such as `variac=90`) sets the mains voltage. 120 V is normal for every amp here, British ones included. The heaters are on the same transformer: the cathodes cool or warm over several seconds, which shifts the tubes' grid voltage and limits the current power tubes and rectifiers can give. Pedals and supplies drawn as a fixed DC voltage don't follow, unless you set "When the Variac turns" to "follows" on that part.
 - Speaker: the amp drives the speaker and box chosen on the Cabinet page, with their resonances, the coil's eddy currents (impedance rising as f^0.7), a cone that strains at the end of its travel, and a coil that warms up and pushes back harder. Pushed hard, the cone also breaks up roughly in the mids and highs: nine bending resonances that stiffen as they bend, fitted to the harmonics Manfred Zollner measured on a Celestion Vintage 30 and Blue at 10 V, within 4 dB from 300 Hz to 2.5 kHz. Played loud, the model stays within 0.3 % of a separate solution of the speaker's equations. The speaker's resistance stays as drawn, as if the cabinet were wired to match. For a fixed load, set "Everything but resistance from" to "as drawn" on the speaker part; amps and projects saved before this keep theirs. Spring reverb: transducer coils in the circuit, springs as a dispersive delay model.
 - Optocoupler (Deluxe Reverb tremolo): a neon lamp that strikes at one voltage and goes out at a lower one, and a light-dependent resistor that reacts in milliseconds and recovers ever more slowly in the dark.
 - Volume chip (NS-2): the output current is the input current times the control voltage, with the gain, the end of its range and the output swing from the data sheet.
@@ -243,23 +259,24 @@ The 5150 has no such place, so it is cut at a resistor (`split R7 R61`) and the 
 
 ## Accuracy
 
-`tests/compare_spice.py` compares the engine with ngspice; `tests/unit_tests.cpp` checks operating points against Fender's published voltages, and `tests/plugin_tests.cpp` tests the plugin itself: saved sessions, undo, the drawing board, bypass, sample rates and buffer sizes, cabinets, the equalizer and damaged files. Results from the build this was shipped with:
+`tests/compare_spice.py` compares the engine with ngspice; `tests/unit_tests.cpp` checks operating points against Fender's published voltages, `tests/supply_tests.cpp` checks supply sag and the Variac, and `tests/plugin_tests.cpp` tests the plugin itself: saved sessions, undo, the drawing board, bypass, sample rates and buffer sizes, cabinets, the equalizer, the tuner and damaged files. Results from the build this was shipped with:
 
-- Against ngspice at 96 kHz: 0.004 to 0.02 % RMS error for 110 to 440 Hz tones, clean to fully driven; 0.85 % for a 3 kHz tone in heavy overdrive (0.19 % at 192 kHz).
+- Against ngspice at 96 kHz: 0.004 to 0.02 % RMS error for 110 to 440 Hz tones, clean to fully driven; 1.5 % for a 3 kHz tone in heavy overdrive (0.34 % at 192 kHz).
 - JCM800, AC30, 5F8-A and S.I.R. amps against ngspice at 96 kHz: 0.001 to 0.07 % RMS error (220 or 330 Hz tones).
 - Mark IIC+ against ngspice at 96 kHz: 0.02 % RMS error on the rhythm channel, 0.03 % on the lead channel. The Dual Rectifier is the heaviest amp to run and the Mark IIC+ comes next, at about a quarter more work than the S.I.R. Marshall.
-- Soldano SLO-100: the five supply voltages on the drawing and five published preamp plate voltages all come out within 5 %. Against ngspice at 96 kHz: 0.13 % RMS error on the Normal channel, 0.26 % on Overdrive. It takes about as much work to run as the Mark IIC+.
+- Soldano SLO-100: the five supply voltages on the drawing and five published preamp plate voltages all come out within 5 %. Against ngspice at 96 kHz: 0.16 % RMS error on the Normal channel, 0.36 % on Overdrive. It takes about as much work to run as the Mark IIC+.
 - 5150, Twin Reverb, DC-30 and Dual Rectifier against ngspice at 96 kHz: 0.003 to 0.1 % RMS error on every channel, except 0.2 % on the Twin's Vibrato channel.
 - Twin Reverb: supplies and bias within 2 % of Fender's printed voltages, preamp and phase inverter plates within 5 %. DC-30: all six supply voltages within 3 % of the drawing. Dual Rectifier: all 13 supply, bias and plate voltages checked are within 5 %. Peavey's drawing has no voltages, so the 5150's supply and bias were set to what owners measure (487 V and -55 V).
-- Bassman 5F6-A, JTM45, 1987, DR103 and OR120 against ngspice at 96 kHz: 0.01 to 0.08 % RMS error.
+- Bassman 5F6-A, JTM45, 1987, DR103 and OR120 against ngspice at 96 kHz: 0.01 to 0.11 % RMS error.
 - Bassman 5F6-A and JTM45: supplies, plates and bias within 10 % of the voltages on their drawings, leaving out two readings: the Bassman's phase inverter cathode, 26 % higher than drawn, and a JTM45 bias figure of 10.5 V, too low for KT66s at these voltages.
 - Hiwatt DR103: second stage plate 19 % and first stage plates 38 % above the drawing's figures. The bias is set to -42 V on purpose, not the drawing's -38 V, at which the modelled output tubes idle above their rating. The 1987 and OR120 drawings give no voltages to check.
 - JC-120 against ngspice at 96 kHz, chorus and reverb off: 0.03 % RMS error clean, 0.06 % with its distortion on. The delay chip and the reverb springs aren't SPICE parts, so those two are checked on their own.
 - Pedals against ngspice at 96 kHz: 0.05 to 0.2 % RMS error, and 0.6 to 0.7 % for the RAT and Fuzz Face at full distortion. The Klon, ODR-Mini 2, Rangemaster and Schaffer: 0.004 to 0.3 %, and 1.5 % for the Schaffer with its limiter working hard. The NS-2: 0.3 % open, and 0.9 % while it is only partly open.
 - Rangemaster bias: collector at -6.8 V, where the published target is about -7 V.
 - Fuzz Face bias: Q1 at -0.6 V and Q2 at -4.9 V, where the published targets are -0.5 to -0.7 V and about -4.5 V.
+- Supply sag against published measurements of Marshall transformers and rectifiers: a 50 W 1987 has 201 ohm of supply resistance (measured on a 1970 transformer: 203), a JTM45 with its GZ34 348 ohm (333). The JCM800 falls from 466 to about 420 V flat out; owners of 100 W Marshalls report 425 V or lower.
 - Twin 5F8-A: supplies, bias and stage voltages within 5 % of the figures on Fender's schematic.
-- '65 Deluxe Reverb AB763 against ngspice at 96 kHz: 0.01 % (Normal channel), 0.17 % (Vibrato channel), 0.5 % with the tremolo running. All 25 factory voltages checked are within the +/-20 % Fender allows: supplies, output tubes and bias within 3 %, preamp and phase inverter plates within 10 %, cathodes within 18 %.
+- '65 Deluxe Reverb AB763 against ngspice at 96 kHz: 0.01 % (Normal channel), 0.17 % (Vibrato channel), 0.9 % with the tremolo running. All 25 factory voltages checked are within the +/-20 % Fender allows: supplies, output tubes and bias within 3 %, preamp and phase inverter plates within 10 %, cathodes within 18 %.
 - Vox AC4: with the main supply set to its printed 270 V, the other six voltages on the drawing come out within 7 %. Against ngspice at 96 kHz: 0.01 to 0.04 % RMS error.
 - Princeton AA964: all 15 factory test voltages within 7 % (Fender specifies +/-20 %).
 
@@ -269,14 +286,15 @@ Known limits:
 
 - The factory drawings don't give transformer internals. Those values are estimates (usually parts T1, T2, T3), and so are the reverb tank, the Deluxe Reverb's optocoupler, bias tap and speaker, the Champ's HT voltage and speaker, the AC4's speaker and winding voltage, and the 1987's and OR120's high voltage and bias. In the pedals, the ODR-Mini 2's bass parts, the Rangemaster's transistor gain and the Schaffer's optocoupler and output chip are estimates too; the optocoupler reacts faster than its data sheet says.
 - The NS-2 is drawn without its Send and Return loop, Mute mode and lights. How sharply its zener diode limits the listening circuit is an estimate.
-- The JC-120's power amps are simplified and their supply doesn't sag. How its delay chip's clock follows the control voltage is calculated from the clock chip's timing parts, not measured.
+- The JC-120's power amps are simplified and how far their rails sag is an estimate. How its delay chip's clock follows the control voltage is calculated from the clock chip's timing parts, not measured.
+- Published winding resistances were found for the 50 W Marshalls, the JTM45, the Deluxe Reverb and the Twin Reverb's high-voltage winding. The other amps' are scaled from those by the current they deliver, so how much they sag is an estimate. The heaters' response to the Variac follows textbook figures for oxide cathodes; its time constant (6 s) and the power tubes' emission limit are estimates.
 - Pedals don't load each other or see the amp's input impedance, except where a drawing includes the load.
 - The Celestion models follow the makers' published response charts, read off by eye. Their moving mass, inductance, damping and cone travel are estimates. The EVM12L uses published Thiele-Small values and the chart of the EVM12L Classic, which has the same values; the Black Label's own chart wasn't available.
 - Cone break-up is measured for two Celestions only. The others follow from their magnet strength and moving mass, as if their cones were built alike. The EVM12L is set to bend 40 % less, an estimate.
 - The cabinets are models, not measurements, and haven't been compared with recordings. The speaker models are corrected by up to about 10 dB towards typical published curves, and the microphone curves are drawn by hand from memory of the makers' charts. They are not data for one speaker or microphone. A good measured IR may still sound more real.
 - The room is an empty box with flat walls, and a microphone doesn't disturb the sound around it.
 - Two close mics and a stereo room mic in a large, bright room take about 2.5 % of a core at 48 kHz on the test machine, and 15 % at 192 kHz. With 64-sample buffers at 192 kHz single buffers can still take 70 % of the time there is, before the amp is added; use 256 there.
-- Not modelled: heater warm-up, transformer hysteresis, tube noise, even harmonics from a speaker's long low-note travel, the half-frequency tones some speakers make, a speaker coil whose inductance changes as it moves, a magnet that warms up over a long set.
+- Not modelled: switching on from cold, wall outlets that sag, transformer hysteresis, tube noise, even harmonics from a speaker's long low-note travel, the half-frequency tones some speakers make, a speaker coil whose inductance changes as it moves, a magnet that warms up over a long set.
 
 ## Files
 

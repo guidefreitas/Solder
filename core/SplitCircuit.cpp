@@ -151,7 +151,9 @@ void SplitCircuit::warmUp (double seconds)
 void SplitCircuit::takeOver (SplitCircuit& from) noexcept
 {
     if (from.nodes != nodes || from.infos.size() != infos.size()) return;
-    from.nodeVoltages (volts.data()); from.main->save (snap); if (from.pre) from.pre->save (snap);
+    from.main->save (from.snap); if (from.pre) from.pre->save (from.snap);        // each in a snapshot of its own size
+    if (! snap.take (from.snap)) return;
+    from.nodeVoltages (volts.data());
     main->load (snap); if (pre == nullptr) return;
     pre->load (snap); supply = volts[(size_t) above]; preVolts = volts[(size_t) below]; load = loadBefore = from.load;
 }

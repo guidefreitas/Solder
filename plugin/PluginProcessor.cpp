@@ -30,6 +30,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout SolderProcessor::layout()
     addCabinetParameters (l);
     l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID ("autoLevel", 1), "Automatic input level", false));
     addEqParameters (l);
+    l.add (std::make_unique<F> (juce::ParameterID ("variac", 1), "Variac", R (60, 140, 1), (float) AmpEngine::nominalMains, juce::AudioParameterFloatAttributes().withLabel ("V").withStringFromValueFunction ([] (float v, int) { return juce::String (juce::roundToInt (v)); })));
     return l;
 }
 
@@ -166,6 +167,7 @@ SolderProcessor::SolderProcessor()
     slots[0] = std::make_unique<CircuitSlot> (0, std::vector<KnobParameter*> (knobParams.begin(), knobParams.end()), nullptr);
     for (int d = 0; d < numPedals; ++d) { auto b = pedalParams.begin() + d * pedalKnobs; slots[(size_t) d + 1] = std::make_unique<CircuitSlot> (d + 1, std::vector<KnobParameter*> (b, b + pedalKnobs), pedalOn[(size_t) d]); }
     for (auto& q : slots) { q->onChange = [this] { sendChangeMessage(); }; q->onLatency = [this] { setLatencySamples (chainLatency()); }; q->onRename = [this] { updateHostDisplay (ChangeDetails().withParameterInfoChanged (true)); }; }
+    amp().engine.variac = params.getRawParameterValue ("variac");
     amp().onNew = [this] (const Schematic& s) { if (! s.stereo()) joinMics(); if (s.cab >= 0 && s.cab < (int) cabinetPresets().size() && cabinetPreset() >= 0) setCabinet (cabinetPresets()[(size_t) s.cab].spec); if (s.stereo()) splitMics(); amp().engine.setCabinet (cabSettings().cab); };        // never replaces a cabinet of your own
     amp().cabinetNow = [this] { return cabinetPreset(); };
     cab.useCurve (0);
@@ -307,6 +309,7 @@ void SolderProcessor::processBlock (juce::AudioBuffer<float>& b, juce::MidiBuffe
 
     if (autoLevelOn() != levelling) { levelling = ! levelling; if (levelling) level.start (inGain.getCurrentValue()); else { inGain.setCurrentAndTargetValue (level.gain()); inGain.setTargetValue (juce::Decibels::decibelsToGain (pIn->load())); } }      // no jump either way
 
+    tuner.listen (b, inCh, total);
     float pkIn = 0, pkOut = 0, pkRaw = 0; const auto points = eqBands();
     for (int pos = 0; pos < total;)
     {
@@ -354,6 +357,7 @@ void SolderProcessor::processBlock (juce::AudioBuffer<float>& b, juce::MidiBuffe
         if (wantBypass > 0 || bypassed > 0) for (int i = 0; i < n; ++i) { bypassed += juce::jlimit (-bypassStep, bypassStep, wantBypass - bypassed); for (int c = 0; c < outCh; ++c) { auto* o = b.getWritePointer (c, pos); o[i] += bypassed * (dry.getSample (juce::jmin (c, 1), i) - o[i]); } }
         pos += n;
     }
+    pkOut *= tuner.mute (b, outCh, total, hostRate, offline);        // after everything, bypass included
     auto hold = [] (std::atomic<float>& a, float v) { if (v > a.load (std::memory_order_relaxed)) a.store (v, std::memory_order_relaxed); };
     hold (playing, pkIn); hold (inPeak, pkIn); hold (rawPeak, pkRaw); autoGain = level.gain(); autoLearning = levelling && level.learning(); hold (outPeak, pkOut);
 }
@@ -384,8 +388,9 @@ void SolderProcessor::setStateInformation (const void* d, int size)
     if (Schematic::fromText (ampText.toStdString(), s, err)) { for (auto& f : factoryAmps()) if (s.splitSignal.empty() && f.amp.title == s.title) { s.splitSignal = f.amp.splitSignal; s.splitSupply = f.amp.splitSupply; }        // saved before amps could be split
         amp().setSchematic (s, CircuitSlot::newAmp); amp().clearHistory(); } amp().file = ampPath;
     focus = 0; for (int i = 0; i < numPedals; ++i) { pedal (i).clear(); Schematic q; if (text[i].isNotEmpty() && Schematic::fromText (text[i].toStdString(), q, err)) { pedal (i).setSchematic (q, CircuitSlot::newAmp); pedal (i).clearHistory(); pedal (i).file = path[i]; } }
-    const bool beforeMics = ! t.getChildWithProperty ("id", "micAon").isValid();
+    const bool beforeVariac = ! t.getChildWithProperty ("id", "variac").isValid(), beforeMics = ! t.getChildWithProperty ("id", "micAon").isValid();
     params.replaceState (t); beforeSplit.clear(); amp().engine.setCabinet (cabSettings().cab);
+    if (beforeVariac) set ("variac", (float) AmpEngine::nominalMains);
     if (beforeMics) { set ("micAon", 0); set ("iron", 1); }       // saved when an impulse response was all there was: keep its sound
     for (auto& q : slots) { q->pullKnobs(); q->keepKnobs(); }
     juce::MemoryOutputStream mo;

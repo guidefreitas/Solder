@@ -66,15 +66,32 @@ std::string exportSpice (const Schematic& s, const SpiceOptions& opt)
                 break;
             }
             case PartType::VDC: { auto a = fresh(); o << "V" << id << " " << a << " " << n[1] << " DC " << val ("value") << "\n"; R (p.name + "_rs", n[0], a, val ("rs")); break; }
-            case PartType::VAC: { auto a = fresh(); o << "V" << id << " " << a << " " << n[1] << " SIN(0 " << val ("value") * std::sqrt (2.0) << " " << val ("freq") << " 0 0 " << opt.mainsPhase * 360 << ")\n"; R (p.name + "_rs", n[0], a, val ("rs")); break; }
-            case PartType::PowerTransformer:
-                for (int k = 0; k < 2; ++k)
+            case PartType::VAC: case PartType::PowerTransformer:
+            {
+                const auto* t = &p; if (p.type == PartType::VAC && ! p.get ("on").empty()) { const int k = s.findPart (p.get ("on")); if (k >= 0) t = &s.parts[(size_t) k]; }
+                double rp = 0; const bool windings = (t->type == PartType::VAC || t->type == PartType::PowerTransformer) && parseValue (t->get ("rp"), rp) && rp > 0 && (t == &p || t->type == PartType::PowerTransformer || t->get ("on").empty());
+                const std::string core = "prim_" + ident (t->name); const int halves = p.type == PartType::PowerTransformer ? 2 : 1;
+                if (windings)
                 {
-                    auto a = fresh(); const auto tag = id + (k ? "b" : "a");
-                    o << "V" << tag << " " << a << " " << n[1] << " SIN(0 " << (k ? -1 : 1) * val ("value") * std::sqrt (2.0) << " " << val ("freq") << " 0 0 " << opt.mainsPhase * 360 << ")\n";
-                    R (tag + "_rs", n[k ? 2 : 0], a, val ("rs"));
+                    if (t == &p) { const auto a = fresh(); o << "V" << id << " " << a << " 0 SIN(0 " << 120 * std::sqrt (2.0) << " " << val ("freq") << " 0 0 " << opt.mainsPhase * 360 << ")\n"; R (p.name + "_rp", a, core, rp); }
+                    for (int k = 0; k < halves; ++k)       // the winding's voltage from the core, its current back into it
+                    {
+                        const auto a = fresh(), tag = id + "w" + std::to_string (k); const double ratio = val ("value") / 120;
+                        o << "E" << tag << " " << a << " " << n[(size_t) k + 1] << " " << core << " 0 " << ratio << "\nR" << tag << " " << a << " " << a << "s " << std::max (val ("rs"), 1e-3) << "\nV" << tag << " " << a << "s " << n[(size_t) k] << " 0\nF" << tag << " " << core << " 0 V" << tag << " " << ratio << "\n";
+                    }
+                    break;
                 }
-                break;
+                if (halves == 2)
+                {
+                    for (int k = 0; k < 2; ++k)
+                    {
+                        auto a = fresh(); const auto tag = id + (k ? "b" : "a");
+                        o << "V" << tag << " " << a << " " << n[1] << " SIN(0 " << (k ? -1 : 1) * val ("value") * std::sqrt (2.0) << " " << val ("freq") << " 0 0 " << opt.mainsPhase * 360 << ")\n";
+                        R (tag + "_rs", n[k ? 2 : 0], a, val ("rs"));
+                    }
+                    break;
+                }
+                auto a = fresh(); o << "V" << id << " " << a << " " << n[1] << " SIN(0 " << val ("value") * std::sqrt (2.0) << " " << val ("freq") << " 0 0 " << opt.mainsPhase * 360 << ")\n"; R (p.name + "_rs", n[0], a, val ("rs")); break; }
             case PartType::Input: { auto a = fresh(); o << "V" << id << " " << a << " 0 " << opt.inputSource << "\n"; R (p.name + "_rs", n[0], a, std::max (0.1, val ("rs"))); break; }
             case PartType::Output: break;
             case PartType::Triode:

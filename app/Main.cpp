@@ -295,14 +295,14 @@ private:
     {
         const juce::File out (dir); out.createDirectory(); auto main = std::make_shared<MainComponent> (*host); main->setSize (1220, 940); auto& p = host->processor; p.setRateAndBufferSizeDetails (48000, 512); p.prepareToPlay (48000, 512);
         auto shot = [out, main] (const juce::String& n) { auto im = main->createComponentSnapshot (main->getLocalBounds(), true, 1.5f); juce::PNGImageFormat png; auto f = out.getChildFile (n + ".png"); f.deleteFile(); juce::FileOutputStream os (f); png.writeImageToStream (im, os); };
-        auto feed = [this] { juce::AudioBuffer<float> b (2, 512); juce::MidiBuffer m; for (int k = 0; k < 120; ++k) { b.clear(); for (int i = 0; i < 512; ++i) b.setSample (0, i, 0.12f * std::sin (2.0f * 3.14159265f * 220.0f * (float) (k * 512 + i) / 48000.0f)); host->processor.processBlock (b, m); } };
+        auto feed = [this] (float hz = 220) { juce::AudioBuffer<float> b (2, 512); juce::MidiBuffer m; for (int k = 0; k < 120; ++k) { b.clear(); for (int i = 0; i < 512; ++i) b.setSample (0, i, 0.12f * std::sin (2.0f * 3.14159265f * hz * (float) (k * 512 + i) / 48000.0f)); host->processor.processBlock (b, m); } };
         auto step = std::make_shared<int> (0); auto run = std::make_shared<std::function<void()>>();
         *run = [=, this]
         {
             auto& e = main->editor; auto& v = e.schematicView(); auto& p = host->processor; const int s = (*step)++;
             auto load = [&] (size_t i) { host->processor.amp().setSchematic (SolderProcessor::factoryAmps()[i].amp, CircuitSlot::newAmp); host->processor.amp().modified = false; v.schematicChanged (true); };
             if (s == 0) feed();
-            else if (s == 1) shot ("1-amp");
+            else if (s == 1) { shot ("1-amp"); e.showTuner (true); for (int i = 0; i < 4; ++i) { feed (109.4f); e.tunerPage().listen (0.1); } shot ("1-tuner"); for (int i = 0; i < 4; ++i) { feed (311.2f); e.tunerPage().listen (0.1); } shot ("1-tuner-in-tune"); e.showTuner (false); }
             else if (s == 2) { e.showPage (SolderEditor::circuitPage); v.zoomToFit(); feed(); }
             else if (s == 3) { shot ("2-circuit"); const auto& q = host->processor.amp().schematic(); v.selectNet (v.netlist().pinNet[(size_t) q.findPart ("V2B")][0]); v.zoomBy (2.0f, { 560, 150 }); feed(); feed(); }
             else if (s == 4) { shot ("3-scope"); v.zoomToFit(); v.selectPart (host->processor.amp().schematic().findPart ("V3"), true); feed(); shot ("3-part"); e.showPage (SolderEditor::cabPage); }

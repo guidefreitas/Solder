@@ -74,7 +74,7 @@ else()
 endif()
 set_target_properties (solder_nam PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_VISIBILITY_PRESET hidden)
 
-set (SOLDER_PLUGIN_SOURCES plugin/Quality.cpp $<$<PLATFORM_ID:Darwin>:plugin/PowerMode.mm> plugin/Engine.cpp plugin/Cabinet.cpp plugin/PluginProcessor.cpp plugin/PluginEditor.cpp plugin/SchematicView.cpp plugin/Panels.cpp plugin/WaveScope.cpp plugin/WearPage.cpp plugin/CircuitSlot.cpp plugin/PedalsPage.cpp plugin/CabPage.cpp plugin/EqPage.cpp plugin/NamPlayer.cpp plugin/NamPage.cpp $<TARGET_OBJECTS:solder_nam>)
+set (SOLDER_PLUGIN_SOURCES plugin/Quality.cpp $<$<PLATFORM_ID:Darwin>:plugin/PowerMode.mm> plugin/Engine.cpp plugin/Cabinet.cpp plugin/PluginProcessor.cpp plugin/PluginEditor.cpp plugin/SchematicView.cpp plugin/Panels.cpp plugin/WaveScope.cpp plugin/WearPage.cpp plugin/CircuitSlot.cpp plugin/PedalsPage.cpp plugin/CabPage.cpp plugin/EqPage.cpp plugin/TunerPage.cpp plugin/NamPlayer.cpp plugin/NamPage.cpp $<TARGET_OBJECTS:solder_nam>)
 set (SOLDER_DEFS JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_MODAL_LOOPS_PERMITTED=0 SOLDER_VERSION="${PROJECT_VERSION}")
 
 set (SOLDER_FORMATS VST3)
@@ -115,6 +115,10 @@ if (SOLDER_BUILD_TESTS)
     target_link_libraries (solder_tests PRIVATE solder_core)
     target_compile_definitions (solder_tests PRIVATE PRESET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/presets" PEDAL_DIR="${CMAKE_CURRENT_SOURCE_DIR}/pedals")
     add_test (NAME core COMMAND solder_tests)
+    add_executable (solder_supply_tests tests/supply_tests.cpp)
+    target_link_libraries (solder_supply_tests PRIVATE solder_core)
+    target_compile_definitions (solder_supply_tests PRIVATE PRESET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/presets")
+    add_test (NAME supply COMMAND solder_supply_tests)
     # The whole plugin, against the same code that goes into the AU and VST3
     # and playing in real time without an audio device, to see how close it comes to its deadlines
     foreach (t plugin_tests:plugin_tests live:live_bench)

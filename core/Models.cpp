@@ -41,7 +41,7 @@ const std::vector<DeviceModel>& modelLibrary()
         pentode ("5881",  "Rugged 6L6, 23 W plate (tweed Fenders)",        8.405, 1.351, 1997.3,  49.29, 16, 5.44e-4, 23433, 10.8e-12, 0.4e-12, 23.0),
         pentode ("EL84",  "Power pentode, 12 W plate (6BQ5)",             19.191, 1.368,  791.2, 150.41, 10, 5.67e-4,  4483, 10.8e-12, 0.5e-12, 12.0),
         pentode ("EL34",  "Power pentode, 25 W plate (6CA7)",             10.515, 1.411, 1159.7,  59.57, 14, 5.96e-4,  5110, 15.2e-12, 1.1e-12, 25.0),
-        pentode ("6550",  "Beam power tube, 42 W plate (Koren fit)",       7.9,   1.35,   890.0,  60.0,  24, 0.0,     21000, 14.0e-12, 0.85e-12, 42.0),
+        pentode ("6550",  "Beam power tube, 42 W plate (US Marshalls)",    9.767, 1.372,  783.1,  31.43, 16, 2.52e-4,  8909, 15.0e-12, 0.8e-12, 42.0),
         pentode ("KT88",  "Beam power tube, 42 W plate (Koren fit)",       8.8,   1.35,   730.0,  32.0,  16, 0.0,     21000, 14.0e-12, 0.85e-12, 42.0),
         pentode ("KT66",  "Beam tetrode, 25 W plate (first Marshalls)",    7.997, 1.397, 2036.3,  34.33, 16, 3.88e-4, 19322, 14.5e-12, 1.1e-12, 25.0),
         // Small-signal pentode: fitted to its datasheet's resistance-coupled tables (tools/fit_ef86.py)

@@ -91,7 +91,7 @@ part GND GND 62 78 r0
 part D D1 68 70 r0 model=1N4007
 part R R27 74 70 r0 value=100k
 part NET NET 78 70 r1 value=HT
-part PT T1 84 62 r0 value=340 rs=110 freq=60
+part PT T1 84 62 r0 value=341 rs=75 freq=60 rp=4.4
 part NET NET 88 52 r0 value=HT
 part GND GND 88 62 r0
 part RECT V7 96 60 r0 model=5U4GB
