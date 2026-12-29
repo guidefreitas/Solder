@@ -47,7 +47,7 @@ const std::vector<MicModel>& micModels();
 struct CabinetSpec
 {
     int speaker = 1, count = 1; double width = 0.5, height = 0.45, depth = 0.26, open = 0.4;       // outside, m; open: part of the back that's missing, 0..1
-    static constexpr double wall = 0.018, minDepth = 0.18;
+    static constexpr double wall = 0.018, minDepth = 0.18; static constexpr int maxCount = 8;        // above four they stand in pairs: 6 or 8
     double litres() const;                                 // air inside
     /** The same cabinet made big enough for its speakers. */
     CabinetSpec fitted() const;
