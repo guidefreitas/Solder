@@ -68,7 +68,7 @@ int main()
     }
 
     // Every amp solves and stays bounded with the Variac thrown around, and a new version takes over mid-note, whether split or not
-    for (auto* f : { "01 Fender Princeton AA964.solder", "05 Vox AC30 Top Boost.solder", "06 Fender Twin 5F8-A.solder", "11 Mesa Boogie Mark IIC+.solder", "14 Marshall JTM45.solder", "18 Peavey 5150.solder", "21 Mesa Boogie Dual Rectifier.solder", "22 Roland JC-120.solder" })
+    for (auto* f : { "01 Fender Princeton AA964.solder", "05 Vox AC30 Top Boost.solder", "06 Fender Twin 5F8-A.solder", "11 Mesa Boogie Mark IIC+.solder", "14 Marshall JTM45.solder", "18 Peavey 5150.solder", "21 Mesa Boogie Dual Rectifier.solder", "22 Roland JC-120.solder", "24 Fender Tweed Deluxe 5E3.solder", "25 Fender Blues Junior.solder", "26 Ampeg SVT.solder" })
     {
         auto s = load (f); auto a = SplitCircuit::build (s, false, dg), b = SplitCircuit::build (s, false, dg), t = SplitCircuit::build (s, true, dg); auto in = [] (int i) { return 0.5 * std::sin (i * 0.0144) * std::exp (-(i % 24000) / 9600.0); };
         for (auto* c : { a.get(), b.get(), t.get() }) { c->prepare (96000); c->warmUp (4); } int n = 0; double top = 0; bool ok = true;
