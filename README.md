@@ -4,7 +4,7 @@ A guitar amp and pedal simulator that simulates the actual circuits. Every resis
 
 ![The amp page with panel controls, live tube readings and the input/output scope](docs/amp.png)
 
-- **Twenty-five amps, drawn part by part** from factory schematics (six from owners' and builders' drawings), and an editor for changing them or drawing your own.
+- **Twenty-eight amps, drawn part by part** from factory schematics (seven from owners' and builders' drawings), and an editor for changing them or drawing your own.
 - **Nine pedals, simulated the same way**: Tube Screamer, SD-1, RAT, Fuzz Face, Klon Centaur, Nobels ODR-Mini 2, Rangemaster, Schaffer Replica and the Boss NS-2 noise gate, plus a starter circuit for building your own.
 - **Rigs.** Seventeen ready-made ones after famous guitarists, among them Slash, Zakk Wylde and David Gilmour, and your own: amp, pedals, cabinet, mics, room, EQ, delay and reverb under one name, back with a click.
 - **Real circuit simulation in real time.** The whole amp, power supply included, is solved as one system with the methods SPICE uses, and matches ngspice closely (figures below).
@@ -41,10 +41,13 @@ A guitar amp and pedal simulator that simulates the actual circuits. Every resis
 | Matchless DC-30 | Owner's hand-drawn schematic of an early amp, with voltages |
 | Mesa/Boogie Dual Rectifier (four 6L6s) | Owner's schematic traced from an RF-1F board, June 1993, with voltages |
 | Fender Bassman 5F6-A | Fender schematic |
+| Fender Tweed Deluxe 5E3 | Fender schematic, with the voltages Rob Robinette publishes as typical |
+| Fender Blues Junior | Fender schematic 049301 revision D, 1998, with voltages |
 | Marshall JTM45 | Marshall "JTM 45 basic schematic for trem amps", without the tremolo |
 | Marshall 1987 50 W Plexi | Unicord/Marshall drawing 70-19-11, July 1970 |
 | Hiwatt DR103 | Drawing in the Hiwatt owner's manual |
 | Orange OR120 (Graphic, MkII) | 1972 circuit as redrawn by B. Hickmott, 2004 |
+| Ampeg SVT (Channel One, six 6550s), a bass amp | Joe Piazza's redrawings of the 1972 preamp and the 6550 power amp on drtube.com; no voltages, so the supplies follow what technicians report |
 | Marshall Silver Jubilee 2555 (100 W) | Marshall drawings 2555 STD, amp issue 3 and power supply issue 2, June 1988 |
 | Laney Supergroup LA100BL (Mk1, 1969) | Owner's schematic of a 1969 amp, published at [drtube.com](https://www.drtube.com/laney); no Laney drawing was found |
 | Sunn Model T (first version, 150 W) | Sunn drawing D-1029, September 1973, with voltages |
