@@ -10,7 +10,8 @@ struct SimQuality
     int oversampling = 0;       // the project's setting: about 96 kHz, 2x, 4x, 8x
     bool split = false;         // preamp and power amp apart, on amps that allow it
     int halvings = 0;           // how often the rate that oversampling gives is halved
-    bool operator== (const SimQuality& o) const { return oversampling == o.oversampling && split == o.split && halvings == o.halvings; }
+    bool guitar = false;        // ready for the guitar model, see core/Guitar.h
+    bool operator== (const SimQuality& o) const { return oversampling == o.oversampling && split == o.split && halvings == o.halvings && guitar == o.guitar; }
 };
 
 /** The mode belongs to the computer, not to the project. All Solder windows and plugins on it share one. */

@@ -28,6 +28,7 @@ echo "== Building (a few minutes)"
 "$CMAKE" --build build-mac/out --parallel "$(sysctl -n hw.ncpu)"
 echo "== Checking the circuit solver on this Mac"
 build-mac/out/solder_tests | tail -n 1
+build-mac/out/solder_guitar_tests | tail -n 1
 echo "== Checking the plugin on this Mac"
 build-mac/out/solder_plugin_tests | grep -v "^ok"
 echo "== Speed on this Mac (one core, 96 kHz, driven hard)"

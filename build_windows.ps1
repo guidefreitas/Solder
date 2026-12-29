@@ -20,6 +20,7 @@ Write-Host '== Building (a few minutes)'
 Run $cmake --build $out --config Release --parallel $env:NUMBER_OF_PROCESSORS
 Write-Host '== Checking the circuit solver on this PC'
 Run "$out/Release/solder_tests.exe" | Select-Object -Last 15
+Run "$out/Release/solder_guitar_tests.exe" | Select-Object -Last 5
 Write-Host '== Checking the plugin on this PC'
 Run "$out/Release/solder_plugin_tests.exe" | Where-Object { $_ -notmatch '^ok' }
 
