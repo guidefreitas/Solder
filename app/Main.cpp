@@ -249,7 +249,7 @@ private:
     int commandLineRender()
     {
         auto a = getCommandLineParameterArray(); a.remove (a.indexOf ("--render")); auto say = [] (const juce::String& t) { std::cout << t << std::endl; return 1; };
-        if (a.size() < 2) return say ("usage: Solder --render in.wav out.wav [amp.solder or amp title] [Knob=0-10] [rig=name or file.solderrig] [pedal=name or file.solder, then its knobs] [capture=amp/amp_cab/pedals/pedals_amp/all] [input=dB] [output=dB] [cab=0/1] [ir=file.wav] [cabout=file.wav, roomout=file.wav, irout=file.wav: export the cabinet, the room or both as impulse responses] [reverbir=file.wav] [any cabinet, mic, room, EQ, delay, reverb or feedback setting=value, such as roomon=1] [state=app-state] [tail=seconds] [exact=1] [nam=model.nam] [listen=0/1/2] [lite=1]");
+        if (a.size() < 2) return say ("usage: Solder --render in.wav out.wav [amp.solder or amp title] [Knob=0-10] [mod=name of a ready-made mod for the amp] [rig=name or file.solderrig] [pedal=name or file.solder, then its knobs] [capture=amp/amp_cab/pedals/pedals_amp/all] [input=dB] [output=dB] [cab=0/1] [ir=file.wav] [cabout=file.wav, roomout=file.wav, irout=file.wav: export the cabinet, the room or both as impulse responses] [reverbir=file.wav] [any cabinet, mic, room, EQ, delay, reverb or feedback setting=value, such as roomon=1] [state=app-state] [tail=seconds] [exact=1] [nam=model.nam] [listen=0/1/2] [lite=1]");
         auto path = [] (const juce::String& t) { return juce::File::getCurrentWorkingDirectory().getChildFile (t); };
         std::unique_ptr<juce::AudioFormatReader> r (a[0] == "demo" ? host->formats.createReaderFor (std::make_unique<juce::MemoryInputStream> (BinaryData::demo_riff_flac, (size_t) BinaryData::demo_riff_flacSize, false)) : host->formats.createReaderFor (path (a[0]))); if (r == nullptr) return say ("Can't read " + a[0]);
         auto& p = host->processor; std::vector<std::pair<Cabinet::Export, juce::String>> exports; double tail = 1; bool exact = false; int current = 0, used = 0; juce::String capture;      // current: the circuit that knob settings go to, the amp until a pedal is added
@@ -267,6 +267,12 @@ private:
             {
                 if (used >= SolderProcessor::numPedals) return say ("There's room for three pedals."); auto& d = p.pedal (used++); current = used; bool ok = false; d.on->setValueNotifyingHost (1.0f);
                 for (auto& f : SolderProcessor::factoryPedals()) if (f.name.containsIgnoreCase (v)) { d.setSchematic (f.amp, CircuitSlot::newAmp); ok = true; break; } if (! ok) { const auto res = d.load (path (v)); if (res.failed()) return say (res.getErrorMessage()); }
+            }
+            else if (k == "mod")
+            {
+                auto s = p.amp().schematicWithKnobs(); const auto* o = solder::findOriginal (s, SolderProcessor::originals()); bool ok = false; juce::StringArray have;
+                if (o != nullptr) for (auto& m : SolderProcessor::mods()) if (m.isFor (*o)) { const auto n = juce::String::fromUTF8 (m.name.c_str()); have.add (n); if (ok || ! n.containsIgnoreCase (v)) continue; std::string why; if (! solder::putIn (m, SolderProcessor::mods(), s, *o, why)) return say (n + ": " + juce::String::fromUTF8 (why.c_str())); p.amp().setSchematic (s, CircuitSlot::sameAmp); ok = true; }
+                if (! ok) return say (p.amp().title() + (have.isEmpty() ? juce::String (" has no ready-made mods") : " has these mods: " + have.joinIntoString (", ")));
             }
             else if (k == "capture") capture = v;              // amp, amp_cab, pedals, pedals_amp or all: the part of the chain to record
             else if (k == "nam") { const auto res = p.nam.load (path (v)); if (res.failed()) return say (res.getErrorMessage()); p.nam.listen = 1; }
@@ -327,6 +333,17 @@ private:
                 q.refresh(); shot ("4-eq"); for (int i = 0; i < 5; ++i) q.remove (i);
                 e.showPage (SolderEditor::effectsPage); shot ("4-effects-off"); for (auto* id : { "delay", "delaySync", "delayPing", "reverb" }) p.set (id, 1); p.set ("delayType", 1); p.set ("delayNote", 5); p.set ("reverbType", 1); p.set ("reverbDecay", 2.8f); feed(); e.effectsPageView().refresh(); shot ("4-effects");
                 { juce::Random rnd (4); juce::AudioBuffer<float> ir (2, 72000); for (int c = 0; c < 2; ++c) for (int i = 0; i < 72000; ++i) ir.setSample (c, i, (rnd.nextFloat() - 0.5f) * std::exp (-(float) i / 9000.0f)); const auto f = juce::File::createTempFile (".wav"); Cabinet::writeWav (f, ir, 48000); p.loadReverbIR (f); f.deleteFile(); } e.effectsPageView().refresh(); shot ("4-effects-ir"); for (auto* id : { "delay", "delaySync", "delayPing", "reverb", "delayType" }) p.set (id, 0); load (1); e.showPage (SolderEditor::ampPage); main->bar.setSource (Source::file);
+            }
+            else if (s == 8)
+            {
+                static int q = 0; const char* names[] = { "7-mods", "7-mods-in", "7-mods-before", "7-mods-cascade", "7-mods-none" }; *step = 8; auto put = [&] (const char* n) { for (auto& m : SolderProcessor::mods()) if (m.name == n && m.isFor (p.amp().schematic())) { e.modsPanel().toggle (m); break; } };
+                if (q > 0) { feed(); feed(); shot (names[q - 1]); }
+                if (q == 0) { load (3); e.showSide (SolderEditor::modsSide); e.showPage (SolderEditor::circuitPage); v.zoomToFit(); }
+                else if (q == 1) for (auto* n : { "Extra gain in the third stage", "Fuller first stage", "Hotter second stage" }) put (n);
+                else if (q == 2) e.modsPanel().compare (true);
+                else if (q == 3) { load (12); e.modsPanel().refresh(); put ("One-wire cascade"); put ("12AX7 in the first stage"); main->setSize (940, 620); }
+                else if (q == 4) { load (21); e.modsPanel().refresh(); main->setSize (1220, 940); }
+                else { load (1); e.showSide (SolderEditor::details); e.showPage (SolderEditor::ampPage); *step = 9; } ++q;
             }
             else if (s == 9) { feed(); shot ("5-reverb-amp"); e.showPage (SolderEditor::circuitPage); v.zoomToFit(); }
             else if (s == 10) { feed(); shot ("6-reverb-circuit"); load (2); }

@@ -1,0 +1,518 @@
+# Ready-made circuit mods, written by hand. core/Mods.h explains the format, and solder_mod_tests checks every one against its amp.
+
+mod Paul C mod
+for Fender Princeton AA964
+about Gives the phase inverter a fixed bias, so it no longer distorts before the power tubes do. More clean headroom and a smoother overdrive.
+source The same phase inverter as in Rob Robinette, AA1164 Princeton Reverb
+link https://robrobinette.com/AA1164_Princeton_Reverb.htm
+cut 72 27 72 29
+cut 72 29 78 29
+add GND GND 72 27 r0
+remove R13
+wire 78 24 78 28
+add R R90 74 12 r1 value=2.2M
+wire 74 8 74 10
+wire 74 14 74 20
+
+mod No negative feedback
+for Fender Princeton AA964
+about Takes out the resistor that feeds the speaker signal back into the power amp. Louder and looser, and it breaks up earlier.
+source The same power amp as in Rob Robinette, AA1164 Princeton Reverb
+link https://robrobinette.com/AA1164_Princeton_Reverb.htm
+remove R10
+
+mod More midrange
+for Fender Princeton AA964
+about A smaller slope resistor in the tone controls. It fills in some of the Fender mid scoop.
+source Described for the bigger blackface amps: Rob Robinette, AB763 modifications
+link https://robrobinette.com/AB763_Modifications.htm
+set R6 56k
+
+mod Slower tremolo
+for Fender Princeton AA964
+about A bigger capacitor in the tremolo oscillator, for a slower sway at every setting of Speed.
+source The same tremolo as in Rob Robinette, AA1164 Princeton Reverb
+link https://robrobinette.com/AA1164_Princeton_Reverb.htm
+set C11 0.02u
+
+mod Paul C mod
+for Fender Princeton Reverb AA1164
+about Gives the phase inverter a fixed bias, so it no longer distorts before the power tubes do. More clean headroom and a smoother overdrive.
+source Rob Robinette, AA1164 Princeton Reverb
+link https://robrobinette.com/AA1164_Princeton_Reverb.htm
+cut 100 27 100 29
+cut 100 29 106 29
+add GND GND 100 27 r0
+remove R13
+wire 106 24 106 28
+add R R90 102 12 r1 value=2.2M
+wire 102 8 102 10
+wire 102 14 102 20
+
+mod No negative feedback
+for Fender Princeton Reverb AA1164
+about Takes out the resistor that feeds the speaker signal back into the power amp. Louder and looser, and it breaks up earlier.
+source Rob Robinette, AA1164 Princeton Reverb
+link https://robrobinette.com/AA1164_Princeton_Reverb.htm
+remove R10
+
+mod More midrange
+for Fender Princeton Reverb AA1164
+about A smaller slope resistor in the tone controls. It fills in some of the Fender mid scoop.
+source Described for the bigger blackface amps: Rob Robinette, AB763 modifications
+link https://robrobinette.com/AB763_Modifications.htm
+set R6 56k
+
+mod Slower tremolo
+for Fender Princeton Reverb AA1164
+about A bigger capacitor in the tremolo oscillator, for a slower sway at every setting of Speed.
+source Rob Robinette, AA1164 Princeton Reverb
+link https://robrobinette.com/AA1164_Princeton_Reverb.htm
+set C11 0.02u
+
+mod Tighter bass
+for Fender Princeton Reverb AA1164
+about A much smaller capacitor into the phase inverter. Less boom when the amp is pushed.
+source Rob Robinette, AA1164 Princeton Reverb
+link https://robrobinette.com/AA1164_Princeton_Reverb.htm
+set C18 0.001u
+
+mod No negative feedback
+for Fender Champ 5F1
+about Takes out the resistor that feeds the speaker signal back into the power amp. Louder and looser, and it breaks up earlier.
+source Tone Lizard, Modifications
+link https://tone-lizard.com/modifications/
+remove R8
+
+mod Lead boost
+for Fender Champ 5F1
+about Adds a bypass capacitor to the second stage, the way Fender did on the first power tube. More gain, and it cancels most of the feedback too.
+source Tone Lizard, Modifications
+link https://tone-lizard.com/modifications/
+add C C90 50 28 r1 value=25u
+wire 46 26 50 26
+wire 50 30 46 30
+
+mod Bright cap off
+for Marshall JCM800 2203
+about Clips out the capacitor across the Preamp volume. Below full volume the ice-pick highs are gone and the knob gets louder, not darker.
+source Tone Lizard, The Ultimate JCM800
+link https://tone-lizard.com/the-ultimate-jcm800/
+remove C5
+
+mod Hotter second stage
+for Marshall JCM800 2203
+for Marshall JCM800 2203 Zakk Wylde
+about A smaller cathode resistor on the cold second stage. More gain and a fuller, less gritty distortion.
+source Tone Lizard, The Ultimate JCM800
+link https://tone-lizard.com/the-ultimate-jcm800/
+set R6 4.7k
+
+mod Soldano clipper
+for Marshall JCM800 2203
+for Marshall JCM800 2203 Zakk Wylde
+about Biases the second stage as cold as in a Soldano SLO. Less gain, with a harder, more lopsided clip.
+source Rob Robinette, how the JCM800 works
+link https://robrobinette.com/How_the_Marshall_JCM800_Works.htm
+set R6 39k
+
+mod Extra gain in the third stage
+for Marshall JCM800 2203
+for Marshall JCM800 2203 Zakk Wylde
+about Adds a bypass capacitor to the stage before the tone controls. More gain above the low notes.
+source Tone Lizard, The Ultimate JCM800
+link https://tone-lizard.com/the-ultimate-jcm800/
+add C C90 82 28 r1 value=0.68u
+wire 78 26 82 26
+wire 82 30 78 30
+
+mod Fuller first stage
+for Marshall JCM800 2203
+for Marshall JCM800 2203 Zakk Wylde
+about Replaces the bright network after the first tube with one 68k resistor. Thicker, with a little more gain.
+source Tone Lizard, The Ultimate JCM800
+link https://tone-lizard.com/the-ultimate-jcm800/
+set R5 68k
+remove C4
+
+mod Cooler power tubes
+for Vox AC30 Top Boost
+about A bigger shared cathode resistor, as many owners fit to spare the EL84s. A little less power and an earlier, softer breakup.
+source Music Electronics Forum, AC30 cathode resistor
+link https://music-electronics-forum.com/forum/amplification/guitar-amps/mods-tweaks/29927-ac-30-cathode-resistor?p=401216
+set R24 82
+
+mod More midrange
+for Vox AC30 Top Boost
+about A bigger resistor under the Top Boost controls, like a middle control turned up. The Brilliant channel gets fuller and louder.
+source Rob Robinette, generic tube amp mods
+link https://robrobinette.com/Generic_Tube_Amp_Mods.htm
+set R79 25k
+
+mod 12AX7 in the first stage
+for Fender Twin 5F8-A
+for Fender Bassman 5F6-A
+about Swaps the 12AY7 for the 12AX7 Marshall used in the JTM45. More gain, so it breaks up sooner.
+source Rob Robinette, 5F6-A modifications
+link https://robrobinette.com/5F6A_Modifications.htm
+set V1A model=12AX7
+set V1B model=12AX7
+
+mod Gain boost
+for Fender Twin 5F8-A
+for Fender Bassman 5F6-A
+for Marshall JTM45
+for Laney Supergroup LA100BL
+about Adds a bypass capacitor to the stage before the tone controls. Earlier breakup and more overdrive, most of it above the low notes.
+source Rob Robinette, 5F6-A modifications
+link https://robrobinette.com/5F6A_Modifications.htm
+add C C90 62 28 r1 value=0.68u
+wire 58 26 62 26
+wire 62 30 58 30
+
+mod One-wire cascade
+for Fender Twin 5F8-A
+for Fender Bassman 5F6-A
+for Marshall JTM45
+for Marshall 1987 50 W Plexi
+about Runs the two channels one after the other instead of side by side, for a whole extra gain stage. Normal becomes the gain control and the other volume the level.
+source Rob Robinette, 5F6-A modifications
+link https://robrobinette.com/5F6A_Modifications.htm
+set C3 0.0047u
+cut 16 20 19 20
+remove @49,48
+add NET NET 49 48 r1 value=CASC
+add NET NET 19 20 r0 value=CASC
+wire 2 48 6 48
+
+mod No negative feedback
+for Fender Twin 5F8-A
+for Fender Bassman 5F6-A
+for Marshall JTM45
+for Marshall 1987 50 W Plexi
+for Marshall 1959 Slash S.I.R. #34/#36
+about Takes out the resistor that feeds the speaker signal back into the power amp. Louder and looser, and it breaks up earlier. Presence stops working.
+source Rob Robinette, 5F6-A modifications
+link https://robrobinette.com/5F6A_Modifications.htm
+remove R22
+
+mod No negative feedback
+for Laney Supergroup LA100BL
+about Takes out the resistor that feeds the speaker signal back into the power amp. Louder and looser, and it breaks up earlier. Presence stops working.
+source Rob Robinette, generic tube amp mods
+link https://robrobinette.com/Generic_Tube_Amp_Mods.htm
+remove R21
+
+mod Bright cap off
+for Marshall 1987 50 W Plexi
+about Clips out the large capacitor across the High treble volume. Much less glare below full volume.
+source Described for the JCM800: Rob Robinette, how the JCM800 works
+link https://robrobinette.com/How_the_Marshall_JCM800_Works.htm
+remove C4
+
+mod Bright cap off
+for Marshall 1959 Slash S.I.R. #34/#36
+about Clips out the capacitor across Gain. Rounder and less cutting until the knob is all the way up.
+source Described for the JCM800: Rob Robinette, how the JCM800 works
+link https://robrobinette.com/How_the_Marshall_JCM800_Works.htm
+remove C5
+
+mod More midrange
+for Fender '65 Deluxe Reverb AB763
+for Fender Twin Reverb AB763
+for Fender Super Reverb AB763
+about A smaller slope resistor in the tone controls of the Vibrato channel. It fills in some of the Fender mid scoop.
+source Rob Robinette, AB763 modifications
+link https://robrobinette.com/AB763_Modifications.htm
+set R16 56k
+
+mod Raw switch
+for Fender Twin Reverb AB763
+for Fender Super Reverb AB763
+about Lifts the ground of the tone controls. A big jump in level and mids, close to a tweed amp. Treble and Bass do much less.
+source Rob Robinette, AB763 modifications
+link https://robrobinette.com/AB763_Modifications.htm
+remove @44,80
+
+mod Raw switch
+for Fender '65 Deluxe Reverb AB763
+about Lifts the ground of the tone controls. A big jump in level and mids, close to a tweed amp. Treble and Bass do much less.
+source Rob Robinette, AB763 modifications
+link https://robrobinette.com/AB763_Modifications.htm
+remove R17
+
+mod More preamp drive
+for Fender '65 Deluxe Reverb AB763
+for Fender Twin Reverb AB763
+for Fender Super Reverb AB763
+about Changes the resistor and capacitor that mix in the reverb. More signal reaches the last stage, and there is a little less reverb.
+source Tone Lizard, Modifications
+link https://tone-lizard.com/modifications/
+set R20 2.2M
+set C18 20p
+
+mod 12AX7 phase inverter
+for Fender '65 Deluxe Reverb AB763
+for Fender Twin Reverb AB763
+for Fender Super Reverb AB763
+about Swaps the 12AT7 for a 12AX7, which drives the power tubes harder.
+source Tone Lizard, Modifications
+link https://tone-lizard.com/modifications/
+set V6A model=12AX7
+set V6B model=12AX7
+
+mod No negative feedback
+for Fender '65 Deluxe Reverb AB763
+for Fender Twin Reverb AB763
+for Fender Super Reverb AB763
+about Takes out the resistor that feeds the speaker signal back into the power amp. Louder and looser, and it breaks up earlier.
+source Rob Robinette, generic tube amp mods
+link https://robrobinette.com/Generic_Tube_Amp_Mods.htm
+remove R67
+
+mod Slower tremolo
+for Fender '65 Deluxe Reverb AB763
+for Fender Twin Reverb AB763
+for Fender Super Reverb AB763
+about Bigger capacitors in the tremolo oscillator, for a slower sway at every setting of Speed.
+source Rob Robinette, AB763 modifications
+link https://robrobinette.com/AB763_Modifications.htm
+set C40 0.02u
+set C41 0.02u
+
+mod Hotter input
+for Vox AC4
+about A much smaller resistor in front of the first tube. A bit more level and top end.
+source Described for Fender inputs: Tone Lizard, Modifications
+link https://tone-lizard.com/modifications/
+set R1 10k
+
+mod IIC++ style
+for Mesa Boogie Mark IIC+
+about Adds a bypass capacitor to the stage before the lead circuit, for about 6 dB more drive above the low notes. Mesa never published its own IIC++ change; this is what an owner worked out from measurements.
+source Fractal Audio forum, The real Mesa Boogie Mark IIC++
+link https://forum.fractalaudio.com/threads/the-real-mesa-boogie-mark-iic.171628/page-3
+add C C90 120 29 r1 value=0.47u
+wire 116 27 120 27
+wire 120 31 116 31
+
+mod Treble peaker off
+for Soldano SLO-100
+about Clips out the capacitor after the first tube, a common cure for ice-pick highs in the overdrive channel.
+source Rob Robinette, how the SLO-100 works
+link https://robrobinette.com/How_the_Saldano_SLO-100_Works.htm
+remove C3
+
+mod Marshall clipper
+for Soldano SLO-100
+about Biases the cold third stage like the one in a JCM800. More gain and a less lopsided clip.
+source Rob Robinette, how the SLO-100 works
+link https://robrobinette.com/How_the_Saldano_SLO-100_Works.htm
+set R9 10k
+
+mod Tighter lows
+for Soldano SLO-100
+about A ten times smaller capacitor after the second stage. Palm mutes stay tight at high gain.
+source Rob Robinette, how the SLO-100 works
+link https://robrobinette.com/How_the_Saldano_SLO-100_Works.htm
+set C6 0.002u
+
+mod Gain boost
+for Hiwatt DR103
+about Adds a bypass capacitor to the stage after the master volume. It pushes the power amp harder.
+source Rob Robinette, generic tube amp mods
+link https://robrobinette.com/Generic_Tube_Amp_Mods.htm
+add C C90 100 32 r1 value=0.68u
+wire 96 30 100 30
+wire 100 34 96 34
+
+mod Tighter first stage
+for Orange OR120
+about A much smaller bypass capacitor on the first tube. Less gain in the low notes, so the fuzz cleans up.
+source Described for Fender amps: Tone Lizard, Modifications
+link https://tone-lizard.com/modifications/
+set C1 0.68u
+
+mod No negative feedback
+for Orange OR120
+about Takes out the resistor that feeds the speaker signal back into the power amp. Louder and looser, and it breaks up earlier. H.F. Drive does much less.
+source Described for Fender and Marshall amps: Rob Robinette, generic tube amp mods
+link https://robrobinette.com/Generic_Tube_Amp_Mods.htm
+remove R18
+
+mod Tighter lead (R9)
+for Peavey 5150
+about The best known 5150 mod: 120k soldered across R9. Less boom and flub in the low end of both channels.
+source Rig-Talk, 5150 mods revealed
+link https://www.rig-talk.com/forum/threads/5150-mods-revealed-w-pictures.80183
+set R9 107k
+
+mod Less bass on rhythm (C26)
+for Peavey 5150
+about Clips one leg of the large bypass capacitor on the second tube. The Rhythm channel loses bottom end; Lead stays the same, so switch Ultra off to hear it.
+source Rig-Talk, 5150 mods revealed
+link https://www.rig-talk.com/forum/threads/5150-mods-revealed-w-pictures.80183
+remove C26
+
+mod Marshall clipper
+for Peavey 5150
+about Biases the cold stage like the one in a JCM800. More gain and a less lopsided clip.
+source Described for the SLO-100, whose stage this copies: Rob Robinette, how the SLO-100 works
+link https://robrobinette.com/How_the_Saldano_SLO-100_Works.htm
+set R15 10k
+
+mod Hotter bias
+for Peavey 5150
+about A smaller bias resistor. The 5150 leaves the factory with its power tubes nearly switched off; this fills in the crossover grit.
+source Rig-Talk, 5150 bias resistor
+link https://www.rig-talk.com/forum/threads/5150-bias-resistor.319397/
+set R68 12k
+
+mod Tighter second stage
+for Matchless DC-30
+about A much smaller bypass capacitor on the second stage of channel 1. Less gain in the low notes, so chords stay clear when it breaks up.
+source Described for Fender amps: Tone Lizard, Modifications
+link https://tone-lizard.com/modifications/
+set C5 0.68u
+
+mod Marshall clipper
+for Mesa Boogie Dual Rectifier
+about Biases the cold third stage like the one in a JCM800. More gain and a less lopsided clip.
+source Described for the SLO-100, whose stage this copies: Rob Robinette, how the SLO-100 works
+link https://robrobinette.com/How_the_Saldano_SLO-100_Works.htm
+set R12 10k
+
+mod 12AX7 in the first stage
+for Fender Tweed Deluxe 5E3
+about Swaps the 12AY7 for a 12AX7, for a much earlier breakup.
+source Rob Robinette, 5E3 modifications
+link https://robrobinette.com/5e3_Modifications.htm
+set V1A model=12AX7
+set V1B model=12AX7
+
+mod Tighter bass
+for Fender Tweed Deluxe 5E3
+about Smaller capacitors into the power tubes. The amp stops farting out when it is turned up.
+source Rob Robinette, 5E3 modifications
+link https://robrobinette.com/5e3_Modifications.htm
+set C8 0.022u
+set C9 0.022u
+
+mod Phase inverter grid stopper
+for Fender Tweed Deluxe 5E3
+about A large resistor in front of the phase inverter. Smoother when cranked, and the same when clean.
+source Rob Robinette, 5E3 modifications
+link https://robrobinette.com/5e3_Modifications.htm
+cut 74 20 81 20
+wire 74 20 76 20
+cut 78 20 78 23
+wire 76 20 76 23
+wire 76 23 78 23
+add R R90 78 20 r0 value=470k
+wire 80 20 81 20
+
+mod Add negative feedback
+for Fender Tweed Deluxe 5E3
+about Feeds the speaker signal back to the second stage, as later Fenders do. Cleaner, tighter and quieter.
+source Rob Robinette, 5E3 modifications
+link https://robrobinette.com/5e3_Modifications.htm
+remove C6
+add R R90 72 27 r0 value=56k
+wire 66 27 70 27
+add NET NET 74 27 r1 value=NFB
+add NET NET 126 20 r0 value=NFB
+
+mod Bigger bass
+for Fender Blues Junior
+about Ten times larger coupling capacitors, without the bright cap and a treble cut. The boxiness goes and real bass comes in.
+source Darby Hewitt, University of Illinois, 2011
+link https://courses.physics.illinois.edu/phys406/sp2017/Student_Projects/Spring11/Darby_Hewitt/Darby_Hewitt_P498POM_Final_Report_Sp11.pdf
+set C1 0.022u
+remove C2
+set C16 0.022u
+remove C35
+
+mod Cooler bias
+for Fender Blues Junior
+about 220k across a bias resistor, to stop the amp running its EL84s so hot. It sounds nearly the same; the gain is tube life.
+source Premier Guitar, Beef Up Your Blues Junior
+link https://www.premierguitar.com/diy/amp-diy/beef-up-your-blues-junior
+set R37 28.7k
+
+mod Darker reverb
+for Fender Blues Junior
+about 82k across a reverb resistor. Less bright and splashy, and the knob is easier to set.
+source Premier Guitar, Beef Up Your Blues Junior
+link https://www.premierguitar.com/diy/amp-diy/beef-up-your-blues-junior
+set R50 66k
+
+mod Bright cap off
+for Marshall Silver Jubilee 2555
+about Clips out the capacitor across Gain. Rounder and less cutting until the knob is all the way up.
+source Described for the JCM800: Rob Robinette, how the JCM800 works
+link https://robrobinette.com/How_the_Marshall_JCM800_Works.htm
+remove C5
+
+mod No negative feedback
+for Sunn Model T
+about Takes out the resistor that feeds the speaker signal back into the power amp. Louder and looser, and it breaks up earlier.
+source Described for Fender and Marshall amps: Rob Robinette, generic tube amp mods
+link https://robrobinette.com/Generic_Tube_Amp_Mods.htm
+remove R20
+
+mod No negative feedback
+for Dumble Overdrive Special
+about Takes out the resistor that feeds the speaker signal back into the power amp. Louder and looser, and it breaks up earlier.
+source Described for Fender and Marshall amps: Rob Robinette, generic tube amp mods
+link https://robrobinette.com/Generic_Tube_Amp_Mods.htm
+remove R28
+
+mod No negative feedback
+for Trainwreck Express
+about Takes out the resistor that feeds the speaker signal back into the power amp. Louder and looser, and it breaks up earlier.
+source Described for Fender and Marshall amps: Rob Robinette, generic tube amp mods
+link https://robrobinette.com/Generic_Tube_Amp_Mods.htm
+remove R16
+
+mod No negative feedback
+for Diezel VH4
+about Takes out the resistor that feeds the speaker signal back into the power amp. Louder and looser, and it breaks up earlier.
+source Described for Fender and Marshall amps: Rob Robinette, generic tube amp mods
+link https://robrobinette.com/Generic_Tube_Amp_Mods.htm
+remove R60
+
+mod No negative feedback
+for Friedman BE-100
+about Takes out the resistor that feeds the speaker signal back into the power amp. Louder and looser, and it breaks up earlier.
+source Described for Fender and Marshall amps: Rob Robinette, generic tube amp mods
+link https://robrobinette.com/Generic_Tube_Amp_Mods.htm
+remove R50
+
+mod No negative feedback
+for Two-Rock Signature 83
+about Takes out the resistor that feeds the speaker signal back into the power amp. Louder and looser, and it breaks up earlier.
+source Described for Fender and Marshall amps: Rob Robinette, generic tube amp mods
+link https://robrobinette.com/Generic_Tube_Amp_Mods.htm
+remove R52
+
+mod Bright caps off
+for Bogner Ecstasy
+about Clips out the capacitors across Blue Gain and Red Gain. Rounder and less cutting until the knobs are all the way up.
+source Described for the JCM800: Rob Robinette, how the JCM800 works
+link https://robrobinette.com/How_the_Marshall_JCM800_Works.htm
+remove C16
+remove C17
+
+mod Tighter EF86
+for Vox AC15
+about A much smaller bypass capacitor on the EF86. Less gain in the low notes and more bite.
+source Described for Fender amps: Tone Lizard, Modifications
+link https://tone-lizard.com/modifications/
+set C2 0.68u
+
+mod Tighter first stage
+for Supro Thunderbolt S6420
+about A much smaller bypass capacitor on the first tube. Less gain in the low notes and more bite.
+source Described for Fender amps: Tone Lizard, Modifications
+link https://tone-lizard.com/modifications/
+set C2 0.68u

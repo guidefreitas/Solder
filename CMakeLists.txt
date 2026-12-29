@@ -32,7 +32,7 @@ else()
 endif()
 
 # The simulation core has no dependency on JUCE.
-add_library (solder_core STATIC core/Models.cpp core/Schematic.cpp core/Circuit.cpp core/SplitCircuit.cpp core/Spice.cpp core/Variation.cpp core/CabSim.cpp core/RoomSim.cpp core/HeadSim.cpp core/SpeakerLoad.cpp core/Guitar.cpp)
+add_library (solder_core STATIC core/Models.cpp core/Schematic.cpp core/Mods.cpp core/Circuit.cpp core/SplitCircuit.cpp core/Spice.cpp core/Variation.cpp core/CabSim.cpp core/RoomSim.cpp core/HeadSim.cpp core/SpeakerLoad.cpp core/Guitar.cpp)
 target_include_directories (solder_core PUBLIC core)
 set_target_properties (solder_core PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_VISIBILITY_PRESET hidden)
 if (NOT MSVC)
@@ -41,7 +41,7 @@ elseif (CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     target_compile_options (solder_core PRIVATE $<$<NOT:$<CONFIG:Debug>>:/clang:-O3>)
 endif()
 
-file (GLOB SOLDER_ASSETS CONFIGURE_DEPENDS presets/*.solder pedals/*.solder rigs/*.solderrig assets/*.ttf assets/*.flac nam/train_nam.py nam/run_trainer.sh)
+file (GLOB SOLDER_ASSETS CONFIGURE_DEPENDS presets/*.solder pedals/*.solder rigs/*.solderrig mods/mods.txt assets/*.ttf assets/*.flac nam/train_nam.py nam/run_trainer.sh)
 juce_add_binary_data (solder_assets SOURCES ${SOLDER_ASSETS})
 set_target_properties (solder_assets PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
@@ -74,7 +74,7 @@ else()
 endif()
 set_target_properties (solder_nam PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_VISIBILITY_PRESET hidden)
 
-set (SOLDER_PLUGIN_SOURCES plugin/Quality.cpp $<$<PLATFORM_ID:Darwin>:plugin/PowerMode.mm> plugin/Engine.cpp plugin/Cabinet.cpp plugin/PluginProcessor.cpp plugin/PluginEditor.cpp plugin/SchematicView.cpp plugin/Panels.cpp plugin/WaveScope.cpp plugin/WearPage.cpp plugin/CircuitSlot.cpp plugin/PedalsPage.cpp plugin/GuitarPage.cpp plugin/CabPage.cpp plugin/EqPage.cpp plugin/Reverb.cpp plugin/EffectsPage.cpp plugin/TunerPage.cpp plugin/NamPlayer.cpp plugin/NamPage.cpp plugin/Rigs.cpp plugin/RigsPage.cpp $<TARGET_OBJECTS:solder_nam>)
+set (SOLDER_PLUGIN_SOURCES plugin/Quality.cpp $<$<PLATFORM_ID:Darwin>:plugin/PowerMode.mm> plugin/Engine.cpp plugin/Cabinet.cpp plugin/PluginProcessor.cpp plugin/PluginEditor.cpp plugin/SchematicView.cpp plugin/Panels.cpp plugin/WaveScope.cpp plugin/WearPage.cpp plugin/CircuitSlot.cpp plugin/ModsPanel.cpp plugin/PedalsPage.cpp plugin/GuitarPage.cpp plugin/CabPage.cpp plugin/EqPage.cpp plugin/Reverb.cpp plugin/EffectsPage.cpp plugin/TunerPage.cpp plugin/NamPlayer.cpp plugin/NamPage.cpp plugin/Rigs.cpp plugin/RigsPage.cpp $<TARGET_OBJECTS:solder_nam>)
 set (SOLDER_DEFS JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_MODAL_LOOPS_PERMITTED=0 SOLDER_VERSION="${PROJECT_VERSION}")
 
 set (SOLDER_FORMATS VST3)
@@ -130,6 +130,10 @@ if (SOLDER_BUILD_TESTS)
     target_link_libraries (solder_guitar_tests PRIVATE solder_core)
     target_compile_definitions (solder_guitar_tests PRIVATE PRESET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/presets" PEDAL_DIR="${CMAKE_CURRENT_SOURCE_DIR}/pedals")
     add_test (NAME guitar COMMAND solder_guitar_tests)
+    add_executable (solder_mod_tests tests/mod_tests.cpp)
+    target_link_libraries (solder_mod_tests PRIVATE solder_core)
+    target_compile_definitions (solder_mod_tests PRIVATE PRESET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/presets" MODS_FILE="${CMAKE_CURRENT_SOURCE_DIR}/mods/mods.txt")
+    add_test (NAME mods COMMAND solder_mod_tests)
     # The whole plugin, against the same code that goes into the AU and VST3
     # and playing in real time without an audio device, to see how close it comes to its deadlines
     foreach (t plugin_tests:plugin_tests live:live_bench)

@@ -21,6 +21,8 @@ public:
     void setWireTool (bool);
     bool wireTool() const { return tool == Tool::wire; }
     void selectPart (int index, bool centre);
+    /** Brings the part of the drawing that a ready-made mod changes into view. */
+    void showMod (const solder::Mod&, const solder::Schematic& original);
     void selectNet (int net);
     void selectWire (int index);
     int selectedPart() const { return selParts.size() == 1 && selWires.empty() ? *selParts.begin() : -1; }
@@ -52,10 +54,12 @@ private:
     solder::Schematic moved (int dx, int dy, std::set<int>& wires) const;     // wires: where the selected wires end up in the new list
     static void tidy (solder::Schematic&, std::set<int>& selected);
     void setTool (Tool);
-    void updateNets();
+    void updateNets(); void updateMarks();
+    juce::Rectangle<float> boundsOf (const std::vector<solder::Part>&) const;       // grid units
 
     SolderProcessor& proc;
     solder::Schematic sch; solder::Netlist nets;
+    struct Marks { std::map<int, juce::String> parts; std::vector<solder::Part> gone; std::set<int> wires; std::vector<solder::Wire> cut; } marks;       // what ready-made mods changed
     std::vector<std::pair<int, juce::Point<float>>> readouts;                 // net -> label position (grid units)
     std::set<int> selParts, selWires; int netSel = -1;
     Tool tool = Tool::select; Drag drag = Drag::none;

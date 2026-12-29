@@ -73,14 +73,20 @@ void CircuitSlot::setSchematic (const Schematic& s, Edit e)
         pullKnobs(); useDefaults = false;       // the knobs are set: whatever moves them from here on counts, even before the circuit has finished building
     }
     else modified = true;
-    filled = true; splittable = ! isPedal() && solder::canSplit (sch);
+    other = false; filled = true; splittable = ! isPedal() && solder::canSplit (sch);
     engine.setSchematic (sch);
     if (onChange) onChange();
 }
 
+void CircuitSlot::audition (const Schematic* s)
+{
+    if (s == nullptr && ! other) return;
+    other = s != nullptr; engine.setSchematic (s ? *s : sch); if (onChange) onChange();
+}
+
 void CircuitSlot::clear()
 {
-    filled = false; ++drawing; removed = engine.current().get(); sch = {}; sch.title.clear(); file = juce::File(); modified = false; clearHistory(); slotParts.clear(); for (auto* k : knobs) k->setLabel ({});
+    other = false;     filled = false; ++drawing; removed = engine.current().get(); sch = {}; sch.title.clear(); file = juce::File(); modified = false; clearHistory(); slotParts.clear(); for (auto* k : knobs) k->setLabel ({});
     if (onLatency) onLatency(); if (onRename) onRename(); if (onChange) onChange();
 }
 

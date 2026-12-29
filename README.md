@@ -5,6 +5,7 @@ A guitar amp and pedal simulator that simulates the actual circuits. Every resis
 ![The amp page with panel controls, live tube readings and the input/output scope](docs/amp.png)
 
 - **Thirty-seven amps, drawn part by part** from factory schematics, or owners' and builders' drawings where there is none, and an editor for changing them or drawing your own.
+- **Well-known mods, one click each**, such as the one-wire cascade on a Bassman or R9 in a 5150. Hear before and after, and see on the schematic what changed.
 - **Nine pedals, simulated the same way**: Tube Screamer, SD-1, RAT, Fuzz Face, Klon Centaur, Nobels ODR-Mini 2, Rangemaster, Schaffer Replica and the Boss NS-2 noise gate, plus a starter circuit for building your own.
 - **Guitar and cable.** Pickup, volume, tone and cable are simulated together with the first pedal or amp they're plugged into, so a Fuzz Face cleans up when you turn the guitar down.
 - **Rigs.** Seventeen ready-made ones after famous guitarists, among them Slash, Zakk Wylde and David Gilmour, and your own: amp, pedals, cabinet, mics, room, EQ, delay and reverb under one name, back with a click.
@@ -66,6 +67,12 @@ A guitar amp and pedal simulator that simulates the actual circuits. Every resis
 | Two-Rock Signature '83 (John Mayer's 50 W Custom Reverb) | [The Tone Geek's](https://www.thetonegeek.com/single-post/inside-john-mayer-s-two-rock-signature-83-decrypting-the-censored-2004-gut-shots-with-physics-for) netlist, revision 3.1: owners' tracings of sister amps plus values deduced from photos and a commercial plugin |
 
 Each amp's notes list what isn't on the drawings and had to be estimated.
+
+## Circuit mods
+
+**Mods** on the Amp page lists the changes players and technicians are known for making to that amp, each with what it does, the parts it changes and a link to where it was described. Switch one on and it is made in the circuit itself: the schematic moves there, and marks what is new, what a part's value was and which parts or wires are gone. Several can be in at once, and one that changes the same part as another takes its place. **Before** and **After** compare the sound with and without all of them, with the knobs and your own changes left alone. Undo works as for any other edit, and saved amps, rigs and projects keep the mods.
+
+There are mods for all the amps except the starter amp, the Ampeg SVT and the Roland JC-120. Not every source is about exactly that amp: where a mod was described for a relative with the same stage, its source line says so. None has been compared with a modded amp. They are in [`mods/mods.txt`](mods/mods.txt), a text file; [`core/Mods.h`](core/Mods.h) explains the format. `solder_mod_tests` puts every mod in its amp and checks that it can be heard (the slower tremolos and the Blues Junior's cooler bias aside), that no tube is overloaded by it, and that taking it out gives the amp back. `solder_mod_tests tell` prints what each one does to the wiring and the level.
 
 ## Pedals
 
@@ -155,7 +162,7 @@ The standalone adds, along the top: Guitar in, Audio file or Generator as the so
 
 Input level: at 0 dB trim, a signal peaking at 0 dBFS reaches the amp as 2 V. If the amp breaks up too early or late compared with the real thing, adjust Input.
 
-Command line: `Solder --render in.wav out.wav "AA964" Volume=7 pedal="Tube Screamer" Drive=3 ir=cab.wav`, a whole rig with `rig="Zakk Wylde: Ozzy rhythm"` or `rig=file.solderrig`, or cabinet settings such as `micBon=1 roomon=1 roomWalls=2` in place of `ir`. `cabout=`, `roomout=` and `irout=` export the impulse responses at the input file's sample rate. Knobs belong to the amp, or to the last pedal named before them.
+Command line: `Solder --render in.wav out.wav "AA964" Volume=7 pedal="Tube Screamer" Drive=3 ir=cab.wav`, a ready-made mod with `mod="Bright cap off"`, a whole rig with `rig="Zakk Wylde: Ozzy rhythm"` or `rig=file.solderrig`, or cabinet settings such as `micBon=1 roomon=1 roomWalls=2` in place of `ir`. `cabout=`, `roomout=` and `irout=` export the impulse responses at the input file's sample rate. Knobs belong to the amp, or to the last pedal named before them.
 
 ## Rigs
 

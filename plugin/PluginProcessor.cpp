@@ -246,6 +246,8 @@ const std::vector<SolderProcessor::Factory>& SolderProcessor::library (bool peda
     return pedals ? boxes : amps;
 }
 const std::vector<SolderProcessor::Factory>& SolderProcessor::factoryAmps() { return library (false); }
+const std::vector<const Schematic*>& SolderProcessor::originals() { static const auto all = [] { std::vector<const Schematic*> v; for (auto& f : factoryAmps()) v.push_back (&f.amp); return v; }(); return all; }
+const std::vector<Mod>& SolderProcessor::mods() { static const auto all = [] { std::vector<Mod> v; std::string err; if (! parseMods (std::string (BinaryData::mods_txt, (size_t) BinaryData::mods_txtSize), v, err)) jassertfalse; return v; }(); return all; }
 const std::vector<SolderProcessor::Factory>& SolderProcessor::factoryPedals() { return library (true); }
 
 juce::File SolderProcessor::userFolder (bool pedals) { return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile (pedals ? "Solder Pedals" : "Solder Amps"); }

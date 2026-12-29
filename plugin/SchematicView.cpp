@@ -120,9 +120,41 @@ void SchematicView::schematicChanged (bool newAmp)
     repaint();
 }
 
+void SchematicView::updateMarks()
+{
+    marks = {}; if (proc.focused() > 0) return; const auto* original = findOriginal (sch, SolderProcessor::originals()); if (original == nullptr) return;
+    auto say = [&] (const std::string& part, const juce::String& t) { if (const int i = sch.findPart (part); i >= 0) marks.parts[i] = t; };
+    for (auto* m : modsIn (SolderProcessor::mods(), sch, *original))
+    {
+        for (auto& l : m->lines (*original)) if (l.part != "Wiring") { if (l.from.empty()) say (l.part, "added"); else if (! l.to.empty()) say (l.part, "was " + juce::String::fromUTF8 (l.from.c_str())); else if (const int o = original->findPart (l.part); o >= 0) marks.gone.push_back (original->parts[(size_t) o]); }
+        for (auto& c : m->changes)
+        {
+            if (c.kind == Mod::Change::cut) marks.cut.push_back (c.w);
+            if (c.kind == Mod::Change::wire) for (size_t i = 0; i < sch.wires.size(); ++i) { auto& w = sch.wires[i]; if (w.x1 == c.w.x1 && w.y1 == c.w.y1 && w.x2 == c.w.x2 && w.y2 == c.w.y2) marks.wires.insert ((int) i); }
+            if (c.kind == Mod::Change::add) for (size_t i = 0; i < sch.parts.size(); ++i) { auto& p = sch.parts[i]; if (p.type == c.added.type && p.x == c.added.x && p.y == c.added.y) marks.parts.insert ({ (int) i, juce::String() }); }
+        }
+    }
+}
+
+juce::Rectangle<float> SchematicView::boundsOf (const std::vector<Part>& v) const { juce::Rectangle<float> r; for (size_t i = 0; i < v.size(); ++i) r = i == 0 ? partBounds (v[i]) : r.getUnion (partBounds (v[i])); return r; }
+
+void SchematicView::showMod (const Mod& m, const Schematic& original)
+{
+    std::vector<Part> v; auto spot = [&] (int x, int y) { Part p; p.type = PartType::Label; p.x = x; p.y = y; v.push_back (p); };
+    for (auto& c : m.changes)
+    {
+        if (c.kind == Mod::Change::add) v.push_back (c.added);
+        else if (c.kind == Mod::Change::wire || c.kind == Mod::Change::cut) { spot (c.w.x1, c.w.y1); spot (c.w.x2, c.w.y2); }
+        else if (c.part.empty()) spot (c.at.x, c.at.y);
+        else if (const int i = sch.findPart (c.part); i >= 0) v.push_back (sch.parts[(size_t) i]); else if (const int o = original.findPart (c.part); o >= 0) v.push_back (original.parts[(size_t) o]);
+    }
+    if (v.empty() || getWidth() < 20) return; const auto r = boundsOf (v).expanded (14, 10);
+    unit = juce::jlimit (1.5f, 13.0f, juce::jmin ((float) getWidth() / r.getWidth(), (float) getHeight() / r.getHeight())); off = PF ((float) getWidth() / 2, (float) getHeight() / 2) - r.getCentre() * unit; needFit = false; repaint();
+}
+
 void SchematicView::updateNets()
 {
-    nets = sch.extractNets();
+    nets = sch.extractNets(); updateMarks();
     if (netSel >= (int) nets.netNames.size()) netSel = -1;
     // One voltage readout per net: on the longest wire of that net that touches a tube, transistor or supply pin
     readouts.clear();
@@ -171,6 +203,9 @@ void SchematicView::paint (juce::Graphics& g)
     const float th = juce::jlimit (1.0f, 2.6f, unit * 0.15f);
     auto clip = g.getClipBounds().toFloat();
 
+    const bool marked = ! previewing; const auto glow = theme::amber.withAlpha (0.45f), said = juce::Colour (0xff8a5200);       // dark enough to read on paper
+    if (marked) { g.setColour (glow); for (int i : marks.wires) { auto& w = s.wires[(size_t) i]; g.drawLine ({ toScreen ((float) w.x1, (float) w.y1), toScreen ((float) w.x2, (float) w.y2) }, th * 5); }
+                  g.setColour (theme::amber); const float dash[] = { th * 3, th * 2.5f }; for (auto& w : marks.cut) g.drawDashedLine ({ toScreen ((float) w.x1, (float) w.y1), toScreen ((float) w.x2, (float) w.y2) }, dash, 2, th); }
     for (size_t i = 0; i < s.wires.size(); ++i)
     {
         auto& w = s.wires[i];
@@ -191,6 +226,7 @@ void SchematicView::paint (juce::Graphics& g)
         const bool sel = selParts.count ((int) i) > 0;
         if (sel) { g.setColour (theme::blue.withAlpha (0.13f)); g.fillRoundedRectangle (sb.expanded (unit * 0.4f), 4); }
         const auto c = sel ? theme::blue : theme::ink;
+        juce::String was; if (const auto m = marks.parts.find ((int) i); marked && m != marks.parts.end()) { was = m->second; g.setColour (glow); g.fillRoundedRectangle (sb.expanded (unit * 0.5f), 4); }
         drawPartSymbol (g, p, toScreen ((float) p.x, (float) p.y), unit, c, th);
         if (! text || p.type == PartType::Ground) continue;
         g.setColour (c);
@@ -216,6 +252,7 @@ void SchematicView::paint (juce::Graphics& g)
             g.setFont (fn); const float wn = juce::GlyphArrangement::getStringWidth (fn, name), wv = juce::GlyphArrangement::getStringWidth (fv, val), gap = fs * 0.35f, x0 = sb.getCentreX() - (wn + gap + wv) / 2, y = sb.getY() - fs * (p.type == PartType::Capacitor ? 1.0f : 0.85f) + unit * 0.12f + (p.type == PartType::Pot && p.pin (1).y < p.y ? unit * 3.2f + fs * (knob.isNotEmpty() ? 1.3f : 0.4f) : 0.0f);      // wiper on top: text underneath
             g.setColour (c.withMultipliedAlpha (0.62f)); g.drawText (name, juce::Rectangle<float> (x0, y, wn + 4, fs), juce::Justification::centredLeft, false);
             g.setFont (fv); g.setColour (c); g.drawText (val, juce::Rectangle<float> (x0 + wn + gap, y, wv + 6, fs), juce::Justification::centredLeft, false);
+            if (was.isNotEmpty()) { g.setColour (said); g.setFont (fn); g.drawText (was, juce::Rectangle<float> (x0 + wn + gap + wv + gap, y, 140, fs), juce::Justification::centredLeft, false); }
             if (knob.isNotEmpty()) { g.setFont (fn); g.drawText (knob, juce::Rectangle<float> (120, fs).withCentre ({ sb.getCentreX(), y - fs * 0.5f }), juce::Justification::centred, false); }
         }
         else
@@ -232,10 +269,20 @@ void SchematicView::paint (juce::Graphics& g)
             int row = 0; auto put = [&] (const juce::String& t, const juce::Font& f, float a) { if (t.isEmpty()) return; g.setFont (f); g.setColour (c.withMultipliedAlpha (a)); g.drawText (t, juce::Rectangle<float> (x, y + (float) row++ * fs * 0.98f, 140, fs), just, false); };
             if (knob.isNotEmpty()) { y -= fs * 0.5f; put (knob, fn, 1.0f); }
             put (name, fn, knob.isEmpty() ? 0.62f : 0.5f); put (val, fv, 1.0f);
+            if (was.isNotEmpty()) { g.setFont (fn); g.setColour (said); g.drawText (was, juce::Rectangle<float> (x, y + (float) row * fs * 0.98f, 140, fs), just, false); }
         }
     }
+    if (marked) for (auto& p : marks.gone)      // where a part used to be
+    {
+        const auto b = partBounds (p); const juce::Rectangle<float> sb (toScreen (b.getX(), b.getY()), toScreen (b.getRight(), b.getBottom())); g.setColour (glow.withMultipliedAlpha (0.5f)); g.fillRoundedRectangle (sb.expanded (unit * 0.5f), 4);
+        drawPartSymbol (g, p, toScreen ((float) p.x, (float) p.y), unit, theme::ink.withAlpha (0.3f), th); if (! text) continue;
+        const auto f = theme::font (fs, 600); const auto n = juce::String::fromUTF8 (p.name.c_str()) + " removed"; auto box = juce::Rectangle<float> (juce::GlyphArrangement::getStringWidth (f, n) + 4, fs * 1.05f);
+        box = b.getHeight() > b.getWidth() * 1.2f ? box.withPosition (toScreen ((float) p.x, 0).x + unit * 0.95f, sb.getCentreY() - fs * 0.5f) : box.withCentre ({ sb.getCentreX(), sb.getY() - fs * 0.6f });
+        g.setColour (theme::paper.withAlpha (0.9f)); g.fillRect (box); g.setColour (said); g.setFont (f); g.drawText (n, box, juce::Justification::centred, false);
+    }
 
-    if (showVoltages && ! previewing && text)
+    if (proc.edit().auditioning()) { const juce::String t ("You're hearing the amp before its mods"); const auto f = theme::font (15, 600); const auto box = juce::Rectangle<float> (juce::GlyphArrangement::getStringWidth (f, t) + 24, 26).withPosition (10, 10); g.setColour (theme::amber); g.fillRoundedRectangle (box, 4); g.setColour (theme::enamelLo); g.setFont (f); g.drawText (t, box, juce::Justification::centred, false); }
+    else if (showVoltages && ! previewing && text)
         if (auto r = proc.edit().engine.current())
         {
             const float vf = juce::jlimit (6.0f, 16.0f, unit * 1.15f);

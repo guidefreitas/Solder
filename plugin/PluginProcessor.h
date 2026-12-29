@@ -58,6 +58,8 @@ public:
 
     struct Factory { juce::String name; solder::Schematic amp; };
     static const std::vector<Factory>& factoryAmps();
+    static const std::vector<const solder::Schematic*>& originals();        // the same amps' schematics
+    static const std::vector<solder::Mod>& mods();
     static const std::vector<Factory>& factoryPedals();
     static juce::File userFolder (bool pedals);
     juce::Result saveSlot (CircuitSlot& s, const juce::File& f) { return s.save (f, cabinetPreset()); }

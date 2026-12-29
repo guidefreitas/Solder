@@ -7,6 +7,7 @@
 #include "../core/Variation.h"
 #include "../core/SpeakerLoad.h"
 #include "../core/Guitar.h"
+#include "../core/Mods.h"
 #include "HalfRate.h"
 #include "Quality.h"
 

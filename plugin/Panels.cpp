@@ -127,7 +127,7 @@ void Inspector::refresh()
 void Inspector::timerCallback()
 {
     readings.clear(); meter = -1; auto r = proc.edit().engine.current(); auto& s = proc.edit().schematic(); const int i = view.selectedPart();
-    if (r != nullptr && r->nodeVolts.size() == view.netlist().netNames.size())
+    if (r != nullptr && ! proc.edit().auditioning() && r->nodeVolts.size() == view.netlist().netNames.size())
     {
         if (i >= 0 && i < (int) s.parts.size())
         {
@@ -249,7 +249,7 @@ AmpPage::AmpPage (SolderProcessor& p) : proc (p), splitLink (*p.params.getParame
     variac.setTitle ("Variac"); variac.setWantsKeyboardFocus (true); variac.onValueChange = [this] { repaint (panel); };
     variac.setTooltip ("The mains voltage feeding the amp. Lower it for less headroom, softer attack and less volume. The tubes' heaters follow within a few seconds. Double-click for the normal 120 V.");
     addAndMakeVisible (variac); variacLink = std::make_unique<juce::SliderParameterAttachment> (*p.params.getParameter ("variac"), variac); variac.setDoubleClickReturnValue (true, AmpEngine::nominalMains);
-    circuit.setTooltip ("See and change this amp's schematic"); circuit.onClick = [this] { if (onEdit) onEdit(); }; addAndMakeVisible (circuit); rebuild(); startTimerHz (8); }
+    circuit.setTooltip ("See and change this amp's schematic"); circuit.onClick = [this] { if (onEdit) onEdit(); }; addAndMakeVisible (circuit); mods.setTooltip ("Well-known mods for this amp, ready to put in"); mods.onClick = [this] { if (onMods) onMods(); }; addAndMakeVisible (mods); rebuild(); startTimerHz (8); }
 void AmpPage::timerCallback()
 {
     if (! isShowing()) return; repaint (cloth); repaint (glow); const bool on = feedback.getToggleState(); if (on == feedbackShown) return; feedbackShown = on; for (auto* c : { &distance, &amount }) { c->setEnabled (on); c->setAlpha (on ? 1.0f : 0.4f); }
@@ -284,8 +284,8 @@ void AmpPage::rebuild()
 void AmpPage::resized()
 {
     auto r = getLocalBounds().reduced (24, 20); if (r.isEmpty()) return;
-    const int rowsN = controls.size() > 8 ? 2 : 1; panel = r.removeFromTop (juce::jlimit (150, 330, (int) ((float) getHeight() * (rowsN == 2 ? 0.55f : 0.4f)))); r.removeFromTop (8); strip = r.removeFromTop (38); r.removeFromTop (8); cloth = r; circuit.setBounds (panel.getRight() - 136, panel.getY() + 10, 76, 30); split.setBounds (circuit.getX() - 50, circuit.getY(), 36, 30); splitText = { split.getX() - 126, circuit.getY(), 120, 30 };
-    variacVolts = { (split.isVisible() ? splitText.getX() : circuit.getX()) - 64, circuit.getY(), 48, 30 }; variac.setBounds (variacVolts.getX() - 44, panel.getY() + 5, 40, 40); variacText = { variac.getX() - 56, circuit.getY(), 50, 30 };
+    const int rowsN = controls.size() > 8 ? 2 : 1; panel = r.removeFromTop (juce::jlimit (150, 330, (int) ((float) getHeight() * (rowsN == 2 ? 0.55f : 0.4f)))); r.removeFromTop (8); strip = r.removeFromTop (38); r.removeFromTop (8); cloth = r; circuit.setBounds (panel.getRight() - 136, panel.getY() + 10, 76, 30); mods.setBounds (circuit.getX() - 82, circuit.getY(), 76, 30); split.setBounds (mods.getX() - 50, circuit.getY(), 36, 30); splitText = { split.getX() - 126, circuit.getY(), 120, 30 };
+    variacVolts = { (split.isVisible() ? splitText.getX() : mods.getX()) - 64, circuit.getY(), 48, 30 }; variac.setBounds (variacVolts.getX() - 44, panel.getY() + 5, 40, 40); variacText = { variac.getX() - 56, circuit.getY(), 50, 30 };
     auto a = panel.reduced (30, 14).withTrimmedTop (34); const int perRow = (int) std::ceil ((double) controls.size() / rowsN); const int rh = a.getHeight() / rowsN;
     for (size_t i = 0; i < controls.size(); ++i)
     {
