@@ -982,7 +982,7 @@ s.wire((17,15),(17,17)); s.wire((17,17),(17,19)); s.wire((17,19),(17,22)); s.gnd
 s.dx=0; s.dy=138
 ltp(s,'VOL1','P',('V2A','V2B'),'0.01u','100k','100k','1.2k',('C6','R17','R18','R10','R9','R11')); s.R('R8',31,75,'47k',1); s.wire((31,77),(31,79)); s.gnd(31,79); s.C('C10',52,70,'0.01u',1); s.wire((52,72),(52,74)); s.net(52,74,'VOL2',2)
 grids(s,'0.01u',('C7','C9'),('R19','R20'),'gnd'); s.wire((62,44),(62,45)); s.part('POT','VR3',62,47,3,True,value='250k',taper='audio',mid='15',knob='Top Cut',order=3,set=4); s.wire((64,47),(64,49),(62,49)); s.wire((62,49),(62,50)); s.C('C11',62,52,'0.005u',1); s.wire((62,54),(62,56))
-duo(s,(('V3','R21','R24'),('V4','R23','R25')),'EL84','1.5k','100',dict(zp='8k',zs='15',lp='22',ll='22m',rp='280',rs='0.9',cp='400p',watts='15',fsat='65'),dict(re='12',le='1m',fs='75',qms='8',qes='0.9'),'24',cathode='K')
+duo(s,(('V3','R21','R24'),('V4','R23','R25')),'EL84','1.5k','100',dict(zp='8k',zs='15',lp='22',ll='22m',rp='280',rs='0.9',cp='400p',watts='15',fsat='65'),dict(re='12',le='1m',fs='75',qms='8',qes='0.9'),'34',cathode='K')
 s.dy=172
 x=tube_psu(s,'287','60/5.5','EZ81','V8',(('C40','16u'),('C41','16u')),('CH1','15','250')); x1=dropper(s,x,'R4','22k','C4','8u','E1')
 for r,c,cv,n in (('R16','C8','8u','P'),('R33','C20','32u','V')): x1+=8; s.net(x1,66,'HT2',3); x1=dropper(s,x1,r,'22k',c,cv,n)
@@ -1008,7 +1008,7 @@ follower(s,24,'V3A','V3B','100k','820','100k','X',('R27','R29','R31'),bypass=('C
 s.wire((34,22),(44,22)); series(s,40,22,('C','C42','500p'),('SW','S4B',dict(knob='Voice',order=11,on='open',set='open'))); s.wire((42,20),(42,22)); s.net(42,20,'CF')
 s.R('R33',46,22,'10k'); s.wire((48,22),(49,22)); s.C('C25',51,22,'0.1u'); s.wire((53,22),(54,22)); s.part('SW','S3',56,22,knob='Sat',order=10,set='open'); s.wire((58,22),(65,22),(65,23)); shunt(s,60,22,('R','R38','1M')); s.part('D','Q1',65,25,1,model='RD5.6E',tweak='bv=8'); s.wire((65,27),(65,28)); s.part('D','Q2',65,30,3,model='RD5.6E',tweak='bv=8'); s.wire((65,32),(65,33)); s.gnd(65,33)
 s.net(71,22,'CF',3); s.wire((71,22),(73,22)); tmb(s,80,('500p','33k','0.022u','0.022u','250k','1M','25k'),('C4','R8','C1','C6','VR6','VR7','VR9'),(4,2,3),16)
-s.R('R59',98,16,'220k'); s.wire((100,16),(108,16)); shunt(s,103,16,('R','R32','1M')); volume(s,'VR5',108,18,knob='Master',order=5,set=3); s.wire((110,18),(112,18)); s.part('SW','K2B',114,18,**dirty); s.wire((116,18),(118,18)); s.net(118,18,'PI',1)
+s.R('R59',98,16,'220k'); s.wire((100,16),(108,16)); shunt(s,103,16,('R','R32','1M')); volume(s,'VR5',108,18,knob='Master',order=5,set=4); s.wire((110,18),(112,18)); s.part('SW','K2B',114,18,**dirty); s.wire((116,18),(118,18)); s.net(118,18,'PI',1)
 # clean channel: tone controls, volume with its bright switch, second stage
 s.dy=90
 s.net(6,16,'CLEAN IN',3); s.wire((6,16),(10,16),(10,18)); s.wire((10,16),(10,12),(14,12)); s.C('C10',16,12,'50p'); s.wire((18,12),(22,12),(22,14)); s.R('R25',10,20,'100k',1); s.part('POT','VR2',22,16,3,True,value='1M',taper='audio',mid='15',knob='Clean Treble',order=14,set=6)

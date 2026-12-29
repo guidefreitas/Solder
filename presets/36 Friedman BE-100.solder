@@ -104,7 +104,7 @@ part GND GND 92 84 r0
 part R R59 98 62 r0 value=220k
 part R R32 103 66 r1 value=1M
 part GND GND 103 69 r0
-part POT VR5 108 64 r3m value=1M taper=audio mid=15 knob=Master order=5 set=3
+part POT VR5 108 64 r3m value=1M taper=audio mid=15 knob=Master order=5 set=4
 part GND GND 108 69 r0
 part SW K2B 114 64 r0 knob="Clean channel" order=12 on=open set=closed
 part NET NET 118 64 r1 value=PI
