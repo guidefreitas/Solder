@@ -87,6 +87,7 @@ const amps = [
   ['15', 'Marshall 1987 50 W Plexi', 'Two EL34s and the bright lead channel that breaks up early.', 'Unicord/Marshall drawing 70-19-11, July 1970'],
   ['07', 'Marshall 1959 Slash S.I.R. #34/#36', 'A Super Lead with the extra gain stages of the Studio Instrument Rentals amps.', 'Marshall 1959 drawing, the published #34 mod and builders\' accounts of #36, which has no verified schematic'],
   ['04', 'Marshall JCM800 2203', 'Three gain stages, the second one biased cold, into four EL34s.', 'Marshall preamp and output stage drawings, 1988'],
+  ['23', 'Marshall JCM800 2203 Zakk Wylde', 'The 2203 with 6550 power tubes, preamp and bass on 10.', 'the 2203 drawings and the changes technicians report. No drawing of the 2203ZW was found'],
   ['16', 'Hiwatt DR103', 'The Custom 100: loud, clean for a long way, then hard and tight.', "Drawing in the Hiwatt owner's manual"],
   ['17', 'Orange OR120', 'Two gain stages and the six-position F.A.C. switch, thick and fuzzy when pushed.', '1972 circuit as redrawn by B. Hickmott'],
   ['05', 'Vox AC30 Top Boost', 'Four cathode-biased EL84s with no negative feedback.', 'Vox Sound circuit diagram, February 1971'],
@@ -114,6 +115,32 @@ let ped = 1; const pedSrc = () => `audio/pedals/${pedals[ped][0]}.mp3`;
 const pickPed = (i, sound) => { ped = i; [...$('#pedallist').children].forEach((b, k) => press(b, k === i)); if (sound) play('ped', pedSrc()); };
 pedals.forEach(([, name], i) => { const b = document.createElement('button'), t = document.createElement('span'); t.textContent = name; b.append(t, document.createElement('i'), document.createElement('b')); b.onclick = () => pickPed(i, true); $('#pedallist').append(b); });
 playButton($('#pedplay'), 'ped', () => play('ped', pedSrc())); progress($('#pedals .progress i'), 'ped'); pickPed(1, false);
+
+// ---- Rigs ------------------------------------------------------------------------------------------------
+const rigs = window.RIGS; let rig = 0; const rigSrc = () => `audio/rigs/${String(rig + 1).padStart(2, '0')}.mp3`;
+function pickRig (i, sound) {
+  rig = i; const [name, group, chain, about, differs] = rigs[i]; [...$('#riglist').children].forEach((b, k) => press(b, k === i));
+  $('#rigname').textContent = name; $('#rigchain').textContent = chain.join(' → '); $('#rignote').textContent = about;
+  $('#rigdiff').replaceChildren(...differs.map(t => { const l = document.createElement('li'); l.textContent = t; return l; }));
+  if (sound) play('rig', rigSrc());
+}
+rigs.forEach(([name], i) => { const b = document.createElement('button'); b.textContent = name; b.onclick = () => pickRig(i, true); $('#riglist').append(b); });
+playButton($('#rigplay'), 'rig', () => play('rig', rigSrc())); progress($('#rigs .progress i'), 'rig'); pickRig(0, false);
+
+// ---- Rows of buttons that each play a clip; press again to stop ------------------------------------------------
+const picks = {
+  gate: [['gate-off', 'Gate off'], ['gate-on', 'Gate on']],
+  variac: [['var-80', '80 V'], ['var-100', '100 V'], ['var-120', '120 V'], ['var-140', '140 V']],
+  speaker: [['spk-green', 'Greenback'], ['spk-v30', 'Vintage 30'], ['spk-t75', 'G12T-75'], ['spk-evm', 'EVM12L']],
+  fx: [['fx-off', 'Dry'], ['fx-tape', 'Tape echo'], ['fx-plate', 'Plate'], ['fx-hall', 'Hall'], ['fx-both', 'Echo and hall']] };
+document.querySelectorAll('[data-pick]').forEach(row => {
+  const who = row.dataset.pick; let at = -1;
+  picks[who].forEach(([file, label], i) => {
+    const b = document.createElement('button'); b.textContent = label; press(b, false); row.append(b);
+    b.onclick = () => { if (at === i && playing(who)) return stop(); at = i; play(who, `audio/more/${file}.mp3`); };
+    listeners.push(() => press(b, at === i && playing(who)));
+  });
+});
 
 // ---- Microphone positions: the settings the clips were rendered with ----------------------------------------
 const cone = (x, y, s) => `<path d="M${x - 24 * s} ${y}h${48 * s}" /><path d="M${x - 24 * s} ${y}l${14 * s} ${-16 * s}h${20 * s}l${14 * s} ${16 * s}" fill="#d9d1ba"/>`;
