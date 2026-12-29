@@ -75,7 +75,7 @@ part OT T2 112 52 r2m zp=6.6k zs=8 lp=20 ll=15m rp=140 rs=0.2 cp=500p watts=50 f
 part NET NET 108 52 r3 value=HT1
 part SPK LS1 126 52 r2m re=6.46 le=0.6m fs=75 qms=6 qes=0.7 load="cabinet page" coil=lossy
 part GND GND 121 47 r0
-part OUT OUT1 126 62 r0 fs=36
+part OUT OUT1 126 62 r0 fs=44
 part PT T1 8 102 r0 value=318 rs=40 freq=60 rp=2.33
 part GND GND 12 102 r0
 part RECT D1 20 100 r0 model=Silicon

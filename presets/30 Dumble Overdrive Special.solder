@@ -1,6 +1,6 @@
 solder 1
 title "Dumble Overdrive Special"
-notes "The Los Angeles amp Alexander Dumble built one at a time, no two quite the same. This is one particular 100 W example from late 1997 with the \"skyline\" tone controls. The Overdrive switch adds two more gain stages after the clean ones, with their own level.\n\nComponent values and voltages were measured by an owner with the epoxy removed: \"1997 Humble Overdraft Specimen\", revision 1.2, with that person's notes. It gives 465 V at HT1, 458 V at HT2, 433 V at P, 361 V at B4, 323 V at B5 and -40.7 V bias. The drawing marks some parts as probable: here R20 and C15. The bleeder resistors are drawn as one, R44, sized to match those readings. Two readings are swapped on the drawing: the voltages fit 2.2k at V1A's cathode (R7), as the notes say, and 3.3k at V1B's.\n\nInside the amp and not on the panel: the trimmers before the overdrive (TR1) and for its tone (TR2, TR3, TR4). Their settings are my guess; Dumble set them for each player.\n\nLeft out: the effects loop, reverb, FET input and tone switches. Not on the drawing, so estimated: transformer internals, winding voltages (T1, V20) and the speaker, here an EVM12L."
+notes "The Los Angeles amp Alexander Dumble built one at a time, no two quite the same. This is one particular 100 W example from late 1997 with the \"skyline\" tone controls. The Overdrive switch adds two more gain stages after the clean ones, with their own level.\n\nComponent values and voltages were measured by an owner with the epoxy removed: \"1997 Humble Overdraft Specimen\", revision 1.2, with that person's notes. It gives 465 V at HT1, 458 V at HT2, 433 V at P, 361 V at B4, 323 V at B5 and -40.7 V bias. The drawing marks some parts as probable: here R20 and C15. The bleeder resistors are drawn as one, R44, sized to match those readings. Two readings are swapped on the drawing: the voltages fit 2.2k at V1A's cathode (R7), as the notes say, and 3.3k at V1B's.\n\nInside the amp and not on the panel: the trimmers before the overdrive (TR1) and for its tone (TR2, TR3, TR4). Their settings are a guess; Dumble set them for each player.\n\nLeft out: the effects loop, reverb, FET input and tone switches. Not on the drawing, so estimated: transformer internals, winding voltages (T1, V20) and the speaker, here an EVM12L."
 cab 13
 
 part IN J1 4 20 r0 rs=1k
@@ -122,7 +122,7 @@ part OT T2 112 106 r2m zp=1.73k zs=8 lp=8.8 ll=5m rp=32 rs=0.14 cp=1n watts=100 
 part NET NET 108 106 r3 value=HT1
 part SPK LS1 126 106 r2m re=6.46 le=0.6m fs=75 qms=6 qes=0.7 load="cabinet page" coil=lossy
 part GND GND 121 101 r0
-part OUT OUT1 126 116 r0 fs=45
+part OUT OUT1 126 116 r0 fs=52
 part PT T1 8 162 r0 value=345 rs=12.5 freq=60 rp=0.8
 part GND GND 12 162 r0
 part RECT D1 22 161 r0 model=Silicon

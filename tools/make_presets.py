@@ -941,7 +941,7 @@ def plate_cap(s,x,y,n,v):
     s.wire((x,y-11),(x+4,y-11),(x+4,y-10)); s.C(n,x+4,y-8,v,1); s.wire((x+4,y-6),(x+4,y-5),(x,y-5))
 
 # ---------------------------------------------------------------- Dumble Overdrive Special
-s=S('Dumble Overdrive Special','The Los Angeles amp Alexander Dumble built one at a time, no two quite the same. This is one particular 100 W example from late 1997 with the "skyline" tone controls. The Overdrive switch adds two more gain stages after the clean ones, with their own level.\n\nComponent values and voltages were measured by an owner with the epoxy removed: "1997 Humble Overdraft Specimen", revision 1.2, with that person\'s notes. It gives 465 V at HT1, 458 V at HT2, 433 V at P, 361 V at B4, 323 V at B5 and -40.7 V bias. The drawing marks some parts as probable: here R20 and C15. The bleeder resistors are drawn as one, R44, sized to match those readings. Two readings are swapped on the drawing: the voltages fit 2.2k at V1A\'s cathode (R7), as the notes say, and 3.3k at V1B\'s.\n\nInside the amp and not on the panel: the trimmers before the overdrive (TR1) and for its tone (TR2, TR3, TR4). Their settings are my guess; Dumble set them for each player.\n\nLeft out: the effects loop, reverb, FET input and tone switches. Not on the drawing, so estimated: transformer internals, winding voltages (T1, V20) and the speaker, here an EVM12L.',13)
+s=S('Dumble Overdrive Special','The Los Angeles amp Alexander Dumble built one at a time, no two quite the same. This is one particular 100 W example from late 1997 with the "skyline" tone controls. The Overdrive switch adds two more gain stages after the clean ones, with their own level.\n\nComponent values and voltages were measured by an owner with the epoxy removed: "1997 Humble Overdraft Specimen", revision 1.2, with that person\'s notes. It gives 465 V at HT1, 458 V at HT2, 433 V at P, 361 V at B4, 323 V at B5 and -40.7 V bias. The drawing marks some parts as probable: here R20 and C15. The bleeder resistors are drawn as one, R44, sized to match those readings. Two readings are swapped on the drawing: the voltages fit 2.2k at V1A\'s cathode (R7), as the notes say, and 3.3k at V1B\'s.\n\nInside the amp and not on the panel: the trimmers before the overdrive (TR1) and for its tone (TR2, TR3, TR4). Their settings are a guess; Dumble set them for each player.\n\nLeft out: the effects loop, reverb, FET input and tone switches. Not on the drawing, so estimated: transformer internals, winding voltages (T1, V20) and the speaker, here an EVM12L.',13)
 clean=dict(knob='Overdrive',order=6,set='closed',on='open'); od=dict(knob='Overdrive',order=6,set='open')
 s.part('IN','J1',4,20,rs='1k'); s.wire((6,20),(11,20)); shunt(s,8,20,('R','R1','1M')); s.R('R2',13,20,'22k'); s.wire((15,20),(19,20)); stage(s,22,20,'V1B','B5',('R3','220k'),(('R','R4','3.3k'),('C','C1','5u')))
 s.wire((22,16),(32,16),(32,18)); s.wire((32,16),(32,12),(36,12)); s.C('C2',38,12,'330p'); s.wire((40,12),(44,12),(44,14)); s.part('POT','P2',44,16,3,True,value='250k',taper='linear',knob='Treble',order=2,set=5); s.wire((44,18),(44,24))
@@ -960,7 +960,7 @@ s.dy=58
 ltp(s,'PI','P',('V3A','V3B'),'0.01u','91k','110k','820',('C17','R21','R22','R23','R24','R25')); s.R('R26',31,75,'24k',1); s.wire((31,77),(31,80)); s.R('R27',31,82,'390',1); s.wire((31,84),(31,86)); s.gnd(31,86); s.C('C18',52,70,'0.1u',1); s.wire((52,72),(52,78)); s.wire((31,78),(56,78)); s.R('R28',58,78,'4.7k'); s.wire((60,78),(120,78),(120,58))
 presence_shunt(s,40,78,'P8','2k',(('C','C19','1u'),))
 grids(s,'0.1u',('C20','C21'),('R29','R30'),'BIAS',leak='200k')
-quad(s,(('V4','R31','R35'),('V5','R32','R36'),('V6','R33','R37'),('V7','R34','R38')),'EL34','5.1k','1k',dict(zp='1.73k',zs='8',lp='8.8',ll='5m',rp='32',rs='0.14',cp='1n',watts='100',fsat='55'),dict(re='6.46',le='0.6m',fs='75',qms='6',qes='0.7'),'45')
+quad(s,(('V4','R31','R35'),('V5','R32','R36'),('V6','R33','R37'),('V7','R34','R38')),'EL34','5.1k','1k',dict(zp='1.73k',zs='8',lp='8.8',ll='5m',rp='32',rs='0.14',cp='1n',watts='100',fsat='55'),dict(re='6.46',le='0.6m',fs='75',qms='6',qes='0.7'),'52')
 s.dy=94
 x=rectifier(s,8,68,'345','12.5/0.8',(('D1','Silicon',None,None),)); x=rail(s,x,74,(None,'C22','100u','HT1'),(('L','L1',dict(value='3',r='90')),'C23','23.5u','HT2'),(('R','R39','3k'),'C24','23.5u','P'),(('R','R40','12k'),'C25','23.5u','B4'),(('R','R41','10k'),'C26','23.5u','B5')); s.wire((x,74),(x+4,74)); shunt(s,x+4,74,('R','R44','140k'))
 neg_trim(s,82,74,('V20','48.5'),('R42','1.2k'),('C27','100u'),('TR5','10k',5),('R43','15k'))
@@ -974,7 +974,7 @@ stage(s,80,20,'V1B','B5',('R5','100k'),(('R','R6','2.7k'),('C','C7','22u'))); s.
 s.dy=4
 ltp(s,'PI','P',('V3A','V3B'),'0.1u','82k','100k','470',('C9','R10','R11','R12','R13','R14')); presence_tail(s,'10k','R15','P5','C10',6); s.C('C11',52,70,'0.1u',1); s.wire((52,72),(52,78)); s.wire((31,78),(56,78)); s.R('R16',58,78,'100k')
 grids(s,'0.022u',('C12','C13'),('R17','R18'),'BIAS')
-pair(s,(('V4','R21'),('V5','R22')),'EL34','1k',dict(zp='6.6k',zs='8',lp='20',ll='15m',rp='140',rs='0.2',cp='500p',watts='50',fsat='55'),dict(re='6.46',le='0.6m',fs='75',qms='6',qes='0.7'),'36',stop=(('R19','R20'),'1.5k'))
+pair(s,(('V4','R21'),('V5','R22')),'EL34','1k',dict(zp='6.6k',zs='8',lp='20',ll='15m',rp='140',rs='0.2',cp='500p',watts='50',fsat='55'),dict(re='6.46',le='0.6m',fs='75',qms='6',qes='0.7'),'44',stop=(('R19','R20'),'1.5k'))
 s.dy=40
 x=tube_psu(s,'318','40/2.33','Silicon','D1',(('C14','80u'),('C15','40u')),('R23','1k')); winding_label(s)
 for n in (('R24','18.2k','C16','20u','P'),('R25','9.1k','C17','20u','B4'),('R26','9.1k','C18','20u','B5')): x=dropper(s,x,*n)
@@ -1007,7 +1007,7 @@ ltp(s,'PI','P',('V5A','V5B'),'0.022u','82k','100k','470',('C29','R36','R37','R38
 presence_shunt(s,38,78,'P13','5k',(('C','C32','0.68u'),),order=16); s.wire((46,78),(46,79)); s.C('C33',46,81,'10u',1); s.wire((46,83),(46,84)); s.R('R44',46,86,'5k',1); s.wire((46,88),(52,88))
 for i,(sw,l,h,st) in enumerate((('S2','L2','0.5','closed'),('S3','L3','1','open'))): series(s,46+6*i,88,('SW',sw,dict(set=st)),('L',l,dict(value=h,r='60')))
 grids(s,'0.1u',('C34','C35'),('R45','R46'),'BIAS',leak='180k')
-quad(s,(('V6','R47','R51'),('V7','R48','R52'),('V8','R49','R53'),('V9','R50','R54')),'EL34','2.2k','470',dict(zp='1.9k',zs='8',lp='8.8',ll='5m',rp='34',rs='0.12',cp='1n',watts='110',fsat='50'),dict(re='6.46',le='0.6m',fs='110',qms='6',qes='1.1'),'45')
+quad(s,(('V6','R47','R51'),('V7','R48','R52'),('V8','R49','R53'),('V9','R50','R54')),'EL34','2.2k','470',dict(zp='1.9k',zs='8',lp='8.8',ll='5m',rp='34',rs='0.12',cp='1n',watts='110',fsat='50'),dict(re='6.46',le='0.6m',fs='110',qms='6',qes='1.1'),'50')
 s.dy=142
 x=rectifier(s,8,68,'310','12.5/0.8',(('D1','Silicon',None,None),)); x=rail(s,x,74,(None,'C36','110u','HT1'),(('L','L1',dict(value='3',r='60')),'C37','50u','HT2'),(('R','R55','1k'),'C38','50u','P'),(('R','R56','18k'),'C39','22u','E'),(('R','R57','1.8k'),'C40','22u','D'),(('R','R58','3.9k'),'C41','22u','C'))
 neg_trim(s,92,74,('V20','44'),('R59','1.2k'),('C42','100u'),('TR1','10k',4.4),('R60','15k'))
@@ -1049,7 +1049,7 @@ s.dy=136
 ltp(s,'PI','P',('V6A','V6B'),'0.022u','120k','100k','680',('C29','R53','R54','R55','R56','R57')); s.wire((50,44),(50,48)); s.C('C30',50,50,'100p',1); s.wire((50,52),(50,56)); s.R('R58',31,75,'10k',1); s.wire((31,77),(31,80)); s.R('R59',31,82,'4.7k',1); s.wire((31,84),(31,86)); s.gnd(31,86); s.C('C31',52,70,'0.1u',1); s.wire((52,72),(52,78)); s.wire((31,78),(56,78)); s.R('R60',58,78,'22k'); s.wire((60,78),(62,78)); s.C('C32',64,78,'0.1u'); s.wire((66,78),(120,78),(120,58))
 presence_shunt(s,38,78,'P13','22k',(('C','C33','1u'),('R','R61','680')),order=15); presence_shunt(s,46,78,'P14','22k',(('C','C34','2.2u'),('L','L2',dict(value='0.5',r='30'))),knob='Deep',order=14)
 grids(s,'0.022u',('C35','C36'),('R62','R63'),'BIAS')
-quad(s,(('V7','R64','R68'),('V8','R65','R69'),('V9','R66','R70'),('V10','R67','R71')),'EL34','10k','1k',dict(zp='1.9k',zs='8',lp='8.8',ll='5m',rp='34',rs='0.12',cp='1n',watts='110',fsat='50'),dict(re='6.46',le='0.6m',fs='110',qms='6',qes='1.1'),'45')
+quad(s,(('V7','R64','R68'),('V8','R65','R69'),('V9','R66','R70'),('V10','R67','R71')),'EL34','10k','1k',dict(zp='1.9k',zs='8',lp='8.8',ll='5m',rp='34',rs='0.12',cp='1n',watts='110',fsat='50'),dict(re='6.46',le='0.6m',fs='110',qms='6',qes='1.1'),'50')
 s.dy=180
 x=rectifier(s,8,68,'345','12.5/0.8',(('D1','Silicon',None,None),)); x=rail(s,x,74,(None,'C37','100u','HT1'),(('L','L1',dict(value='12',r='140')),'C38','100u','HT2'),(('R','R72','4.7k'),'C39','100u','P'),(('R','R73','1k'),'C40','220u','C'))
 neg_trim(s,76,74,('V20','49'),('R74','1.2k'),('C41','100u'),('TR1','10k',5),('R75','15k'))
