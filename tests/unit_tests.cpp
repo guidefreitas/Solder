@@ -6,7 +6,9 @@
 #include "../core/RoomSim.h"
 #include "../core/SpeakerLoad.h"
 #include "../app/SignalGenerator.h"
+#include <clocale>
 #include <cmath>
+#include <locale>
 #include <complex>
 #include <cstdio>
 #include <fstream>
@@ -29,6 +31,21 @@ int main()
 {
     auto P = [] (const char* s) { double v = -1; return parseValue (s, v) ? v : -999; };
     CHECK (std::abs (P ("4k7") - 4700) < 1e-9, "4k7"); CHECK (std::abs (P ("100k") - 1e5) < 1e-6, "100k"); CHECK (std::abs (P ("0.022u") / 22e-9 - 1) < 1e-9, "0.022u"); CHECK (std::abs (P ("250pF") / 250e-12 - 1) < 1e-9, "250pF"); CHECK (P ("1M") == 1e6 && P ("2.2meg") == 2.2e6, "M"); CHECK (std::abs (P ("10m") - 0.01) < 1e-12, "m"); CHECK (std::abs (P ("4.7 k\xce\xa9") - 4700) < 1e-9, "ohm sign"); CHECK (std::abs (P ("22\xc2\xb5") / 22e-6 - 1) < 1e-9, "micro"); CHECK (P ("abc") == -999 && P ("") == -999, "junk"); CHECK (std::abs (P ("2u2") / 2.2e-6 - 1) < 1e-9, "2u2");
+
+    // A program set to a language with a decimal comma reads and writes the same circuits
+    {
+        const std::string was = std::setlocale (LC_ALL, nullptr); auto s = load ("04 Marshall JCM800 2203.solder"); s.unit = { 7, 8, 8, true }; const auto text = s.toText(), unit = applyUnit (s).toText(), spice = exportSpice (s, {}); bool found = false;
+        for (auto* l : { "pt_BR.UTF-8", "de_DE.UTF-8", "fr_FR.UTF-8", "Portuguese_Brazil.1252", "German_Germany.1252" })
+            if (std::setlocale (LC_ALL, l) != nullptr)
+            {
+                found = true; const auto global = std::locale(); try { std::locale::global (std::locale (l)); } catch (...) {}
+                CHECK (std::abs (P ("4.7k") - 4700) < 1e-9 && std::abs (P ("0,022u") / 22e-9 - 1) < 1e-9 && std::abs (P ("4k7") - 4700) < 1e-9 && P ("1.5e3") == 1500, "%s reads numbers wrongly: 4.7k is %g", l, P ("4.7k"));
+                CHECK (formatValue (4700) == "4.7k" && formatValue (0.022e-6) == "22n" && formatValue (1234.5, 5) == "1.2345k", "%s writes 4700 as %s", l, formatValue (4700).c_str());
+                Schematic back; std::string err; CHECK (Schematic::fromText (text, back, err) && back.toText() == text && applyUnit (back).toText() == unit && exportSpice (back, {}) == spice, "%s changes the circuit %s", l, err.c_str());
+                std::locale::global (global); std::setlocale (LC_ALL, was.c_str());
+            }
+        if (! found) std::printf ("no language with a decimal comma on this computer: not tested\n");
+    }
 
     // Signal generator: level, frequency, DC, aliasing, silence when stopped
     for (int w = 0; w < SignalGenerator::numWaves; ++w)

@@ -73,14 +73,14 @@ class RenderJob : public juce::ThreadWithProgressWindow
 public:
     RenderJob (AudioHost& h, juce::File out, juce::Component* parent) : ThreadWithProgressWindow ("Rendering " + out.getFileName(), true, true, 5000, "Cancel", parent), dest (out)
     {
-        h.processor.getStateInformation (state); match = h.processor.nam.matched(); name = h.fileName;
+        // Set up here, on the message thread: the copy's own timer runs there too, and would read circuits that are still coming in
+        juce::MemoryBlock state; h.processor.getStateInformation (state); copy = std::make_unique<SolderProcessor>(); copy->setStateInformation (state.getData(), (int) state.getSize()); if (copy->nam.loaded()) copy->nam.setMatch (h.processor.nam.matched()); copy->setNonRealtime (true); name = h.fileName;
         reader.reset (h.file == juce::File() ? h.formats.createReaderFor (std::make_unique<juce::MemoryInputStream> (BinaryData::demo_riff_flac, (size_t) BinaryData::demo_riff_flacSize, false)) : h.formats.createReaderFor (h.file));
     }
     void run() override
     {
         if (reader == nullptr) { error = "Couldn't read " + name + "."; return; }
-        SolderProcessor p; p.setStateInformation (state.getData(), (int) state.getSize()); if (p.nam.loaded()) p.nam.setMatch (match); p.setNonRealtime (true);
-        constexpr int B = 512; const double sr = reader->sampleRate; p.setRateAndBufferSizeDetails (sr, B); p.prepareToPlay (sr, B);
+        auto& p = *copy; constexpr int B = 512; const double sr = reader->sampleRate; p.setRateAndBufferSizeDetails (sr, B); p.prepareToPlay (sr, B);
         juce::TemporaryFile tmp (dest); juce::WavAudioFormat wav; std::unique_ptr<juce::OutputStream> os = tmp.getFile().createOutputStream(); if (os == nullptr) { error = "Couldn't write to " + dest.getFullPathName() + "."; return; }
         auto w = wav.createWriterFor (os, juce::AudioFormatWriterOptions().withSampleRate (sr).withNumChannels (2).withBitsPerSample (24)); if (w == nullptr) { error = "Couldn't create the WAV file."; return; }
         const auto total = reader->lengthInSamples + (juce::int64) (sr * (2 + p.effectsTail())); juce::AudioBuffer<float> b (2, B); juce::MidiBuffer m;       // with room for the last repeats and the reverb
@@ -93,7 +93,7 @@ public:
         w.reset(); if (! tmp.overwriteTargetFileWithTemporary()) error = "Couldn't write to " + dest.getFullPathName() + "."; else done = true;
     }
     void threadComplete (bool) override { if (error.isNotEmpty()) juce::AlertWindow::showAsync (juce::MessageBoxOptions().withTitle ("Render failed").withMessage (error).withButton ("OK", 0), nullptr); else if (done) dest.revealToUser(); delete this; }
-    juce::File dest; juce::MemoryBlock state; NamPlayer::Match match; std::unique_ptr<juce::AudioFormatReader> reader; juce::String name, error; bool done = false;
+    juce::File dest; std::unique_ptr<SolderProcessor> copy; std::unique_ptr<juce::AudioFormatReader> reader; juce::String name, error; bool done = false;
 };
 
 class TransportBar : public juce::Component, public juce::FileDragAndDropTarget, private juce::Timer, private juce::ChangeListener

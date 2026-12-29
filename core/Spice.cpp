@@ -2,6 +2,7 @@
 #include "Cone.h"
 #include "Units.h"
 #include <sstream>
+#include <locale>
 #include <cmath>
 #include <set>
 #include <algorithm>
@@ -11,7 +12,7 @@ namespace solder {
 std::string exportSpice (const Schematic& s, const SpiceOptions& opt)
 {
     const auto nets = s.extractNets();
-    std::ostringstream o, sub;
+    std::ostringstream o, sub; o.imbue (std::locale::classic()); sub.imbue (std::locale::classic());
     o.precision (12); sub.precision (12);
     std::set<std::string> done;
     int aux = 0;
@@ -26,7 +27,7 @@ std::string exportSpice (const Schematic& s, const SpiceOptions& opt)
         if (opt.initialState == nullptr) return "";
         auto it = opt.initialState->find (key);
         if (it == opt.initialState->end()) return "";
-        std::ostringstream q; q.precision (12); q << " IC=" << it->second; return q.str();
+        std::ostringstream q; q.imbue (std::locale::classic()); q.precision (12); q << " IC=" << it->second; return q.str();
     };
     auto R = [&] (const std::string& nm, const std::string& a, const std::string& b, double v) { o << "R" << ident (nm) << " " << a << " " << b << " " << std::max (v, 1e-3) << "\n"; };
     auto C = [&] (const std::string& key, const std::string& a, const std::string& b, double v) { if (v > 0) o << "C" << ident (key) << " " << a << " " << b << " " << v << ic (key) << "\n"; };
@@ -139,7 +140,7 @@ std::string exportSpice (const Schematic& s, const SpiceOptions& opt)
             case PartType::VCA:
             {
                 const double soft = 0.0065; auto plus = [] (const std::string& x) { return "(max(" + x + ",0)+ln(1+exp(-min(abs(" + x + "),60))))"; };       // ln(1+exp(x)) without the overflow
-                auto num = [] (double v) { std::ostringstream q; q.precision (12); q << v; return q.str(); }; const double span = val ("full") - val ("zero");
+                auto num = [] (double v) { std::ostringstream q; q.imbue (std::locale::classic()); q.precision (12); q << v; return q.str(); }; const double span = val ("full") - val ("zero");
                 o << "B" << id << " " << n[2] << " 0 I = " << val ("gain") / val ("rin") * soft << "*V(" << n[0] << "," << n[3] << ")*" << plus ("((V(" + n[1] + "," + n[3] + ")-" + num (val ("zero")) + ")/" + num (span * soft) + ")")
                   << " + 0.0025*(" << plus ("((V(" + n[2] + ")-" + num (val ("vcc") - val ("drop")) + ")/0.05)") << "-" << plus ("((" + num (val ("vee") + val ("drop")) + "-V(" + n[2] + "))/0.05)") << ")\n";
                 R (p.name + "_in", n[0], n[3], val ("rin")); R (p.name + "_c", n[1], n[3], 1e7); R (p.name + "_o", n[2], n[3], 1e7); break;

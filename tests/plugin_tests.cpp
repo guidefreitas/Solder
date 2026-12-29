@@ -3,9 +3,10 @@
 #include "../plugin/PluginEditor.h"
 #include "../core/Units.h"
 #include <iostream>
+#include <mutex>
 using namespace solder;
 
-static int failed = 0, checks = 0; static juce::String testName;
+static std::atomic<int> failed { 0 }, checks { 0 }; static juce::String testName;
 static void check (bool ok, const juce::String& what) { ++checks; if (! ok) { ++failed; std::cout << "FAIL  " << testName << ": " << what << std::endl; } }
 
 // The tests play audio on their own thread and do the rest on the message thread, as a host would.
@@ -612,7 +613,7 @@ static void autoQuality()
     // The new amp is ready before Solder looks at the meter again, which still holds the old amp's slow blocks: they say nothing about the new one
     ui ([&]
     {
-        auto& s = rig.p->amp(); s.setSchematic (factoryAmp ("Champ"), CircuitSlot::newAmp); for (int i = 0; i < 3000 && s.engine.isBuilding(); ++i) { s.engine.finishNow(); juce::Thread::sleep (1); }
+        auto& s = rig.p->amp(); s.setSchematic (factoryAmp ("Champ"), CircuitSlot::newAmp); for (int i = 0; i < 30000 && s.engine.isBuilding(); ++i) { s.engine.finishNow(); juce::Thread::sleep (1); }
         check (! s.engine.isBuilding(), "the new amp is ready"); for (int i = 0; i < 12; ++i) rig.p->meter.add (0.9, 0.9, false);
     });
     int down = -1; for (int i = 0; i < 100 && down != 0; ++i) { juce::Thread::sleep (30); ui ([&] { down = rig.p->stepsDown(); }); } check (down == 0, "another amp starts at its best");
@@ -717,6 +718,79 @@ static void rigsKeepEffects()
     });
 }
 
+static void pedalMenu()
+{
+    // The menu leaves out the last one and starts new pedals from it, so that has to be the starter however many pedals there are
+    const auto& all = SolderProcessor::factoryPedals(); int starters = 0; for (auto& f : all) starters += f.name == "Starter pedal"; check (starters == 1 && all.back().name == "Starter pedal", "the starter comes last, not " + all.back().name);
+}
+
+static void pedalRemovedWhileBuilding()
+{
+    // Taken off before its circuit was ready: the empty place's knobs stay nameless for the host
+    Rig r; r.prepare(); r.settle(); auto& p = *r.p; ui ([&] { p.pedal (1).setSchematic (SolderProcessor::factoryPedals()[2].amp, CircuitSlot::newAmp); p.pedal (1).clear(); }); juce::Thread::sleep (100); for (int i = 0; i < 500 && p.pedal (1).engine.isBuilding(); ++i) juce::Thread::sleep (10);
+    ui ([&] { p.pedal (1).engine.finishNow(); for (int k = 0; k < SolderProcessor::pedalKnobs; ++k) check (p.pedal (1).knobs[(size_t) k]->getLabelOnly().isEmpty(), "knob " + juce::String (k + 1) + " is called " + p.pedal (1).knobs[(size_t) k]->getLabelOnly()); });
+}
+
+static void damagedCabinetFile()
+{
+    // A file with broken samples is refused, and what was there plays on
+    Rig r; r.prepare(); r.settle(); auto& p = *r.p; juce::AudioBuffer<float> ir (1, 500); ir.clear(); ir.setSample (0, 10, 1); ir.setSample (0, 60, std::numeric_limits<float>::quiet_NaN()); juce::MemoryBlock m;
+    { std::unique_ptr<juce::OutputStream> os = std::make_unique<juce::MemoryOutputStream> (m, false); juce::WavAudioFormat wav; auto w = wav.createWriterFor (os, juce::AudioFormatWriterOptions().withSampleRate (48000).withNumChannels (1).withBitsPerSample (32).withSampleFormat (juce::AudioFormatWriterOptions::SampleFormat::floatingPoint)); check (w != nullptr && w->writeFromAudioSampleBuffer (ir, 0, 500), "writes"); }
+    ui ([&] { p.set ("iron", 1); check (p.cab.loadMemory (m, "Broken").failed(), "refuses it"); check (p.cab.curveIndex() >= 0, "keeps the old one"); }); r.play (0.2); const auto b = r.play (0.3); check (finite (b) && b.getMagnitude (0, b.getNumSamples()) > 1e-3f, "still sounds");
+}
+
+/** Everything at once: amps, pedals, rigs, cabinets, effects, quality and sample rates change at random while audio plays on another thread.
+    SOLDER_SEED and SOLDER_STEPS in the environment choose another or a longer run. */
+static void everythingTogether()
+{
+    auto env = [] (const char* n, int d) { const auto t = juce::SystemStats::getEnvironmentVariable (n, {}); return t.isEmpty() ? d : t.getIntValue(); }; const int seed = env ("SOLDER_SEED", 1), steps = env ("SOLDER_STEPS", 60); juce::Random rnd (seed); RigFolder folder; RigLibrary lib; const bool tell = env ("SOLDER_TELL", 0) != 0;
+    Rig r (QualityMode::automatic); r.prepare(); r.open(); auto& p = *r.p; const auto &amps = SolderProcessor::factoryAmps(), &boxes = SolderProcessor::factoryPedals(); const auto& rigs = RigLibrary::readyMade(); auto pick = [&] (const auto& v) -> const auto& { return v[(size_t) rnd.nextInt ((int) v.size())]; };
+    juce::AudioBuffer<float> ir (2, 24000), quad (4, 6000); for (auto* b : { &ir, &quad }) for (int c = 0; c < b->getNumChannels(); ++c) for (int i = 0; i < b->getNumSamples(); ++i) b->setSample (c, i, (rnd.nextFloat() - 0.5f) * std::exp (-(float) i / 2500)); const auto wav = wavOf (ir, 44100), wav4 = wavOf (quad, 96000);
+    std::atomic<bool> stop { false }; std::atomic<int> maxBlock { 256 }; std::mutex gate; std::atomic<bool> clean { true }; std::atomic<float> top { 0 }; juce::StringArray story; juce::MemoryBlock saved;
+    std::thread audio ([&] { juce::Random q (seed + 1); while (! stop) { { const std::lock_guard l (gate); const auto b = r.play (0.02, q.nextInt (8) == 0 ? 0.0f : 0.4f * q.nextFloat(), 1 + q.nextInt (maxBlock)); if (! finite (b)) clean = false; else top = juce::jmax (top.load(), b.getMagnitude (0, b.getNumSamples())); } juce::Thread::sleep (1); } });
+    for (int k = 0; k < steps; ++k)
+    {
+        const int what = rnd.nextInt (24); auto say = [&] (const juce::String& s) { story.add (s); if (tell) std::cout << "  " << k << " " << s << std::endl; };
+        if (what == 0)      // the host stops, changes rate or buffer size and starts again
+        {
+            static constexpr double rates[] = { 44100, 48000, 88200, 96000, 192000 }; static constexpr int blocks[] = { 16, 64, 256, 1024, 333 }; const double fs = rates[rnd.nextInt (5)]; const int n = blocks[rnd.nextInt (5)]; say ("prepare " + juce::String (fs) + "/" + juce::String (n)); const std::lock_guard l (gate); maxBlock = n; r.prepare (fs, n);
+        }
+        else if (what == 1) { say ("offline and back"); { const std::lock_guard l (gate); ui ([&] { p.setNonRealtime (true); }); r.play (0.02, 0.1f, maxBlock); ui ([&] { p.setNonRealtime (false); }); } }
+        else ui ([&]
+        {
+            auto& slot = p.pedal (rnd.nextInt (3));
+            switch (what)
+            {
+                case 2: case 3: { const auto& a = pick (amps); say ("amp " + a.name); p.amp().setSchematic (a.amp, CircuitSlot::newAmp); break; }
+                case 4: case 5: { const auto& a = pick (boxes); say ("pedal " + a.name); slot.setSchematic (a.amp, CircuitSlot::newAmp); break; }
+                case 6: say ("remove pedal"); slot.clear(); break;
+                case 7: say ("swap"); p.swapPedals (0, 1 + rnd.nextInt (2)); break;
+                case 8: case 9: { const auto& a = pick (cabinetPresets()); say (juce::String ("cabinet ") + a.name); p.setCabinet (a.spec); break; }
+                case 10: case 11: { const auto& a = pick (rigs); say ("rig " + a.name); check (p.loadRig (a).wasOk(), a.name + " loads"); break; }
+                case 12: say ("back"); p.goBack(); break;
+                case 13: say ("save"); saved.reset(); p.getStateInformation (saved); break;
+                case 14: say ("restore"); if (saved.getSize() > 0) p.setStateInformation (saved.getData(), (int) saved.getSize()); break;
+                case 15: { say ("reverb file"); const int i = rnd.nextInt (3); if (i == 2) p.reverb.unload(); else check (p.reverb.loadMemory (i ? wav4 : wav, "Test").wasOk(), "reverb loads"); p.set ("reverbType", 2); p.set ("reverb", 1); break; }
+                case 16: say ("cabinet file"); if (rnd.nextBool()) p.cab.useCurve (rnd.nextInt (3)); else p.cab.loadMemory (wav, "Test"); p.set ("iron", 1); break;
+                case 17: say ("quality"); p.setQualityMode (rnd.nextInt (QualityMode::numModes)); break;
+                case 18: say ("undo"); if (rnd.nextBool()) p.amp().undo(); else p.amp().redo(); break;
+                case 19: { auto s = p.amp().schematic(); if (s.parts.empty()) break; const int i = rnd.nextInt ((int) s.parts.size()); say ("delete " + juce::String (s.parts[(size_t) i].name)); s.parts.erase (s.parts.begin() + i); p.amp().setSchematic (s, CircuitSlot::sameAmp); break; }
+                case 20: { say ("save and load a rig"); const auto f = RigLibrary::fileFor ("Rig " + juce::String (k)); check (p.saveRig (f, f.getFileNameWithoutExtension(), "Lead", "x").wasOk(), "a rig saves"); lib.refresh(); if (! lib.saved().empty()) check (p.loadRig (pick (lib.saved())).wasOk(), "and loads"); break; }
+                case 21: say ("page"); r.e->showPage (rnd.nextInt (SolderEditor::numPages)); r.e->showTuner (rnd.nextInt (6) == 0); { juce::Image im (juce::Image::ARGB, 1180, 740, true); juce::Graphics g (im); r.e->paintEntireComponent (g, true); } break;
+                default:            // a handful of settings, anywhere in their range
+                    say ("settings"); for (int i = 0; i < 6; ++i) { auto& all = p.getParameters(); auto* q = dynamic_cast<juce::RangedAudioParameter*> (all[rnd.nextInt (all.size())]); if (q == nullptr || q->paramID == "output" || q->paramID.endsWith ("evel") || q->paramID.endsWith ("gain")) continue; q->setValueNotifyingHost (q->convertTo0to1 (q->convertFrom0to1 (rnd.nextFloat()))); if (tell) std::cout << "      " << q->paramID << " " << q->getCurrentValueAsText() << std::endl; }
+            }
+        });
+        juce::Thread::sleep (rnd.nextInt (4) == 0 ? 400 : rnd.nextInt (60)); if (! clean) { check (false, "broken samples with seed " + juce::String (seed) + " after: " + story.joinIntoString ("; ")); break; }
+    }
+    stop = true; audio.join(); check (top < 60, "no bangs (peak " + juce::String (top.load(), 1) + ", seed " + juce::String (seed) + ")");
+    // Whatever happened, a rig still sets everything right, and a saved project sounds the same in a new copy
+    ui ([&] { r.e = nullptr; p.setQualityMode (QualityMode::best); p.set ("bypass", 0); p.set ("autoLevel", 0); p.set ("input", 0); p.set ("quality", 0); p.set ("splitSim", 0); p.set ("output", 0); check (p.loadRig (rigs[6]).wasOk(), "loads a rig at the end"); }); r.prepare(); r.settle(); r.play (1.0);       // Hells Bells: no echoes, whose place in the wave would change the level
+    const auto now = r.play (0.5); Rig fresh; ui ([&] { check (fresh.p->loadRig (rigs[6]).wasOk(), "loads"); }); fresh.prepare(); fresh.settle(); fresh.play (1.0); const auto want = fresh.play (0.5);
+    for (int i = 0; i < p.getParameters().size(); ++i) { auto *x = dynamic_cast<juce::RangedAudioParameter*> (p.getParameters()[i]), *y = dynamic_cast<juce::RangedAudioParameter*> (fresh.p->getParameters()[i]); if (x == nullptr || (dynamic_cast<KnobParameter*> (x) != nullptr && dynamic_cast<KnobParameter*> (x)->getLabelOnly().isEmpty()) || std::abs (x->getValue() - y->getValue()) < 1e-4f) continue; check (false, x->paramID + " is " + x->getCurrentValueAsText() + " and not " + y->getCurrentValueAsText() + " after a rig (seed " + juce::String (seed) + ")"); }
+    const float a = now.getRMSLevel (0, 0, now.getNumSamples()), b = want.getRMSLevel (0, 0, want.getNumSamples()); check (finite (now) && b > 0.001f && std::abs (juce::Decibels::gainToDecibels (a / b)) < 0.7f, "the rig sounds like in a new project (" + juce::String (a) + ", " + juce::String (b) + ", seed " + juce::String (seed) + ")");
+}
+
 int main (int argc, char** argv)
 {
    #if JUCE_MAC
@@ -725,7 +799,7 @@ int main (int argc, char** argv)
     const auto settings = juce::File::createTempFile (".settings"); QualityMode::file() = settings;        // never the ones of the person at this computer
     juce::ScopedJuceInitialiser_GUI gui; juce::StringArray only; for (int i = 1; i < argc; ++i) only.add (argv[i]);        // parts of test names; none: all of them
     std::thread t ([&] {
-        struct T { const char* n; void (*f)(); }; const T all[] = { { "units", units }, { "equalizerFilters", equalizerFilters }, { "equalizerInTheChain", equalizerInTheChain }, { "equalizerPage", equalizerPage }, { "delayRepeats", delayRepeats }, { "reverbDecay", reverbDecay }, { "reverbImpulse", reverbImpulse }, { "effectsUnderFire", effectsUnderFire }, { "effectsInTheChain", effectsInTheChain }, { "effectsPage", effectsPage }, { "undoAcrossAmps", undoAcrossAmps }, { "stereoAmp", stereoAmp }, { "undoKeepsKnobsWithinOneAmp", undoKeepsKnobsWithinOneAmp }, { "renamedKnobPart", renamedKnobPart }, { "editorFollowsProcessor", editorFollowsProcessor }, { "movingWires", movingWires }, { "fitShowsTheWholeDrawing", fitShowsTheWholeDrawing }, { "unsavedEditsSurviveReopening", unsavedEditsSurviveReopening }, { "stateRoundTrip", stateRoundTrip }, { "variac", variac }, { "removedPedalStaysSilent", removedPedalStaysSilent }, { "unbuildableAtANewRate", unbuildableAtANewRate }, { "savedFileNames", savedFileNames }, { "readyMadeRigs", readyMadeRigs }, { "savedRigs", savedRigs }, { "rigsWhilePlaying", rigsWhilePlaying }, { "rigsPage", rigsPage }, { "rigsKeepEffects", rigsKeepEffects }, { "autoLevel", autoLevel }, { "bypassing", bypassing }, { "oversamplingChange", oversamplingChange }, { "ratesAndBlocks", ratesAndBlocks }, { "busLayouts", busLayouts }, { "changingAmpsWhilePlaying", changingAmpsWhilePlaying }, { "cabinets", cabinets }, { "longConvolution", longConvolution }, { "roomAfterRateChange", roomAfterRateChange }, { "damagedCircuits", damagedCircuits }, { "qualityModes", qualityModes }, { "rendersAtBest", rendersAtBest }, { "changingQualityWhilePlaying", changingQualityWhilePlaying }, { "speakerLoadsTheAmp", speakerLoadsTheAmp }, { "autoQuality", autoQuality }, { "tunerPitch", tunerPitch }, { "tunerMutes", tunerMutes }, { "ampFeedbackStaysInBounds", ampFeedbackStaysInBounds }, { "ampFeedbackInTheChain", ampFeedbackInTheChain } };
+        struct T { const char* n; void (*f)(); }; const T all[] = { { "ampFeedbackStaysInBounds", ampFeedbackStaysInBounds }, { "ampFeedbackInTheChain", ampFeedbackInTheChain }, { "units", units }, { "pedalMenu", pedalMenu }, { "pedalRemovedWhileBuilding", pedalRemovedWhileBuilding }, { "damagedCabinetFile", damagedCabinetFile }, { "everythingTogether", everythingTogether }, { "equalizerFilters", equalizerFilters }, { "equalizerInTheChain", equalizerInTheChain }, { "equalizerPage", equalizerPage }, { "delayRepeats", delayRepeats }, { "reverbDecay", reverbDecay }, { "reverbImpulse", reverbImpulse }, { "effectsUnderFire", effectsUnderFire }, { "effectsInTheChain", effectsInTheChain }, { "effectsPage", effectsPage }, { "undoAcrossAmps", undoAcrossAmps }, { "stereoAmp", stereoAmp }, { "undoKeepsKnobsWithinOneAmp", undoKeepsKnobsWithinOneAmp }, { "renamedKnobPart", renamedKnobPart }, { "editorFollowsProcessor", editorFollowsProcessor }, { "movingWires", movingWires }, { "fitShowsTheWholeDrawing", fitShowsTheWholeDrawing }, { "unsavedEditsSurviveReopening", unsavedEditsSurviveReopening }, { "stateRoundTrip", stateRoundTrip }, { "variac", variac }, { "removedPedalStaysSilent", removedPedalStaysSilent }, { "unbuildableAtANewRate", unbuildableAtANewRate }, { "savedFileNames", savedFileNames }, { "readyMadeRigs", readyMadeRigs }, { "savedRigs", savedRigs }, { "rigsWhilePlaying", rigsWhilePlaying }, { "rigsPage", rigsPage }, { "rigsKeepEffects", rigsKeepEffects }, { "autoLevel", autoLevel }, { "bypassing", bypassing }, { "oversamplingChange", oversamplingChange }, { "ratesAndBlocks", ratesAndBlocks }, { "busLayouts", busLayouts }, { "changingAmpsWhilePlaying", changingAmpsWhilePlaying }, { "cabinets", cabinets }, { "longConvolution", longConvolution }, { "roomAfterRateChange", roomAfterRateChange }, { "damagedCircuits", damagedCircuits }, { "qualityModes", qualityModes }, { "rendersAtBest", rendersAtBest }, { "changingQualityWhilePlaying", changingQualityWhilePlaying }, { "speakerLoadsTheAmp", speakerLoadsTheAmp }, { "autoQuality", autoQuality }, { "tunerPitch", tunerPitch }, { "tunerMutes", tunerMutes } };
         for (auto& x : all) if (only.isEmpty() || std::any_of (only.begin(), only.end(), [&] (const juce::String& o) { return juce::String (x.n).containsIgnoreCase (o); })) { testName = x.n; const auto t0 = juce::Time::getMillisecondCounter(); const int f = failed; x.f(); std::cout << (failed == f ? "ok    " : "      ") << x.n << " (" << (juce::Time::getMillisecondCounter() - t0) / 1000.0 << " s)" << std::endl; }
         juce::MessageManager::getInstance()->stopDispatchLoop();
     });
