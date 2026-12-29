@@ -4,34 +4,27 @@ on: { push: { branches: [app-icon-check] } }
 jobs:
   mac:
     runs-on: macos-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - run: cmake -S . -B b -DCMAKE_BUILD_TYPE=Release -DSOLDER_BUILD_TESTS=OFF && cmake --build b --parallel 4 --target SolderApp SolderPlugin_VST3 SolderPlugin_AU
       - run: |
-          find b -name '*.icns'
-          for d in $(find b -name 'Solder.app' -o -name 'Solder.vst3' -o -name 'Solder.component'); do
-            n=$(plutil -extract CFBundleIconFile raw "$d/Contents/Info.plist"); f="$d/Contents/Resources/${n%.icns}.icns"; echo "ICON $d $n"; ls -l "$f"
-            iconutil -c iconset "$f" -o /tmp/i.iconset; ls -l /tmp/i.iconset; rm -rf /tmp/i.iconset
-          done
-          APP=$(find b -name Solder.app)
           cat > /tmp/s.swift <<'S'
           import AppKit
           let i = NSWorkspace.shared.icon(forFile: CommandLine.arguments[1])
-          for z in [16, 128] {
+          for z in [16, 32, 64, 128, 256] {
             let r = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: z, pixelsHigh: z, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
             NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: r); i.draw(in: NSRect(x: 0, y: 0, width: z, height: z)); NSGraphicsContext.current!.flushGraphics()
-            print("PNG\(z)", r.representation(using: .png, properties: [:])!.base64EncodedString())
+            print("PNG\(CommandLine.arguments[2])\(z)", r.representation(using: .png, properties: [:])!.base64EncodedString())
           }
           S
-          swift /tmp/s.swift "$PWD/$APP"
-  windows:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
+          sw_vers
+          cmake -S . -B b -DCMAKE_BUILD_TYPE=Release -DSOLDER_BUILD_TESTS=OFF > /dev/null
+          # The icons as configured, in otherwise empty apps: a quick answer before the real build
+          f=$(find b -name AppIcon.icns | head -1); ls -l "$f"
+          iconutil -c iconset "$f" -o /tmp/i.iconset; ls -l /tmp/i.iconset
+          mkdir -p /tmp/Quick.app/Contents/{MacOS,Resources}; cp "$f" /tmp/Quick.app/Contents/Resources/; cp /bin/ls /tmp/Quick.app/Contents/MacOS/Quick
+          printf '<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleExecutable</key><string>Quick</string><key>CFBundleIdentifier</key><string>test.quick</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleIconFile</key><string>AppIcon</string></dict></plist>' > /tmp/Quick.app/Contents/Info.plist
+          swift /tmp/s.swift /tmp/Quick.app Q
       - run: |
-          cmake -S . -B b -A x64 -T ClangCL -DSOLDER_BUILD_TESTS=OFF
-          cmake --build b --config Release --parallel 4 --target SolderApp
-          $exe = (Get-ChildItem b -Recurse -Filter Solder.exe).FullName
-          Add-Type -AssemblyName System.Drawing
-          $bmp = [System.Drawing.Icon]::ExtractAssociatedIcon($exe).ToBitmap(); $m = New-Object IO.MemoryStream; $bmp.Save($m, [System.Drawing.Imaging.ImageFormat]::Png)
-          "PNGWIN $([Convert]::ToBase64String($m.ToArray()))"
+          cmake --build b --parallel 4 --target SolderApp > /dev/null
+          swift /tmp/s.swift "$PWD/$(find b -name Solder.app)" R
