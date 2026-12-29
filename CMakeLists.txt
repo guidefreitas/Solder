@@ -1,6 +1,6 @@
 cmake_minimum_required (VERSION 3.22)
 set (CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
-project (Solder VERSION 1.5.0 LANGUAGES C CXX)
+project (Solder VERSION 1.6.0 LANGUAGES C CXX)
 if (APPLE)
     enable_language (OBJC OBJCXX)
 endif()
@@ -81,8 +81,12 @@ set (SOLDER_FORMATS VST3)
 if (APPLE)
     list (APPEND SOLDER_FORMATS AU)
 endif()
-# The icon, drawn by tools/make_icon.py: the small one is a simpler drawing for 16 and 32 pixels
-set (SOLDER_ICONS ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/assets/icon/solder-1024.png" ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/assets/icon/solder-32.png")
+# The icon, drawn by tools/make_icon.py. The small one is a simpler drawing for 16 and 32 pixels, for Windows only:
+# JUCE stores it in the .icns as an "icp5" picture, which macOS draws as noise when it's inside an app.
+set (SOLDER_ICONS ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/assets/icon/solder-1024.png")
+if (NOT APPLE)
+    list (APPEND SOLDER_ICONS ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/assets/icon/solder-32.png")
+endif()
 
 juce_add_plugin (SolderPlugin
     PRODUCT_NAME "Solder" COMPANY_NAME "Solder" BUNDLE_ID "app.solder.plugin" ${SOLDER_ICONS}

@@ -41,10 +41,13 @@ A guitar amp and pedal simulator that simulates the actual circuits. Every resis
 | Matchless DC-30 | Owner's hand-drawn schematic of an early amp, with voltages |
 | Mesa/Boogie Dual Rectifier (four 6L6s) | Owner's schematic traced from an RF-1F board, June 1993, with voltages |
 | Fender Bassman 5F6-A | Fender schematic |
+| Fender Tweed Deluxe 5E3 | Fender schematic, with the voltages Rob Robinette publishes as typical |
+| Fender Blues Junior | Fender schematic 049301 revision D, 1998, with voltages |
 | Marshall JTM45 | Marshall "JTM 45 basic schematic for trem amps", without the tremolo |
 | Marshall 1987 50 W Plexi | Unicord/Marshall drawing 70-19-11, July 1970 |
 | Hiwatt DR103 | Drawing in the Hiwatt owner's manual |
 | Orange OR120 (Graphic, MkII) | 1972 circuit as redrawn by B. Hickmott, 2004 |
+| Ampeg SVT (Channel One, six 6550s), a bass amp | Joe Piazza's redrawings of the 1972 preamp and the 6550 power amp on drtube.com; no voltages, so the supplies follow what technicians report |
 | Roland JC-120 Jazz Chorus (channel 2, stereo) | S. Nagata's traced schematic of a JC-120U, revision b, at juggbox.blog.jp |
 
 Each amp's notes list what isn't on the drawings and had to be estimated.
