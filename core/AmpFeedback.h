@@ -74,7 +74,7 @@ private:
         bool used = false, sure = false; double w = 0, seen = 0, level = 0, ratio = 0, reach = 0; int parent = -1, missed = 0, age = 0, seenFor = 0; std::array<double, 8> levels {};       // w: radians per slow sample. seen: the same from the last spectrum. ratio: to its parent, once it's too weak to follow by itself
         Cpx s, turn, osc { 1, 0 }, a, b, last;
     };
-    static constexpr double speed = 343, share = 0.7; static constexpr double fadeOut = 4; static constexpr int size = 2048, hopSize = 256, beat = 24;       // beat: slow samples between control steps, 2 ms
+    static constexpr double speed = 343, share = 0.45; static constexpr double fadeOut = 4; static constexpr int size = 2048, hopSize = 256, beat = 24;       // beat: slow samples between control steps, 2 ms
 
     /** As much feedback as there may be now: less than the pick's own peak, together with what the guitar still does. So it can only come up as the note dies down. */
     double limit() const noexcept { return open || ringingOut > 0 ? std::max (0.0, share * (std::min (peak, 1.0) - 1.3 * body)) : 0.0; }
