@@ -54,6 +54,7 @@ const std::vector<DeviceModel>& modelLibrary()
         rect ("5Y3GT", "Directly heated, 60 V drop at 125 mA",          60, 0.125),
         rect ("5V4G",  "Indirectly heated, 25 V drop at 175 mA",        25, 0.175),
         rect ("EZ80",  "Indirectly heated, 25 V drop at 90 mA (6V4)",   25, 0.090),
+        rect ("EZ81",  "Indirectly heated, 20 V drop at 150 mA (6CA4)",  20, 0.150),
         rect ("Silicon", "Solid-state plug-in, about 1 V drop",          1, 1.0),
         // Semiconductors
         diode ("1N4007", "Rectifier diode, 1000 V",       7.0e-9,  1.80, 0),
@@ -96,7 +97,7 @@ const DeviceModel* findModel (const std::string& name, ModelKind kind)
     auto norm = [] (const std::string& s) { std::string r; for (char c : s) if (c != ' ' && c != '-') r += (char) std::toupper ((unsigned char) c); return r; };
     std::string n = norm (name);
     if (n == "ECC83") n = "12AX7"; else if (n == "ECC81") n = "12AT7"; else if (n == "ECC82") n = "12AU7";
-    else if (n == "5AR4") n = "GZ34"; else if (n == "6V6") n = "6V6GT"; else if (n == "6L6") n = "6L6GC"; else if (n == "6BQ5") n = "EL84"; else if (n == "6CA7") n = "EL34"; else if (n == "6267") n = "EF86"; else if (n == "6V4") n = "EZ80";
+    else if (n == "5AR4") n = "GZ34"; else if (n == "6V6") n = "6V6GT"; else if (n == "6L6") n = "6L6GC"; else if (n == "6BQ5") n = "EL84"; else if (n == "6CA7") n = "EL34"; else if (n == "6267") n = "EF86"; else if (n == "6V4") n = "EZ80"; else if (n == "6CA4") n = "EZ81";
     else if (n == "1N914" || n == "MA150" || n == "1SS133") n = "1N4148"; else if (n == "RC4558" || n == "JRC4558") n = "4558"; else if (n == "M5218") n = "4558"; else if (n == "M5223") n = "LM358"; else if (n == "TL071" || n == "TL074") n = "TL072";
     else if (n == "5Y3") n = "5Y3GT"; else if (n == "5U4") n = "5U4GB";
     for (auto& m : modelLibrary())
