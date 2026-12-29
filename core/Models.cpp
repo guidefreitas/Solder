@@ -31,7 +31,7 @@ const std::vector<DeviceModel>& modelLibrary()
         triode ("7025",  "Low-noise 12AX7, electrically identical",      101.264, 1.300, 1622.0, 786.2, 0.50, 1.6e-12, 1.7e-12, 0.46e-12),
         triode ("12AT7", "Medium/high-mu twin triode, mu 60 (ECC81)",     59.39,  1.223,  519.2, 301.3, 0.0,  2.2e-12, 1.5e-12, 0.5e-12),
         triode ("12AY7", "Medium-mu, low gain drop-in, mu 44 (6072)",     43.80,  1.391, 1672.4, 224.9, 0.0,  1.3e-12, 1.3e-12, 0.6e-12),
-        triode ("12AU7", "Medium-mu twin triode, mu 19 (ECC82)",          19.27,  1.355, 1634.5,  94.4, 0.0,  1.6e-12, 1.5e-12, 0.5e-12),
+        [] { auto m = triode ("12AU7", "Medium-mu twin triode, mu 19 (ECC82)", 19.27, 1.355, 1634.5, 94.4, 0.0, 1.6e-12, 1.5e-12, 0.5e-12); m.p["pmax"] = 2.75; return m; }(),
         triode ("5751",  "Lower-gain 12AX7 substitute, mu 70",            69.20,  1.064, 1333.2, 535.8, 0.0,  1.4e-12, 1.4e-12, 0.46e-12),
         triode ("6SL7",  "Octal high-mu twin triode, mu 70",              69.35,  1.380, 1823.7, 322.2, 0.0,  3.0e-12, 2.8e-12, 3.8e-12),
         triode ("6SN7",  "Octal medium-mu twin triode, mu 20",            20.92,  1.366, 1522.4, 141.2, 0.0,  2.4e-12, 4.0e-12, 0.7e-12),
