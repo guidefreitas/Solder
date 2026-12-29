@@ -78,7 +78,7 @@ int main()
         std::printf ("%-46s vs drawing:%s\n", f, line.c_str());
     }
 
-    const char* files[] = { "01 Fender Princeton AA964.solder", "02 Fender Princeton Reverb AA1164.solder", "03 Fender Champ 5F1.solder", "08 Starter - one gain stage.solder", "04 Marshall JCM800 2203.solder", "05 Vox AC30 Top Boost.solder", "06 Fender Twin 5F8-A.solder", "07 Marshall 1959 Slash SIR 34-36.solder", "09 Fender 65 Deluxe Reverb AB763.solder", "10 Vox AC4.solder", "11 Mesa Boogie Mark IIC+.solder", "12 Soldano SLO-100.solder", "13 Fender Bassman 5F6-A.solder", "14 Marshall JTM45.solder", "15 Marshall 1987 50 W Plexi.solder", "16 Hiwatt DR103.solder", "17 Orange OR120.solder", "18 Peavey 5150.solder", "19 Fender Twin Reverb AB763.solder", "20 Matchless DC-30.solder", "21 Mesa Boogie Dual Rectifier.solder", "22 Roland JC-120.solder" };
+    const char* files[] = { "01 Fender Princeton AA964.solder", "02 Fender Princeton Reverb AA1164.solder", "03 Fender Champ 5F1.solder", "08 Starter - one gain stage.solder", "04 Marshall JCM800 2203.solder", "05 Vox AC30 Top Boost.solder", "06 Fender Twin 5F8-A.solder", "07 Marshall 1959 Slash SIR 34-36.solder", "09 Fender 65 Deluxe Reverb AB763.solder", "10 Vox AC4.solder", "11 Mesa Boogie Mark IIC+.solder", "12 Soldano SLO-100.solder", "13 Fender Bassman 5F6-A.solder", "14 Marshall JTM45.solder", "15 Marshall 1987 50 W Plexi.solder", "16 Hiwatt DR103.solder", "17 Orange OR120.solder", "18 Peavey 5150.solder", "19 Fender Twin Reverb AB763.solder", "20 Matchless DC-30.solder", "21 Mesa Boogie Dual Rectifier.solder", "22 Roland JC-120.solder", "23 Marshall JCM800 2203 Zakk Wylde.solder" };
     for (auto* f : files)
     {
         auto s = load (f); Schematic t; std::string e; CHECK (Schematic::fromText (s.toText(), t, e) && t.toText() == s.toText(), "round trip %s", f);
@@ -93,7 +93,9 @@ int main()
         // Torture: 20 V white noise at the full internal rate. No real signal looks like this; it must stay bounded and all but solve.
         const long before = c->failedSamples(); pk = 0;
         for (int i = 0; i < 96000 * 4; ++i) { thrash (i); const double y = c->process (20 * (2 * u (r) - 1)); finite = finite && std::isfinite (y); pk = std::max (pk, std::abs (y)); }
-        const double most = std::max (std::string (f).rfind ("16 ", 0) == 0 ? 350.0 : 230.0, 4 * std::atof (s.parts[(size_t) s.findPart ("OUT1")].get ("fs").c_str())); CHECK (finite && pk < most, "%s torture peak %f", f, pk);   // a 16 ohm tap swings further, and a real coil pushes back harder at high notes than the plain one did (203 V on the Mark IIC+, 321 V on the Hiwatt with its 16 ohm load) CHECK (c->failedSamples() - before < 400, "%s: %ld unsolved torture samples", f, c->failedSamples() - before);
+        // A 16 ohm tap swings further, and a real coil pushes back harder at high notes than the plain one did: 203 V on the Mark IIC+, 321 V on the Hiwatt with its 16 ohm load, and 239 V on the 2203ZW with its high-inductance EVM12Ls (226 V if the plain 2203 gets them)
+        const double most = std::max (std::string (f).rfind ("16 ", 0) == 0 ? 350.0 : 250.0, 4 * std::atof (s.parts[(size_t) s.findPart ("OUT1")].get ("fs").c_str())); CHECK (finite && pk < most, "%s torture peak %f", f, pk);
+        CHECK (c->failedSamples() - before < 400, "%s: %ld unsolved torture samples", f, c->failedSamples() - before);
         std::printf ("%-46s hot input: peak %5.1f V, %.2f Newton steps/sample | torture: peak %5.1f V, %ld of 384000 samples unsolved\n", f, hot, hotIt, pk, c->failedSamples() - before);
     }
     {   // The op-amp: closed-loop bandwidth, slew rate and rails follow the datasheet numbers it's given
@@ -267,6 +269,21 @@ int main()
             for (auto* x : { c.get(), o.get() }) { x->prepare (96000); x->warmUp(); double e = 0; for (int i = 0; i < 19200; ++i) { const double y = x->process (0.0005 * std::sin (6.283185307179586 * 440 * i / 96000)); if (i >= 9600) e += y * y; } level[k++] = 10 * std::log10 (e); }
             std::printf ("  %.8s feedback takes off %.1f dB\n", a.file + 3, level[1] - level[0]); CHECK (level[1] - level[0] > 2 && level[1] - level[0] < 40, "%s: feedback changes the gain by %g dB", a.file, level[0] - level[1]);
         }
+    }
+    {   // The 2203ZW: 6550s that idle at a sane power and hit the data sheet's currents, on negative feedback, with everything but the listed parts as in the 2203
+        auto stock = load ("04 Marshall JCM800 2203.solder"), s = load ("23 Marshall JCM800 2203 Zakk Wylde.solder"); std::string changed; CHECK (s.parts.size() == stock.parts.size() && s.wires.size() == stock.wires.size(), "2203ZW and 2203 drawings differ");
+        for (size_t i = 0; i < std::min (s.parts.size(), stock.parts.size()); ++i) { auto a = s.parts[i].params, b = stock.parts[i].params; a.erase ("set"); b.erase ("set"); if (a != b) changed += s.parts[i].name + " "; } CHECK (changed == "R24 R25 V4 V5 V6 V7 LS1 OUT1 R30 ", "2203ZW changes %s", changed.c_str());
+        std::vector<Diagnostic> d; double level[2]; int k = 0;
+        for (auto* value : { "", "100M" })
+        {
+            auto q = s; if (*value) q.parts[(size_t) q.findPart ("R22")].params["value"] = value; auto c = Circuit::build (q, d); c->prepare (96000); c->warmUp();
+            if (! *value) { std::vector<TubeReading> tubes; c->tubeReadings (tubes); int power = 0; for (auto& t : tubes) if (t.maxDissipation == 42) { ++power; CHECK (t.dissipation > 15 && t.dissipation < 30, "2203ZW %s idles at %.1f W", t.part.c_str(), t.dissipation); } CHECK (power == 4, "2203ZW has %d 6550s", power); }
+            double e = 0; for (int i = 0; i < 19200; ++i) { const double y = c->process (0.0002 * std::sin (6.283185307179586 * 440 * i / 96000)); if (i >= 9600) e += y * y; } level[k++] = 10 * std::log10 (e);
+        }
+        std::printf ("  2203ZW: feedback takes off %.1f dB\n", level[1] - level[0]); CHECK (level[1] - level[0] > 2 && level[1] - level[0] < 20, "2203ZW: feedback changes the gain by %g dB", level[0] - level[1]);
+        const DeviceModel* m = nullptr; for (auto& x : modelLibrary()) if (x.name == "6550") m = &x; CHECK (m, "no 6550"); if (m)
+            for (auto& p : { std::array<double, 4> { 250, 250, -14, 140 }, { 400, 225, -16.5, 87 }, { 400, 270, -23, 85 }, { 450, 310, -29.5, 75 }, { 600, 300, -32.5, 50 } })
+            { const double kp = m->get ("kp"), e = p[1] / kp * std::log1p (std::exp (kp * (1 / m->get ("mu") + p[2] / p[1]))), ip = 2000 * std::pow (e, m->get ("ex")) / m->get ("kg1") * std::atan (p[0] / m->get ("kvb")) * (1 + m->get ("lam") * p[0]); CHECK (std::abs (ip / p[3] - 1) < 0.05, "6550 at %g/%g/%g V draws %g mA, data sheet %g", p[0], p[1], p[2], ip, p[3]); }
     }
     {   // Rotary switch: the Orange's F.A.C. must take out more bass at each of its six positions, and the setting is saved with the amp
         auto s = load ("17 Orange OR120.solder"); std::vector<Diagnostic> d; auto c = Circuit::build (s, d); std::vector<int> fac; for (size_t k = 0; k < c->controls().size(); ++k) if (c->controls()[k].label == "F.A.C.") { fac.push_back ((int) k); CHECK (c->controls()[k].steps == 6 && c->controls()[k].defaultValue == 0, "F.A.C. contact set-up"); } CHECK (fac.size() == 5, "F.A.C. has %d contacts", (int) fac.size());

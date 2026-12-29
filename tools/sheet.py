@@ -1,5 +1,5 @@
 """A schematic sheet: places parts and wires on the grid and writes a .solder file."""
-import os
+import copy, os
 
 class S:
     def __init__(s,title,notes,cab=0,pedal=False,split=None): s.split=split; s.t=title; s.n=notes; s.cab=cab; s.pedal=pedal; s.p=[]; s.w=[]; s.dy=0; s.dx=0
@@ -15,6 +15,13 @@ class S:
         for a,b in zip(pts,pts[1:]):
             assert a[0]==b[0] or a[1]==b[1],(a,b)
             if a!=b: s.w.append((a[0]+s.dx,a[1]+s.dy,b[0]+s.dx,b[1]+s.dy))
+    def variant(s,title,notes,cab,changes):
+        """the same drawing with other part values: changes is {part name: {setting: value}}"""
+        v=copy.deepcopy(s); v.t=title; v.n=notes; v.cab=cab; left=set(changes)
+        for _,n,*_,k in v.p:
+            if n in changes: k.update(changes[n]); left.discard(n)
+        assert not left,left
+        return v
     def save(s,f,OUT):
         t=[p[1] for p in s.p if p[0]=='PT']
         for p in s.p:

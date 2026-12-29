@@ -251,6 +251,12 @@ s.wire((120,58),(120,78),(60,78))
 marshall_psu(s,'10k','47k')
 s.save('04 Marshall JCM800 2203.solder',OUT)
 
+# ---------------------------------------------------------------- Marshall 2203ZW: the 2203 above with 6550s, so every fix to it lands here too
+s.variant('Marshall JCM800 2203 Zakk Wylde',"Zakk Wylde's 2002 signature head, the 2203ZW: a JCM800 2203 with four 6550s instead of EL34s, into a 4x12 with EVM12L speakers. The preamp is the plain 2203's; no verified preamp mod was found.\n\nDealers and owners describe it that way; no drawing was found. The bias parts are what technicians report for Marshall's 6550 amps for the USA: 150k feed resistors (R24, R25) and 15k instead of 27k (R30). The rest is Marshall's 1988 2203 drawing. The effects loop is left out.\n\nEstimated: transformers, choke, speaker internals, winding voltages and the bias setting (RV1). The knobs start at settings a forum lists for Wylde's rig, not confirmed. Wylde usually plays through an SD-1, which is on the Pedals page.",12,{
+    **{v:{'model':'6550'} for v in ('V4','V5','V6','V7')},'R24':{'value':'150k'},'R25':{'value':'150k'},'R30':{'value':'15k'},'RV1':{'set':5},
+    'LS1':dict(re='2.7',le='0.63m',fs='89',qms='7.1',qes='0.39'),'OUT1':{'fs':'72'},
+    'VR1':{'set':10},'VR5':{'set':10},'VR4':{'set':5},'VR3':{'set':5},'VR6':{'set':2},'VR2':{'set':5}}).save('23 Marshall JCM800 2203 Zakk Wylde.solder',OUT)
+
 # ---------------------------------------------------------------- Vox AC30 Top Boost
 s=S('Vox AC30 Top Boost','Four cathode-biased EL84s with no negative feedback, and the Top Boost treble/bass circuit in the Brilliant channel. Link channels sends the guitar into both channels, like jumpering the inputs.\n\nComponent values are from the Vox Sound AC30 Top Boost circuit diagram of February 1971. It gives 10 V across the shared cathode resistor at idle and 12.5 V at 30 W.\n\nThe Vib-Trem channel is left out. Not on the drawing, so estimated: transformer internals (T1, T2) and most of the speaker data beyond its published resistance and resonance.',3)
 two_channels(s,('12AX7','V1A','V1B'),'220k',('1.5k','25u','R4','C1'),dict(leak=('R3','R14'),s1=('R1','R2'),s2=('R12','R13'),rp=('R5','R6'),c=('C3','C2')),(('VR2','Brilliant',2,5),('VR1','Normal',1,3),'470k'),('500p','0.047u'),'D')
