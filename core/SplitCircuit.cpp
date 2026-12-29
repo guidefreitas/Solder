@@ -51,7 +51,7 @@ std::string netLabel (int net) { return net == 0 ? "0" : "#" + std::to_string (n
 // One side of the drawing as a drawing of its own. A label on every pin stands in for the wires.
 Schematic half (const Schematic& s, const Cut& c, bool power, double dropperOhms)
 {
-    Schematic o; int right = 0;
+    Schematic o; int right = 0; o.guitar = s.guitar && ! power;
     auto label = [&] (Point at, int net) { Part l; l.type = PartType::Label; l.name = "NET"; l.x = at.x; l.y = at.y; l.params["value"] = netLabel (net); o.parts.push_back (l); };
     for (size_t p = 0; p < s.parts.size(); ++p)
     {

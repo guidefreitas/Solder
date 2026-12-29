@@ -6,11 +6,14 @@ A guitar amp and pedal simulator that simulates the actual circuits. Every resis
 
 - **Thirty-seven amps, drawn part by part** from factory schematics, or owners' and builders' drawings where there is none, and an editor for changing them or drawing your own.
 - **Nine pedals, simulated the same way**: Tube Screamer, SD-1, RAT, Fuzz Face, Klon Centaur, Nobels ODR-Mini 2, Rangemaster, Schaffer Replica and the Boss NS-2 noise gate, plus a starter circuit for building your own.
+- **Guitar and cable.** Pickup, volume, tone and cable are simulated together with the first pedal or amp they're plugged into, so a Fuzz Face cleans up when you turn the guitar down.
 - **Rigs.** Seventeen ready-made ones after famous guitarists, among them Slash, Zakk Wylde and David Gilmour, and your own: amp, pedals, cabinet, mics, room, EQ, delay and reverb under one name, back with a click.
 - **Real circuit simulation in real time.** The whole amp, power supply included, is solved as one system with the methods SPICE uses, and matches ngspice closely (figures below).
 - **Variac.** Dial the mains voltage from 60 to 140 V while you play. Supplies, bias and tube heaters follow, as in the amp.
+- **Amp feedback.** Hold a note and it grows into singing feedback, as near a loud amp, even on headphones.
 - **Live measurements.** Click any wire for its voltage and waveform, watch tube currents and dissipation, and compare input and output on a two-channel scope.
 - **Cabinet, microphones and room, calculated from acoustics.** Choose the box size, open or closed back and one to four speakers, drag two mics around in front of it, add a room mic in a room you describe, and mix them. Your own impulse responses still work, alone or in the mix.
+- **In the room, for headphones.** Instead of listening through microphones, stand in the room with the amp: each ear hears the cabinet and every reflection from its own direction. Walk around on the floor plan and turn your head.
 - **Parametric equalizer** after the cabinet: up to ten points, drawn over live spectra of the sound before and after it.
 - **Delay and reverb** after the cabinet: digital or tape echoes that follow the DAW's tempo, a plate, a hall, or a reverb impulse response of your own.
 - **Tuner** that mutes the sound while you tune.
@@ -91,7 +94,7 @@ The pedals start at about the same loudness as with them switched off, except th
 
 **The noise gate** goes first, before any distortion. Turn Threshold up until the noise between notes just disappears; further up it cuts off the ends of notes. Decay is how slowly it closes. At full Threshold it opens for about 50 mV, and at 8, where it starts, for about 2 mV. It takes about half as much processor time as the Mark IIC+, more than any other pedal.
 
-The electronic bypass switches of the TS-808, SD-1 and NS-2 aren't drawn; the footswitch switches the whole pedal out, like true bypass. The Fuzz Face and Rangemaster drawings include a pickup and the guitar's volume knob, because the way they load the guitar is part of their sound.
+The electronic bypass switches of the TS-808, SD-1 and NS-2 aren't drawn; the footswitch switches the whole pedal out, like true bypass. The Fuzz Face and Rangemaster drawings include a pickup and the guitar's volume knob, because the way they load the guitar is part of their sound. With **Guitar and cable** on (see below), that guitar takes the drawn one's place and the pedal's own Guitar knob is out of use.
 
 ## Install on a Mac
 
@@ -132,7 +135,7 @@ What's different on Windows:
 
 ## Using it
 
-**Rigs** holds complete sounds. **Pedals** is the pedalboard. **Amp** has the panel controls of the loaded amp and live tube readings. The **Circuit** button on the amp and on each pedal opens its schematic (`Cmd-E` goes there and back). The menu at the schematic's top right switches between the amp and the pedals; the Parts page has the same menu. **Parts** and **NAM** are described below. **Rigs**, **Cabinet** and **EQ** have their own sections.
+**Rigs** holds complete sounds. **Guitar** is the pickup, its knobs and the cable. **Pedals** is the pedalboard. **Amp** has the panel controls of the loaded amp and live tube readings. The **Circuit** button on the amp and on each pedal opens its schematic (`Cmd-E` goes there and back). The menu at the schematic's top right switches between the amp and the pedals; the Parts page has the same menu. **Parts** and **NAM** are described below. **Rigs**, **Cabinet** and **EQ** have their own sections.
 
 Editing a circuit:
 
@@ -158,13 +161,29 @@ Command line: `Solder --render in.wav out.wav "AA964" Volume=7 pedal="Tube Screa
 
 ![The Rigs page: the list, and what is in the Slash rig](docs/rigs.png)
 
-A rig is everything between the guitar and the output: pedals, amp with its Variac, cabinet, mics, room, EQ, delay and reverb, and a NAM model if one is loaded. Click one and it loads, with a short fade in between. The input and output levels, the oversampling and the quality stay as they are, because they belong to your guitar and your computer.
+A rig is everything between the guitar and the output: pedals, amp with its Variac, cabinet, mics, room, EQ, delay and reverb, and a NAM model if one is loaded. Click one and it loads, with a short fade in between. The input and output levels, the oversampling and the quality stay as they are, because they belong to your guitar and your computer. So do the switch on the Guitar page and what it knows about your own guitar.
 
 - Search looks at names, players, amps, pedals and notes. The buttons below it show your favorites, one group (Clean, Crunch, High gain, Lead) or only your own rigs. `<` and `>` at the top step through what the list shows.
 - **Save as new rig** keeps the sound you hear. **Save** updates a rig of your own, and **Go back** returns to the sound from before the last rig, unsaved changes included. `Cmd-R` opens the page, and `Cmd-S` saves the rig while you're on it.
 - Your rigs are files in `Documents/Solder Rigs`. Each holds everything it needs, impulse responses and edited circuits too, so you can pass it on: drop it on the window to open it.
 
 The ready-made rigs follow published gear lists and settings where there are any. Each one says what it is based on, and **Where this differs from the real rig** lists what Solder replaces, leaves out or guesses. They are all set to the same loudness with the built-in riff. They were not matched to the recordings, and the players and makers named have nothing to do with Solder.
+
+## Guitar and cable
+
+![The Guitar page: a single coil played as a humbucker on a longer cable](docs/guitar.png)
+
+A pickup is a coil that resonates with the cable's capacitance, and the volume and tone knobs, the cable and whatever it's plugged into all change that. The Guitar page puts this in front of the first pedal that's on, or of the amp. It is off until you switch it on, and older projects sound as they did.
+
+- **The guitar in your hands:** choose your pickup, the length of your cable and the interface's input. They have colored the signal once already, and Solder takes that out first. With the same guitar and cable on both sides the signal passes unchanged. **Use this for new projects** remembers it on this computer.
+- **The guitar you hear:** pickup (single coil, P-90, vintage or high output humbucker), cable from 0.5 to 20 m, **Volume** and **Tone**. All can be automated, and are saved in projects and rigs.
+- Leave your own guitar's knobs all the way up and use the ones here. Solder can't tell where your own volume knob is, and calculates as if it were at 10. Turning it down still works as it always did, but the Fuzz Face, for instance, won't feel it the way it feels the knob on the page.
+
+The guitar and the circuit are solved together at every step. With the same guitar drawn into the Fuzz Face's schematic as ordinary parts, the output differs by about -60 dB. Only the first pedal or amp loads the guitar; the pedals after it still don't load each other. The plot shows the guitar into a 1 megohm input.
+
+Resistance and inductance are typical published values. The pickups' losses and how loud they are next to each other are estimates. It changes the electrical part of the sound only: where a pickup sits under the strings, and how many strings' width it covers, stays that of your guitar. A setup that brings back a lot of treble, such as a line input, also raises the hiss.
+
+NAM training leaves it out. On the command line: `guitar=1 guitarPickup=3 guitarVolume=7 guitarTone=8 guitarCable=6 myPickup=0 myCable=5 myInput=0`. `myPickup` counts from 0: single coil, P-90, vintage humbucker, high output humbucker, active. `guitarPickup` is 0 for the same as yours, then 1 to 4 in that order.
 
 ## Processor load and quality
 
@@ -191,6 +210,19 @@ Rendering to a file, bouncing in a DAW and NAM training always use the project's
 - **Mixer:** level, pan, solo and polarity for mic A, mic B, the room mic and an impulse response strip. Drop a WAV, AIFF or FLAC on the page to load one; it plays alone until you switch a mic back on.
 - **Export IR** saves the cabinet, the room, or cabinet and room as a 24-bit WAV at 44.1 to 96 kHz, for any impulse response loader. Mic levels, pans, polarity, and the low and high cut are included; solo, the impulse response strip and the overall level are not. The room is exported even if its mic is switched off, at that strip's level. Cabinet and room exported separately add up to the combined file, as long as the loader doesn't trim or normalise them.
 
+### In the room, for headphones
+
+![The Room tab with the listener on the floor plan](docs/in-the-room.png)
+
+**In the room**, at the top right of the Cabinet page, replaces the microphones by you. Drag yourself around on the Room tab's floor plan, turn by the nose, and set how high your ears are. It's made for headphones; over speakers it sounds wrong.
+
+- The mixer's strips aren't heard, and neither is a cabinet impulse response of your own, because that already holds a microphone's sound. The low cut, high cut and level still work, and so do the EQ, delay and reverb after it.
+- The left and right speakers of a stereo amp, such as the JC-120, each sound from their own place.
+- Loudness stays about the same as you walk away, as when you move a microphone, and the time the sound takes to reach you is left out, so playing doesn't feel late.
+- The setting is saved in projects and rigs. NAM training and Export IR leave it out, and rendering to WAV includes it. A NAM model with the cabinet inside is played as it is, without the room.
+
+### The calculation
+
 Nothing here is simulated in real time. Each change calculates new impulse responses in the background, and the amp plays through those by convolution. Projects saved before this page existed keep the sound they had.
 
 How it's calculated:
@@ -198,6 +230,24 @@ How it's calculated:
 - Speaker and box: Thiele-Small parameters, with the air in the box as a duct closed by the back panel or its opening. A wave travels out along the cone, and the sound at the mic is the sum over small pieces of it (Rayleigh integral), plus waves from the cabinet's edges and, with an open back, from behind.
 - Microphones: polar pattern, on-axis response, and the bass boost close up that directional mics have.
 - Room, low notes: standing waves. Above that: image sources (Allen and Berkley) for the early reflections, then a diffuse tail that follows Eyring's reverberation formula. Air absorption follows ISO 9613-1, porous panels Miki's model, and the materials are published octave-band absorption figures.
+- Ears: how a head changes sound from about 400 directions, measured on a Neumann KU 100 dummy head (University of York, SADIE database), as level and arrival time at each ear. The direct sound and the first reflections use the cabinet's sound at exactly that angle and distance; later ones its average per octave. In the diffuse tail the two ears hear the same lows and unrelated highs, as they do in a real room.
+
+## Amp feedback
+
+Near a loud amp, its sound shakes the strings, and a held note grows into feedback. On headphones that never happens. **Amp feedback**, on the Amp page, brings it back. It is off in a new project, and in projects and rigs saved before it existed.
+
+- Pick a note and hold it: as it dies down, an overtone takes over and sings for as long as the string rings. Bends and vibrato carry on through it. In a chord, usually one note wins.
+- **Distance**, 0.5 to 6 m, is how far the guitar is from the amp. Closer is stronger, and each distance favors other overtones, so moving it changes the note that comes out.
+- **Strength** is how strongly the sound shakes the strings. A distorted amp takes off easily. A clean one needs more, and a short distance. The light at the right shows how strongly it rings.
+- Damp the strings and it stops within about a third of a second. If the string has already faded into the noise of your guitar, Solder can't tell that you damped it; the feedback then fades by itself within about four seconds.
+
+It can't run away: guitar and feedback together never reach the amp louder than you picked, and only what the guitar is playing can ring. Hum, hiss and silence don't start it. The tuner, bypass, another amp and another rig end it.
+
+How it works: the amp's sound comes back to the guitar after the time it takes through the air and drives up to eight resonances. They follow the overtones the strings are really playing, and what they do is added to the guitar before the first pedal. Nothing is triggered or faded in: which overtone grows, and how fast, follows from the distance and from how the amp distorts. The amp's sound is taken at its speaker output, so the cabinet, the microphones and the Output knob don't change the feedback. It was tested with synthetic strings, not compared with recordings of real feedback.
+
+Rendering to WAV and bouncing include it. NAM training leaves it out, because a model can't hold it. While it's on, the amp is calculated in pieces of 32 samples, which takes a little more processor time and adds no delay.
+
+On the command line: `ampFeedback=1 ampFeedbackDistance=1.5 ampFeedbackAmount=50`.
 
 ## Equalizer
 
@@ -348,6 +398,8 @@ Known limits:
 - Cone break-up is measured for two Celestions only. The others follow from their magnet strength and moving mass, as if their cones were built alike. The EVM12L is set to bend 40 % less, an estimate.
 - The cabinets are models, not measurements, and haven't been compared with recordings. The speaker models are corrected by up to about 10 dB towards typical published curves, and the microphone curves are drawn by hand from memory of the makers' charts. They are not data for one speaker or microphone. A good measured IR may still sound more real.
 - The room is an empty box with flat walls, and a microphone doesn't disturb the sound around it.
+- In the room you hear with a dummy head's ears, not your own, and the sound turns with you when you move your head, because nothing tracks it. Some people will hear the amp too close, or confuse front and back; turning a little away from the amp helps. It assumes headphones tuned like most, for ordinary recordings, and hasn't been compared with a real room.
+- Listening in the room takes about 1.6 % of a core at 48 kHz on the test machine, and twice that with a stereo amp. With 64-sample buffers single buffers can take 15 % of the time there is, or 30 % at 96 kHz.
 - Two close mics and a stereo room mic in a large, bright room take about 2.5 % of a core at 48 kHz on the test machine, and 15 % at 192 kHz. With 64-sample buffers at 192 kHz single buffers can still take 70 % of the time there is, before the amp is added; use 256 there.
 - The delay and reverb take at most 0.6 % of a core at 48 kHz each on the test machine, and a 3-second stereo impulse response about 2 %. At 96 kHz with 64-sample buffers, a single buffer of a long impulse response can take more than half of the time there is; use a larger buffer there. The tape delay and the reverbs aren't models of particular units.
 - Not modelled: switching on from cold, wall outlets that sag, transformer hysteresis, tube noise, even harmonics from a speaker's long low-note travel, the half-frequency tones some speakers make, a speaker coil whose inductance changes as it moves, a magnet that warms up over a long set.
@@ -362,4 +414,4 @@ Copyright 2026 guidefreitas. Solder's own code, amp and pedal files and document
 
 The finished app and plugins also contain JUCE. Unless you hold a commercial JUCE licence that covers your use, a build you distribute has to follow the AGPLv3 as a whole, which includes offering its complete source. Apache 2.0 code may be combined with AGPLv3 code in this way.
 
-NAM export uses [neural-amp-modeler](https://github.com/sdatkinson/neural-amp-modeler) by Steven Atkinson (MIT), downloaded at first use. NAM playback uses his [NeuralAmpModelerCore](https://github.com/sdatkinson/NeuralAmpModelerCore) (MIT) with [Eigen](https://eigen.tuxfamily.org) (MPL 2.0) and [JSON for Modern C++](https://github.com/nlohmann/json) (MIT). Built on [JUCE](https://juce.com) 9, which is dual-licensed: AGPLv3 or a commercial licence. The demo guitar is from [DryGuitarSamples](https://github.com/mikeoliphant/DryGuitarSamples) by Mike Oliphant ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), edited: see `assets/LICENSE-demo-riff.txt`. Fonts: Barlow and IBM Plex Mono (SIL Open Font License, texts in `assets/`). Fender, Princeton, Champ, Twin, Bassman, Marshall, JCM800, Hiwatt, Orange, Mesa/Boogie, Mark IIC+, Vox, AC30, AC4, Ibanez, Tube Screamer, Boss, ProCo, RAT and Fuzz Face are trademarks of their owners, and Slash is the guitarist's name; all are used only to identify the circuits being modelled. This project isn't affiliated with or endorsed by any of them.
+NAM export uses [neural-amp-modeler](https://github.com/sdatkinson/neural-amp-modeler) by Steven Atkinson (MIT), downloaded at first use. NAM playback uses his [NeuralAmpModelerCore](https://github.com/sdatkinson/NeuralAmpModelerCore) (MIT) with [Eigen](https://eigen.tuxfamily.org) (MPL 2.0) and [JSON for Modern C++](https://github.com/nlohmann/json) (MIT). Built on [JUCE](https://juce.com) 9, which is dual-licensed: AGPLv3 or a commercial licence. The demo guitar is from [DryGuitarSamples](https://github.com/mikeoliphant/DryGuitarSamples) by Mike Oliphant ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), edited: see `assets/LICENSE-demo-riff.txt`. The head in `core/HeadData.inc` is made from the [SADIE database](https://www.york.ac.uk/sadie-project/database.html) of the University of York's Audio Lab (Apache License 2.0, [doi 10.3390/app8112029](https://doi.org/10.3390/app8112029)); `tools/make_head.py` says what was changed. Fonts: Barlow and IBM Plex Mono (SIL Open Font License, texts in `assets/`). Fender, Princeton, Champ, Twin, Bassman, Marshall, JCM800, Hiwatt, Orange, Mesa/Boogie, Mark IIC+, Vox, AC30, AC4, Ibanez, Tube Screamer, Boss, ProCo, RAT and Fuzz Face are trademarks of their owners, and Slash is the guitarist's name; all are used only to identify the circuits being modelled. This project isn't affiliated with or endorsed by any of them.

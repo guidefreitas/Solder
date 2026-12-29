@@ -240,14 +240,20 @@ void ScopeView::paint (juce::Graphics& g)
 }
 
 // ------------------------------------------------------------------------------------------- Amp page
-AmpPage::AmpPage (SolderProcessor& p) : proc (p), splitLink (*p.params.getParameter ("splitSim"), [this] (float v) { split.setToggleState (v > 0.5f, juce::dontSendNotification); })
+AmpPage::AmpPage (SolderProcessor& p) : proc (p), splitLink (*p.params.getParameter ("splitSim"), [this] (float v) { split.setToggleState (v > 0.5f, juce::dontSendNotification); }), feedbackLink (p.params, "ampFeedback", feedback),
+    distance (p, "ampFeedbackDistance", "Distance", "m", "How far the guitar is from the amp. Closer is stronger, and every distance favors other overtones: move it to find the one you want."),
+    amount (p, "ampFeedbackAmount", "Strength", "%", "How strongly the amp's sound shakes the strings. More of it makes held notes take off sooner.")
 {
+    feedback.setTooltip ("Lets held notes grow into feedback, as when you stand near a loud amp. Damp the strings and it stops. It never gets louder at the amp's input than your own picking."); for (auto* c : std::initializer_list<juce::Component*> { &feedback, &distance, &amount }) addAndMakeVisible (c);
     split.setTitle ("Split simulation"); split.onClick = [this] { splitLink.setValueAsCompleteGesture (split.getToggleState() ? 1.0f : 0.0f); }; addChildComponent (split); splitLink.sendInitialUpdate();
     variac.setTitle ("Variac"); variac.setWantsKeyboardFocus (true); variac.onValueChange = [this] { repaint (panel); };
     variac.setTooltip ("The mains voltage feeding the amp. Lower it for less headroom, softer attack and less volume. The tubes' heaters follow within a few seconds. Double-click for the normal 120 V.");
     addAndMakeVisible (variac); variacLink = std::make_unique<juce::SliderParameterAttachment> (*p.params.getParameter ("variac"), variac); variac.setDoubleClickReturnValue (true, AmpEngine::nominalMains);
     circuit.setTooltip ("See and change this amp's schematic"); circuit.onClick = [this] { if (onEdit) onEdit(); }; addAndMakeVisible (circuit); rebuild(); startTimerHz (8); }
-void AmpPage::timerCallback() { if (isShowing()) repaint (cloth); }
+void AmpPage::timerCallback()
+{
+    if (! isShowing()) return; repaint (cloth); repaint (glow); const bool on = feedback.getToggleState(); if (on == feedbackShown) return; feedbackShown = on; for (auto* c : { &distance, &amount }) { c->setEnabled (on); c->setAlpha (on ? 1.0f : 0.4f); }
+}
 void AmpPage::rebuild()
 {
     struct E { double order; juce::String part, label; bool sw; int steps; }; std::vector<E> e; juce::String sig;
@@ -278,7 +284,7 @@ void AmpPage::rebuild()
 void AmpPage::resized()
 {
     auto r = getLocalBounds().reduced (24, 20); if (r.isEmpty()) return;
-    const int rowsN = controls.size() > 8 ? 2 : 1; panel = r.removeFromTop (juce::jlimit (150, 330, (int) ((float) getHeight() * (rowsN == 2 ? 0.55f : 0.4f)))); r.removeFromTop (14); cloth = r; circuit.setBounds (panel.getRight() - 136, panel.getY() + 10, 76, 30); split.setBounds (circuit.getX() - 50, circuit.getY(), 36, 30); splitText = { split.getX() - 126, circuit.getY(), 120, 30 };
+    const int rowsN = controls.size() > 8 ? 2 : 1; panel = r.removeFromTop (juce::jlimit (150, 330, (int) ((float) getHeight() * (rowsN == 2 ? 0.55f : 0.4f)))); r.removeFromTop (8); strip = r.removeFromTop (38); r.removeFromTop (8); cloth = r; circuit.setBounds (panel.getRight() - 136, panel.getY() + 10, 76, 30); split.setBounds (circuit.getX() - 50, circuit.getY(), 36, 30); splitText = { split.getX() - 126, circuit.getY(), 120, 30 };
     variacVolts = { (split.isVisible() ? splitText.getX() : circuit.getX()) - 64, circuit.getY(), 48, 30 }; variac.setBounds (variacVolts.getX() - 44, panel.getY() + 5, 40, 40); variacText = { variac.getX() - 56, circuit.getY(), 50, 30 };
     auto a = panel.reduced (30, 14).withTrimmedTop (34); const int perRow = (int) std::ceil ((double) controls.size() / rowsN); const int rh = a.getHeight() / rowsN;
     for (size_t i = 0; i < controls.size(); ++i)
@@ -287,6 +293,7 @@ void AmpPage::resized()
         juce::Rectangle<int> c (x0 + w * ((int) i - row * perRow), a.getY() + row * rh, w, rh); c.removeFromBottom (22);
         if (controls[i].knob) { const int d = juce::jmin (c.getWidth(), c.getHeight()); controls[i].knob->setBounds (c.withSizeKeepingCentre (d, d)); } else controls[i].toggle->setBounds (c.withSizeKeepingCentre (36, 30));
     }
+    { auto s = strip.reduced (12, 6); feedback.setBounds (s.removeFromLeft (140)); s.removeFromLeft (16); glow = s.removeFromRight (juce::jmin (150, s.getWidth() / 5)); s.removeFromRight (16); distance.labelWidth = amount.labelWidth = 66; distance.setBounds (s.removeFromLeft ((s.getWidth() - 18) / 2)); s.removeFromLeft (18); amount.setBounds (s); }
     clothTexture = {};
 }
 void AmpPage::paint (juce::Graphics& g)
@@ -301,6 +308,10 @@ void AmpPage::paint (juce::Graphics& g)
         g.setFont (theme::font (16, 600)); g.setColour (theme::chalk);
         for (auto& c : controls) { auto b = (c.knob ? c.knob->getBounds() : c.toggle->getBounds()); auto t = juce::Rectangle<int> (150, 20).withCentre ({ b.getCentreX(), 0 }); const int base = controls.size() > 8 ? b.getBottom() + 11 : panel.getBottom() - 25; g.drawText (c.name, t.withCentre ({ b.getCentreX(), base }), juce::Justification::centred, true); }
         if (controls.empty()) { g.setColour (theme::chalkDim); g.setFont (theme::font (16)); g.drawText ("No panel controls yet. Give a pot or switch a knob name on the Circuit page and it appears here.", panel, juce::Justification::centred); }
+    }
+    {   // amp feedback, and how strongly it rings
+        g.setColour (theme::enamelHi); g.fillRoundedRectangle (strip.toFloat(), 4); auto m = glow.toFloat().withSizeKeepingCentre ((float) glow.getWidth(), 8); g.setColour (theme::enamelLo); g.fillRoundedRectangle (m, 3);
+        if (const float v = juce::jlimit (0.0f, 1.0f, proc.feedbackNow.load()); v > 0.01f) { g.setColour (theme::jewel); g.fillRoundedRectangle (m.withWidth (juce::jmax (6.0f, m.getWidth() * v)), 3); }
     }
     // grille cloth
     if (clothTexture.isNull() && ! cloth.isEmpty())

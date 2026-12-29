@@ -70,6 +70,9 @@ public:
     bool stereo() const { return outRight >= 0; }          // two power amps, each with its own speaker
     double right() const noexcept { return lastRight; }    // after process(): the second output
     void setControl (int index, double value01) noexcept;
+    /** Of a drawing made ready by plugIn(): what the guitar puts in series with the input. applyControls() then makes it so. */
+    void setSourceOhms (double ohms) noexcept { if (guitarSource >= 0 && ohms != guitarOhms) { guitarOhms = ohms; controlsDirty = true; } }
+    double inputAmps (double inputVolts) const noexcept;   // after process (inputVolts): what the circuit drew from the guitar
     void applyControls() noexcept;                         // recomputes the reduced matrices if any control moved
     const std::vector<ControlInfo>& controls() const { return controlInfos; }
 
@@ -137,6 +140,7 @@ private:
     std::vector<ControlInfo> controlInfos;
     std::vector<double> controlValues;
     bool controlsDirty = true, hasOpAmp = false;
+    int guitarSource = -1, guitarNode = 0; double guitarOhms = 0, inputOhms = 0; std::vector<double> guitarRow;      // guitarRow: the input's voltage per unit injection
     int outNode = 0, outRight = -1; double fullScale = 20, lastRight = 0;
 
     int nNodes = 0, nTotal = 0, nn = 0, ns = 0, nu = 0, nv = 0, no = 0, nRows = 0, nCols = 0, stride = 0, nStride = 0;

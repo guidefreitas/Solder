@@ -4,6 +4,7 @@
 #include "../core/Units.h"
 #include "../core/Variation.h"
 #include "../core/RoomSim.h"
+#include "../core/HeadSim.h"
 #include "../core/SpeakerLoad.h"
 #include "../app/SignalGenerator.h"
 #include <clocale>
@@ -11,6 +12,7 @@
 #include <locale>
 #include <complex>
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <sstream>
 #include <random>
@@ -27,12 +29,17 @@ static void setTogether (Circuit& c, int k, double x)
     for (int j = 0; j < (int) all.size(); ++j) if (j == k || (! one.label.empty() && all[(size_t) j].label == one.label && all[(size_t) j].isSwitch == one.isSwitch)) c.setControl (j, x);
 }
 
-int main()
+// With "2 3" as arguments, only the second of three parts runs, so that all three can run at once. No arguments: everything
+static int section = 0, onlyPart = 1, ofParts = 1;
+static bool mine() { return section++ % ofParts == onlyPart - 1; }
+int main (int argc, char** argv)
 {
+    if (argc == 3) { onlyPart = std::atoi (argv[1]); ofParts = std::atoi (argv[2]); if (onlyPart < 1 || onlyPart > ofParts) { std::puts ("usage: solder_tests [part parts]"); return 1; } }
     auto P = [] (const char* s) { double v = -1; return parseValue (s, v) ? v : -999; };
-    CHECK (std::abs (P ("4k7") - 4700) < 1e-9, "4k7"); CHECK (std::abs (P ("100k") - 1e5) < 1e-6, "100k"); CHECK (std::abs (P ("0.022u") / 22e-9 - 1) < 1e-9, "0.022u"); CHECK (std::abs (P ("250pF") / 250e-12 - 1) < 1e-9, "250pF"); CHECK (P ("1M") == 1e6 && P ("2.2meg") == 2.2e6, "M"); CHECK (std::abs (P ("10m") - 0.01) < 1e-12, "m"); CHECK (std::abs (P ("4.7 k\xce\xa9") - 4700) < 1e-9, "ohm sign"); CHECK (std::abs (P ("22\xc2\xb5") / 22e-6 - 1) < 1e-9, "micro"); CHECK (P ("abc") == -999 && P ("") == -999, "junk"); CHECK (std::abs (P ("2u2") / 2.2e-6 - 1) < 1e-9, "2u2");
+    if (mine()) { CHECK (std::abs (P ("4k7") - 4700) < 1e-9, "4k7"); CHECK (std::abs (P ("100k") - 1e5) < 1e-6, "100k"); CHECK (std::abs (P ("0.022u") / 22e-9 - 1) < 1e-9, "0.022u"); CHECK (std::abs (P ("250pF") / 250e-12 - 1) < 1e-9, "250pF"); CHECK (P ("1M") == 1e6 && P ("2.2meg") == 2.2e6, "M"); CHECK (std::abs (P ("10m") - 0.01) < 1e-12, "m"); CHECK (std::abs (P ("4.7 k\xce\xa9") - 4700) < 1e-9, "ohm sign"); CHECK (std::abs (P ("22\xc2\xb5") / 22e-6 - 1) < 1e-9, "micro"); CHECK (P ("abc") == -999 && P ("") == -999, "junk"); CHECK (std::abs (P ("2u2") / 2.2e-6 - 1) < 1e-9, "2u2"); }
 
     // A program set to a language with a decimal comma reads and writes the same circuits
+    if (mine())
     {
         const std::string was = std::setlocale (LC_ALL, nullptr); auto s = load ("04 Marshall JCM800 2203.solder"); s.unit = { 7, 8, 8, true }; const auto text = s.toText(), unit = applyUnit (s).toText(), spice = exportSpice (s, {}); bool found = false;
         for (auto* l : { "pt_BR.UTF-8", "de_DE.UTF-8", "fr_FR.UTF-8", "Portuguese_Brazil.1252", "German_Germany.1252" })
@@ -51,6 +58,7 @@ int main()
     for (int w = 0; w < SignalGenerator::numWaves; ++w)
         for (double hz : { 82.4, 440.0, 3001.0 })
         {
+            if (! mine()) continue;
             SignalGenerator g; g.prepare (48000); g.wave = w; g.frequency = (float) hz; g.peak = 0.5f; g.running = true;
             std::vector<float> x (48000 * 2); g.process (x.data(), (int) x.size());
             double pk = 0, mean = 0; int up = 0; for (size_t i = 48000; i < x.size(); ++i) { pk = std::max (pk, (double) std::abs (x[i])); mean += x[i] / 48000; up += x[i-1] < 0 && x[i] >= 0; }
@@ -71,6 +79,7 @@ int main()
     // Matched output tubes are solved once per group. Breaking the match by one part in 10^10 forces the full solve: same sound?
     for (auto* f : { "04 Marshall JCM800 2203.solder", "05 Vox AC30 Top Boost.solder", "06 Fender Twin 5F8-A.solder" })
     {
+        if (! mine()) continue;
         auto s = load (f), q = s; for (auto& p : q.parts) if (p.name == "R33" && p.get ("value") == "5.6k") p.params["value"] = "5600.0000006"; else if (p.name == "R27" && p.get ("value") == "1.5k") p.params["value"] = "1500.0000002"; else if (p.name == "R28" && p.get ("value") == "470") p.params["value"] = "470.00000005";
         std::vector<Diagnostic> d; auto a = Circuit::build (s, d), b = Circuit::build (q, d); CHECK (a && b && a->numPorts() <= b->numPorts() - 3, "%s: matched tubes weren't grouped", f); if (! a || ! b) continue;
         for (auto* c : { a.get(), b.get() }) { c->prepare (96000); c->warmUp(); }
@@ -79,6 +88,7 @@ int main()
     }
 
     // One particular amp: repeatable, inside tolerance, saved with the file, and still playing when everything is loose and old
+    if (mine())
     {
         auto s = load ("04 Marshall JCM800 2203.solder"); std::vector<Change> ch, ch2; const auto text = s.toText();
         CHECK (applyUnit (s, &ch).toText() == text && ch.empty(), "a unit with no tolerance or wear isn't the drawing");
@@ -91,6 +101,7 @@ int main()
     }
     for (auto* f : { "01 Fender Princeton AA964.solder", "02 Fender Princeton Reverb AA1164.solder", "03 Fender Champ 5F1.solder", "04 Marshall JCM800 2203.solder", "05 Vox AC30 Top Boost.solder", "06 Fender Twin 5F8-A.solder", "07 Marshall 1959 Slash SIR 34-36.solder", "09 Fender 65 Deluxe Reverb AB763.solder", "10 Vox AC4.solder", "11 Mesa Boogie Mark IIC+.solder", "12 Soldano SLO-100.solder", "13 Fender Bassman 5F6-A.solder", "14 Marshall JTM45.solder", "15 Marshall 1987 50 W Plexi.solder", "16 Hiwatt DR103.solder", "17 Orange OR120.solder", "18 Peavey 5150.solder", "19 Fender Twin Reverb AB763.solder", "20 Matchless DC-30.solder", "21 Mesa Boogie Dual Rectifier.solder", "22 Roland JC-120.solder", "24 Fender Tweed Deluxe 5E3.solder", "25 Fender Blues Junior.solder", "26 Ampeg SVT.solder", "27 Marshall Silver Jubilee 2555.solder", "28 Laney Supergroup LA100BL.solder", "29 Sunn Model T.solder" })
     {
+        if (! mine()) continue;
         const auto s = load (f); const auto ref = testPhrase (s); std::string line;
         for (auto un : { Unit { 1, 5, 0, true }, Unit { 2, 5, 0, true }, Unit { 3, 10, 10, true }, Unit { 4, 0, 10, true } })
         {
@@ -106,6 +117,7 @@ int main()
         "30 Dumble Overdrive Special.solder", "31 Trainwreck Express.solder", "32 Bogner Ecstasy.solder", "33 Diezel VH4.solder", "34 Fender Super Reverb AB763.solder", "35 Vox AC15.solder", "36 Friedman BE-100.solder", "37 Supro Thunderbolt S6420.solder", "38 Two-Rock Signature 83.solder" };
     for (auto* f : files)
     {
+        if (! mine()) continue;
         auto s = load (f); Schematic t; std::string e; CHECK (Schematic::fromText (s.toText(), t, e) && t.toText() == s.toText(), "round trip %s", f);
         std::vector<Diagnostic> d; auto c = Circuit::build (s, d); CHECK (c != nullptr, "build %s", f); for (auto& x : d) CHECK (false, "%s %s: %s", f, x.part.c_str(), x.message.c_str()); if (! c) continue;
         c->prepare (96000); c->warmUp(); CHECK (c->failedSamples() == 0, "warm-up failures %s", f);
@@ -125,6 +137,7 @@ int main()
         CHECK (c->failedSamples() - before < 400, "%s: %ld unsolved torture samples", f, c->failedSamples() - before);
         std::printf ("%-46s hot input: peak %5.1f V, %.2f Newton steps/sample | torture: peak %5.1f V, %ld of 384000 samples unsolved\n", f, hot, hotIt, pk, c->failedSamples() - before);
     }
+    if (mine())
     {   // The op-amp: closed-loop bandwidth, slew rate and rails follow the datasheet numbers it's given
         auto build = [&] (const char* model, const char* rf, const char* rg)
         {
@@ -144,6 +157,7 @@ int main()
     }
     for (auto* f : { "01 Tube Screamer TS-808.solder", "02 Boss SD-1 Super Overdrive.solder", "03 ProCo RAT.solder", "04 Fuzz Face.solder", "05 Starter pedal.solder", "06 Klon Centaur.solder", "07 Nobels ODR-Mini 2.solder", "08 Dallas Rangemaster.solder", "09 SoloDallas Schaffer Replica.solder", "10 Boss NS-2 Noise Suppressor.solder" })
     {
+        if (! mine()) continue;
         auto s = loadFrom (PEDAL_DIR, f); CHECK (s.pedal, "%s isn't marked as a pedal", f); Schematic t; std::string e; CHECK (Schematic::fromText (s.toText(), t, e) && t.toText() == s.toText() && t.pedal, "round trip %s", f);
         std::vector<Diagnostic> d; auto c = Circuit::build (s, d); CHECK (c != nullptr, "build %s", f); for (auto& x : d) CHECK (false, "%s %s: %s", f, x.part.c_str(), x.message.c_str()); if (! c) continue; CHECK (c->controls().size() <= 8, "%s has too many knobs", f);
         c->prepare (96000); c->warmUp(); std::mt19937 r (3); std::uniform_real_distribution<double> u (0, 1); double pk = 0, z = 0; bool finite = true;
@@ -154,10 +168,12 @@ int main()
         std::printf ("%-46s hot input: peak %.2f V, %.2f Newton steps/sample | torture: %ld unsolved\n", f, pk, c->averageIterations(), c->failedSamples() - before);
         for (int n = 1; n <= 6; ++n) { auto q = s; q.unit = { n, 10, 10, true }; d.clear(); auto w = Circuit::build (applyUnit (q), d); CHECK (w != nullptr, "%s worn unit", f); if (! w) continue; w->prepare (96000); w->warmUp(); bool ok = true; for (int i = 0; i < 9600; ++i) ok &= std::isfinite (w->process (0.2 * std::sin (i * 0.02))); CHECK (ok && w->failedSamples() == 0, "%s unit %d: %ld unsolved", f, n, w->failedSamples()); }
     }
+    if (mine())
     {   // Fuzz Face bias: published targets are -0.5 to -0.7 V on Q1's collector and about -4.5 V on Q2's
         auto s = loadFrom (PEDAL_DIR, "04 Fuzz Face.solder"); std::vector<Diagnostic> d; auto c = Circuit::build (s, d); c->prepare (96000); c->warmUp(); auto v = dc (*c); auto at = [&] (const char* p) { return v[std::to_string (c->netlist().pinNet[(size_t) s.findPart (p)][0])]; };
         std::printf ("  Fuzz Face bias: Q1 %.2f V, Q2 %.2f V\n", at ("Q1"), at ("Q2")); CHECK (at ("Q1") < -0.5 && at ("Q1") > -0.75, "Q1 bias %g", at ("Q1")); CHECK (std::abs (at ("Q2") + 4.5) < 0.6, "Q2 bias %g", at ("Q2"));
     }
+    if (mine())
     {   // What each of these pedals is known for
         auto open = [&] (const char* f, Schematic& s) { s = loadFrom (PEDAL_DIR, f); std::vector<Diagnostic> d; auto c = Circuit::build (s, d); c->prepare (96000); c->warmUp(); return c; };
         auto set = [] (Circuit& c, const char* n, double x) { int hit = 0; for (size_t k = 0; k < c.controls().size(); ++k) if (c.controls()[k].label == n) { c.setControl ((int) k, x); ++hit; } CHECK (hit > 0, "no knob called %s", n); c.applyControls(); };
@@ -180,6 +196,7 @@ int main()
         std::printf ("  NS-2: %.1f dB open at 1 kHz, %.1f dB at 8 kHz; closes by 20 dB within %.1f s with Decay at 0, %.1f s at 10\n", open1, high, closed[0], closed[1]); CHECK (std::abs (open1) < 1 && std::abs (high) < 1 && closed[0] < 1 && closed[1] > 2, "NS-2: %g and %g dB, %g and %g s", open1, high, closed[0], closed[1]);
         for (double th : { 0.2, 0.9 }) { auto b = open ("10 Boss NS-2 Noise Suppressor.solder", s); set (*b, "Threshold", th); set (*b, "Decay", 0); gain (*b, 1000, 0.001); gain (*b, 1000, 0.001); const double g = gain (*b, 1000, 0.001); CHECK (th < 0.5 ? std::abs (g) < 1 : g < -10, "NS-2 with Threshold at %g: %g dB on 1 mV", th * 10, g); }
     }
+    if (mine())
     {   // The volume chip on its own, wired as in Mitsubishi's M5207L01 data sheet: 10k in, 20k out gives 100 % at 1 V, 50 % halfway and next to nothing at 0 V. A zener holds its voltage
         auto run = [] (const std::string& text) { Schematic q; std::string e; CHECK (Schematic::fromText ("solder 1\ntitle t\n" + text, q, e), "%s", e.c_str()); std::vector<Diagnostic> d; auto c = Circuit::build (q, d); CHECK (c != nullptr, "test circuit"); for (auto& x : d) std::printf ("   %s %s\n", x.part.c_str(), x.message.c_str()); if (c) { c->prepare (96000); c->warmUp (0.5); } return c; };
         for (auto [vc, want] : { std::pair { 1.0, 1.0 }, { 0.52, 0.5 }, { 0.0, 0.0 } })
@@ -190,6 +207,7 @@ int main()
         auto z = run ("part IN J1 0 0 r0 rs=1\npart R R1 6 0 r0 value=1.4k\npart D D1 10 2 r3 model=RD3.0E\npart GND G1 10 4 r0\npart OUT OUT1 14 0 r0 fs=20\nwire 2 0 4 0\nwire 8 0 12 0\n");
         if (z) { double up = 0, down = 0; for (int i = 0; i < 200; ++i) up = z->process (10); for (int i = 0; i < 200; ++i) down = z->process (-10); CHECK (std::abs (up - 3) < 0.03 && down < -0.6 && down > -0.8, "zener: %g and %g V", up, down); }
     }
+    if (mine())
     {   // Fender's AA964 chart: values are specified +/-20 %; hold the model to 12 %
         auto s = load (files[0]); std::vector<Diagnostic> d; auto c = Circuit::build (s, d); c->prepare (96000); c->warmUp(); auto v = dc (*c);
         struct { const char* part; int pin; double volts; } chart[] = { {"V1A",0,190},{"V1A",2,1.5},{"V1B",0,190},{"V1B",2,1.5},{"V2B",0,220},{"V2B",2,65},{"V3",0,420},{"V3",3,415},{"V4",0,420},{"V3",1,-34},{"V2A",0,260},{"V2A",2,2.4},{"C20",0,420},{"C21",0,415},{"C23",0,290} };
@@ -200,6 +218,7 @@ int main()
         double lo = 1e9, hi = -1e9, prev = 0; int cross = 0; for (int i = 0; i < 96000 * 4; ++i) { c->process (0); const double x = c->probe (g); lo = std::min (lo, x); hi = std::max (hi, x); if (i && prev < -36 && x >= -36) ++cross; prev = x; }
         std::printf ("  tremolo: 6V6 bias swings %.1f to %.1f V, %.1f Hz\n", lo, hi, cross / 4.0); CHECK (hi - lo > 5 && cross / 4.0 > 2 && cross / 4.0 < 15, "tremolo");
     }
+    if (mine())
     {   // Fender's AB763 chart for the Deluxe Reverb. The tremolo tube's voltages are read with the tremolo running.
         auto s = load ("09 Fender 65 Deluxe Reverb AB763.solder"); std::vector<Diagnostic> d; auto c = Circuit::build (s, d);
         auto set = [&] (const char* name, double x) { for (size_t k = 0; k < c->controls().size(); ++k) if (c->controls()[k].label == name) c->setControl ((int) k, x); };
@@ -215,6 +234,7 @@ int main()
         auto level = [&] { double e = 0; for (int i = 0; i < 9600; ++i) { const double y = c->process (0.01 * std::sin (2 * pi * 1000 * i / fs)); if (i >= 4800) e += y * y; } return 10 * std::log10 (e / 4800); };
         set ("Volume", 0); set ("Normal volume", 0.5); c->applyControls(); const double off = level(); set ("Normal channel", 1); c->applyControls(); level(); const double on = level(); CHECK (on > off + 25, "normal channel: %.1f dB on, %.1f dB off", on, off);
     }
+    if (mine())
     {   // Vox AC4: the voltages printed on drawing V-1-1. C2, the 270 V supply, is what T1 was set by; the rest follow from the circuit
         auto s = load ("10 Vox AC4.solder"); std::vector<Diagnostic> d; auto c = Circuit::build (s, d); c->prepare (96000); c->warmUp(); auto v = dc (*c);
         struct { const char* part; int pin; double volts; } chart[] = { {"C2",0,270},{"C5",0,260},{"V2",0,215},{"V2",2,2.7},{"V4",2,8.5},{"V3B",0,155},{"V3B",2,1.7} };
@@ -226,6 +246,7 @@ int main()
         double hz = 0; for (double sp : { 0.0, 0.5, 1.0 }) { knob ("Speed", sp); const double w = swing (hz); std::printf ("  AC4 vibrato, speed %2.0f: EF86 cathode swings %.2f V at %.1f Hz\n", sp * 10, w, hz); CHECK (w > 0.3 && hz > 1.5 && hz < 15, "AC4 vibrato at speed %g: %g V, %g Hz", sp, w, hz); }
         knob ("Vibrato", 0); CHECK (swing (hz) < 0.05, "AC4 vibrato doesn't stop");
     }
+    if (mine())
     {   // Mark IIC+: bias from the drawing, a lead channel with far more gain than rhythm, and an equalizer that's flat in the middle
         auto s = load ("11 Mesa Boogie Mark IIC+.solder"); std::vector<Diagnostic> d; auto c = Circuit::build (s, d); auto pin = [&] (const char* p, int i) { return c->netlist().pinNet[(size_t) s.findPart (p)][(size_t) i]; };
         auto set = [&] (const char* n, double x) { for (size_t k = 0; k < c->controls().size(); ++k) if (c->controls()[k].label == n) c->setControl ((int) k, x); };
@@ -236,6 +257,7 @@ int main()
         set ("750 Hz", 1); c->applyControls(); const double up = level (725, out) - level (725, in); set ("750 Hz", 0); c->applyControls(); const double down = level (725, out) - level (725, in); CHECK (up > 11 && up < 16 && std::abs (up + down) < 0.5, "IIC+ 750 Hz slider: %g and %g dB", up, down);
         std::printf ("  Mark IIC+: bias %.1f V, lead %+.0f dB over rhythm, 750 Hz slider %+.1f / %+.1f dB\n", bias, lead - rhythm, up, down);
     }
+    if (mine())
     {   // Silver Jubilee, Laney Supergroup and Sunn Model T
         struct Amp { Schematic s; std::unique_ptr<Circuit> c; }; auto open = [] (const char* f) { Amp a { load (f), {} }; std::vector<Diagnostic> d; a.c = Circuit::build (a.s, d); a.c->prepare (96000); a.c->warmUp(); return a; };
         auto pin = [] (Amp& a, const char* p, int i) { return a.c->netlist().pinNet[(size_t) a.s.findPart (p)][(size_t) i]; };
@@ -256,11 +278,13 @@ int main()
         const auto plate = tone (m, 440, 0.02, pin (m, "T1", 4)).first, tap = tone (m, 440, 0.02, pin (m, "T1", 3)).first; const double share = std::real (tap / plate); CHECK (std::abs (share - 0.4) < 0.03, "Model T screens follow %g of the plates", share); const double mp = fb (m, "Presence", 6000); CHECK (mp > 5, "Model T presence adds %g dB", mp);
         std::printf ("  idle: 2555 %.1f W, Laney %.1f W, Model T %.1f W a tube | 2555 lead %+.0f dB over rhythm, low power %+.1f dB | presence %+.1f and %+.1f dB | screens at %.2f of the plates\n", jw, lw, mw, lead - rhythm, low - full, lp, mp, share);
     }
+    if (mine())
     {   // Bucket brigade: a steady clock voltage gives the delay it's set to, and a moving one shifts the pitch
         BucketClock k; k.v1 = 3; k.d1 = 7e-3; k.v2 = 9; k.d2 = 3e-3; k.shortest = 1e-3; k.longest = 9e-3;
         for (double v : { 3.0, 6.0, 9.0 }) { BucketBrigade b; b.prepare (96000, k, 10); int at = -1; double top = 0; for (int i = 0; i < 4800; ++i) { const double y = b.process (std::exp (-0.5 * std::pow ((i - 1000) / 8.0, 2)), v); if (y > top) { top = y; at = i; } } const double ms = (at - 1000) / 96.0; CHECK (std::abs (ms - k.delay (v) * 1000) < 0.03 && top > 0.98, "bucket brigade at %g V: %g ms, wanted %g, peak %g", v, ms, k.delay (v) * 1000, top); }
         BucketBrigade b; b.prepare (96000, k, 10); int up = 0; double last = 0; for (int i = 0; i < 96000; ++i) { const double y = b.process (0.5 * std::sin (6.283185307179586 * 1000 * i / 96000), 3 + 6.0 * i / 96000); if (i >= 24000 && i < 72000) up += last < 0 && y >= 0; last = y; } CHECK (std::abs (up / 0.5 - 1004) < 3, "bucket brigade: a delay shrinking by 4 ms a second turns 1000 Hz into %g", up / 0.5);
     }
+    if (mine())
     {   // JC-120: two outputs that match until the chorus is on, then a dry left and a right that arrives late by a slowly moving time
         auto s = load ("22 Roland JC-120.solder"); std::vector<Diagnostic> d; auto c = Circuit::build (s, d); CHECK (s.stereo() && c->stereo(), "JC-120 isn't stereo");
         auto set = [&] (const char* n, double x) { for (size_t k = 0; k < c->controls().size(); ++k) if (c->controls()[k].label == n) c->setControl ((int) k, x); };
@@ -277,9 +301,11 @@ int main()
         double thd = 0, loud = 0; const double half = drive (0.2, thd); drive (0.6, loud); CHECK (half > 20 && thd < 1 && loud > 5, "JC-120: %g W at %g%%, then %g%%", half, thd, loud);
         std::printf ("  JC-120: chorus moves by %.1f ms at %.2f Hz; %.0f W per speaker at %.2f%% distortion\n", *hi - *lo, hz, half, thd);
     }
+    if (mine())
     {   // A stereo amp's speakers heard one side at a time add up to the whole cabinet
         for (int preset : { 1, 2, 3 }) { const CabinetModel c (cabinetPresets()[(size_t) preset].spec, 48000, 2048); const MicPlacement q { 0, { -0.1, 0.02, 0.05 }, 10 }; const auto all = c.micSignal (q, 0), l = c.micSignal (q, 0, -1), r = c.micSignal (q, 0, 1); double e = 0, w = 0; for (size_t i = 0; i < all.size(); ++i) { e += std::norm (all[i] - l[i] - r[i]); w += std::norm (all[i]); } CHECK (e < 1e-20 * w, "%s: left and right don't add up", cabinetPresets()[(size_t) preset].name); }
     }
+    if (mine())
     {   // Soldano SLO-100: the voltages on the drawing, and at ampbooks.com for the preamp plates (plate to cathode plus bias)
         auto s = load ("12 Soldano SLO-100.solder"); std::vector<Diagnostic> d; auto c = Circuit::build (s, d); auto pin = [&] (const char* p, int i) { return c->netlist().pinNet[(size_t) s.findPart (p)][(size_t) i]; };
         c->prepare (96000); c->warmUp(); auto v = dc (*c); std::printf ("  SLO-100");
@@ -296,6 +322,7 @@ int main()
         set ("Depth", 0); const double lo = level (80, out); set ("Depth", 1); const double depth = level (80, out) - lo; set ("Presence", 0); const double hi = level (5000, out); set ("Presence", 1); const double pres = level (5000, out) - hi; CHECK (depth > 2 && depth < 15 && pres > 2 && pres < 15, "SLO-100 depth %g dB, presence %g dB", depth, pres);
         std::printf ("\n  SLO-100: overdrive %+.0f dB and crunch %+.0f dB over clean, depth %+.1f dB at 80 Hz, presence %+.1f dB at 5 kHz\n", od - clean, crunch - clean, depth, pres);
     }
+    if (mine())
     {   // Bassman and its British relatives: voltages printed on the drawings (Fender allows 20 %), and feedback that really is negative
         struct Reading { const char* part; int pin; double volts, within; }; struct Amp { const char* file; const char* feedback; std::vector<Reading> chart; };
         const Amp amps[] = {
@@ -317,6 +344,7 @@ int main()
             std::printf ("  %.8s feedback takes off %.1f dB\n", a.file + 3, level[1] - level[0]); CHECK (level[1] - level[0] > 2 && level[1] - level[0] < 40, "%s: feedback changes the gain by %g dB", a.file, level[0] - level[1]);
         }
     }
+    if (mine())
     {   // The 2203ZW: 6550s that idle at a sane power and hit the data sheet's currents, on negative feedback, with everything but the listed parts as in the 2203
         auto stock = load ("04 Marshall JCM800 2203.solder"), s = load ("23 Marshall JCM800 2203 Zakk Wylde.solder"); std::string changed; CHECK (s.parts.size() == stock.parts.size() && s.wires.size() == stock.wires.size(), "2203ZW and 2203 drawings differ");
         for (size_t i = 0; i < std::min (s.parts.size(), stock.parts.size()); ++i) { auto a = s.parts[i].params, b = stock.parts[i].params; a.erase ("set"); b.erase ("set"); if (a != b) changed += s.parts[i].name + " "; } CHECK (changed == "R24 R25 V4 V5 V6 V7 LS1 OUT1 R30 ", "2203ZW changes %s", changed.c_str());
@@ -332,6 +360,7 @@ int main()
             for (auto& p : { std::array<double, 4> { 250, 250, -14, 140 }, { 400, 225, -16.5, 87 }, { 400, 270, -23, 85 }, { 450, 310, -29.5, 75 }, { 600, 300, -32.5, 50 } })
             { const double kp = m->get ("kp"), e = p[1] / kp * std::log1p (std::exp (kp * (1 / m->get ("mu") + p[2] / p[1]))), ip = 2000 * std::pow (e, m->get ("ex")) / m->get ("kg1") * std::atan (p[0] / m->get ("kvb")) * (1 + m->get ("lam") * p[0]); CHECK (std::abs (ip / p[3] - 1) < 0.05, "6550 at %g/%g/%g V draws %g mA, data sheet %g", p[0], p[1], p[2], ip, p[3]); }
     }
+    if (mine())
     {   // Rotary switch: the Orange's F.A.C. must take out more bass at each of its six positions, and the setting is saved with the amp
         auto s = load ("17 Orange OR120.solder"); std::vector<Diagnostic> d; auto c = Circuit::build (s, d); std::vector<int> fac; for (size_t k = 0; k < c->controls().size(); ++k) if (c->controls()[k].label == "F.A.C.") { fac.push_back ((int) k); CHECK (c->controls()[k].steps == 6 && c->controls()[k].defaultValue == 0, "F.A.C. contact set-up"); } CHECK (fac.size() == 5, "F.A.C. has %d contacts", (int) fac.size());
         auto level = [] (Circuit& a, double hz) { double e = 0; for (int i = 0; i < 28800; ++i) { const double y = a.process (0.001 * std::sin (6.283185307179586 * hz * i / 96000)); if (i >= 19200) e += y * y; } return 10 * std::log10 (e / 9600); };
@@ -339,6 +368,7 @@ int main()
         for (auto& p : s.parts) if (p.get ("knob") == "F.A.C.") p.params["pos"] = "6"; Schematic r; std::string e; CHECK (Schematic::fromText (s.toText(), r, e), "%s", e.c_str()); auto b = Circuit::build (r, d); b->prepare (96000); b->warmUp(); CHECK (std::abs (level (*b, 100) - last) < 0.2, "saved F.A.C. position isn't used");
         Part plain; plain.type = PartType::Switch; CHECK (SwitchSetting (plain).steps == 2 && SwitchSetting (plain).threshold == 0.5 && SwitchSetting (plain).value == 0, "plain switch"); plain.params["set"] = "closed"; CHECK (SwitchSetting (plain).value == 1, "closed switch");
     }
+    if (mine())
     {   // The amps from the 5150 on: voltages from the drawings (5150: plate and bias as owners measure them), and what their channel and mode switches do
         struct Q { const char* part; int pin; double volts; }; struct Amp { const char *file, *what, *feedback; double tolerance; std::vector<Q> chart; };
         const std::vector<Amp> amps { { "18 Peavey 5150.solder", "5150", "R56", 0.05, { {"V5",0,487},{"V5",1,-55} } },
@@ -430,6 +460,7 @@ int main()
             }
         }
     }
+    if (mine())
     {   // Tweed Deluxe, Blues Junior and SVT: published voltages, feedback that is negative, and what makes each of them itself
         struct Q { const char* part; int pin; double volts, within; }; struct Amp { const char *file, *what, *feedback, *mains; double watts; std::vector<Q> chart; };
         const std::vector<Amp> amps {     // watts: the most an output tube may idle at. The Blues Junior's bias on the drawing runs its EL84s hot
@@ -474,6 +505,7 @@ int main()
             for (auto& p : { std::array<double, 3> { 250, -10.5, 11.5 }, { 223, -5, 31.4 }, { 282, -10, 20 }, { 384.6, -15, 24.2 }, { 445, -20, 19 } })
             { const double kp = m->get ("kp"), e = p[0] / kp * std::log1p (std::exp (kp * (1 / m->get ("mu") + (p[1] + m->get ("vct")) / std::sqrt (m->get ("kvb") + p[0] * p[0])))), ip = 2000 * std::pow (e, m->get ("ex")) / m->get ("kg1"); CHECK (std::abs (ip / p[2] - 1) < 0.05, "12BH7 at %g/%g V draws %g mA, data sheet %g", p[0], p[1], ip, p[2]); }
     }
+    if (mine())
     {   // Every part type builds with its defaults, and bad input is reported rather than simulated
         for (int t = 0; t < (int) PartType::NumTypes; ++t)
         {
@@ -485,10 +517,12 @@ int main()
         s = load (files[0]); s.parts[(size_t) s.findPart ("V1A")].params["tweak"] = "zz=3"; d.clear(); CHECK (Circuit::build (s, d) == nullptr, "bad tweak"); Schematic empty; d.clear(); CHECK (Circuit::build (empty, d) == nullptr && d.size() == 2, "empty");
         std::string e; Schematic q; CHECK (! Schematic::fromText ("hello", q, e), "not an amp file"); CHECK (! Schematic::fromText ("solder 1\npart Q x 0 0 r0", q, e), "bad part"); CHECK (exportSpice (load (files[1]), {}).size() > 2000, "export");
     }
+    if (mine())
     {   // Random damage: delete parts at random; it may sound awful but must stay finite
         std::mt19937 r (9); int built = 0; for (int k = 0; k < 40; ++k) { auto s = load (files[k & 1]); for (int j = 0; j < 6; ++j) s.parts.erase (s.parts.begin() + (long) (r() % s.parts.size())); std::vector<Diagnostic> d; auto c = Circuit::build (s, d); if (! c) continue; ++built; c->prepare (96000); c->warmUp (2); bool ok = true; double pk = 0; for (int i = 0; i < 20000; ++i) { const double y = c->process (0.5 * std::sin (i * 0.02)); ok = ok && std::isfinite (y); pk = std::max (pk, std::abs (y)); } CHECK (ok, "damage %d", k); if (c->failedSamples() > 100) std::printf ("  note: damaged circuit %d had %ld unsolved samples\n", k, c->failedSamples()); }
         std::printf ("  %d randomly damaged circuits simulated\n", built);
     }
+    if (mine())
     {   // Cabinet acoustics, against textbook results
         const double sr = 48000; const int N = 8192; const double hz = sr / N; auto level = [&] (const std::vector<Cpx>& x, double f0, double f1) { double e = 0; int n = 0; for (int k = (int) (f0 / hz); k <= (int) (f1 / hz); ++k) { e += std::norm (x[(size_t) k]); ++n; } return 10 * std::log10 (e / n); };
         Fourier fft (1024); std::vector<Cpx> x (1024); std::mt19937 r (3); for (auto& v : x) v = { (double) (r() % 1000) / 500 - 1, 0 }; auto y = x; fft.run (y, false); fft.run (y, true); double worst = 0; for (size_t i = 0; i < x.size(); ++i) worst = std::max (worst, std::abs (x[i] - y[i])); CHECK (worst < 1e-10, "FFT round trip %g", worst);
@@ -515,6 +549,7 @@ int main()
         }
         for (int s = 0; s < (int) speakerModels().size(); ++s) for (int n = 1; n <= CabinetSpec::maxCount; ++n) { const auto c = CabinetSpec { s, n, 0.1, 0.1, 0.1, 0 }.fitted(); const auto v = c.speakers(); const double rim = speakerModels()[(size_t) s].inches * 0.0127; CHECK ((int) v.size() == c.count && c.count - n == (n > 4 ? n % 2 : 0), "speaker count"); for (size_t i = 0; i < v.size(); ++i) { CHECK (std::abs (v[i].x) + rim < c.width / 2 && std::abs (v[i].y) + rim < c.height / 2, "speaker sticks out"); for (size_t k = 0; k < i; ++k) CHECK ((v[i] - v[k]).length() > 2 * rim, "speakers overlap"); } }
     }
+    if (mine())
     {   // Room: published figures, decay times and echoes that can be worked out by hand
         CHECK (std::abs (airLoss (1000) - 0.00466) < 0.0003 && std::abs (airLoss (4000) - 0.0297) < 0.002 && std::abs (airLoss (8000) - 0.105) < 0.006, "air loss"); const auto wool = panelAbsorption (0.05, 12000), deep = panelAbsorption (0.10, 12000); CHECK (wool[1] < 0.3 && wool[4] > 0.7 && deep[2] > wool[2] + 0.2, "panels");
         const double sr = 48000; const CabinetModel cab (cabinetPresets()[1].spec, sr, 4096); RoomSpec rooms[4]; rooms[1] = { 5, 8, 2.5, 0, 0, 1, 0, 0.05, false, 0 }; rooms[2] = { 4, 5, 2.6, 5, 3, 3, 0.4, 0.1, true, 0.2 }; rooms[3] = { 12, 18, 6, 1, 1, 2, 0.1, 0.05, false, 0.2 };
@@ -543,6 +578,22 @@ int main()
         }
         for (auto& q : { RoomSpec { 1.5, 2, 2, 2, 1, 1, 0, 0.05, false, 0, 1, 1, 0, 0, 8, 3, true }, RoomSpec { 15, 25, 9, 5, 4, 3, 0.8, 0.2, true, 0.8, 0, 0, 1, 1, 0.1, 0, true } }) for (auto& h : roomResponse (q, cab, 44100, 0)) { bool ok = true; for (float v : h) ok = ok && std::isfinite (v); CHECK (ok, "extreme room"); }
     }
+    if (mine())
+    {   // Two ears in the room. The head: published size and shape of the effect
+        const auto l = Head::left ({ -1, 0, 0 }), r = Head::right ({ -1, 0, 0 }), ahead = Head::left ({ 0, 0, 1 }), aheadR = Head::right ({ 0, 0, 1 }); const double apart = (r.late - l.late) * 1e6;
+        CHECK (apart > 600 && apart < 800, "from the side the ears hear it %.0f us apart", apart); CHECK (std::abs (ahead.late - aheadR.late) < 2e-6 && std::abs (ahead.db (4000) - aheadR.db (4000)) < 0.1, "straight ahead both hear the same"); CHECK (l.db (6000) - r.db (6000) > 15 && l.db (300) - r.db (300) < 5 && std::abs (l.db (60)) < 0.5, "the head shades highs, not lows");
+        double worst = 0; auto was = Head::left ({ 0, 0.2, 1 }); for (int a = 1; a <= 360; ++a) { const auto now = Head::left ({ std::sin (a * pi / 180), 0.2, std::cos (a * pi / 180) }); for (double f : { 500.0, 2000.0, 5000.0 }) worst = std::max (worst, std::abs (now.db (f) - was.db (f))); was = now; } CHECK (worst < 3, "smooth from one direction to the next: %.1f dB per degree", worst);
+        CHECK (Head::likeness (50) > 0.95 && std::abs (Head::likeness (1500)) < 0.2, "sound from everywhere");
+        const double sr = 48000; for (int c : { 1, 8, 17 }) for (int big = 0; big < 2; ++big)
+        {
+            const CabinetModel cab (cabinetPresets()[(size_t) c].spec, sr, 4096); RoomSpec room; if (big) room = { 12, 18, 6, 1, 1, 2, 0.1, 0.05, false, 0.2 }; const Listener you { 0.45, 0.5, 1.5, 90 }; const auto at = listenerInRoom (room, cab.spec(), you), box = cabinetInRoom (room, cab.spec()); const double away = (at - box).length();
+            const auto h = earResponse (room, you, cab, sr, 0), a = earResponse (room, you, cab, sr, 0, -1), b = earResponse (room, you, cab, sr, 0, 1); room.micX = at.x / room.width; room.micY = at.y / room.length; room.micHeight = at.z; const auto mic = roomResponse (room, cab, sr, 0);
+            auto energy = [] (const std::vector<float>& x, double from, double to) { double e = 0; for (size_t i = (size_t) std::max (0.0, from); i < x.size() && (double) i < to; ++i) e += (double) x[i] * x[i]; return 10 * std::log10 (e + 1e-30); }; const double t = away / airSpeed * sr;
+            CHECK (h.size() == 2 && energy (h[0], 0, t - 60) < energy (h[0], 0, 1e9) - 35, "nothing arrives before the sound can: %.1f dB", energy (h[0], 0, t - 60) - energy (h[0], 0, 1e9)); CHECK (energy (h[0], t - 40, t + 100) > energy (h[1], t - 40, t + 100) + 4, "the amp is on the left");
+            for (size_t e = 0; e < 2; ++e) { CHECK (std::abs (energy (h[e], t + 3000, 1e9) - energy (mic[0], t + 3000, 1e9)) < 1.0, "the late sound is as loud as at a perfect microphone: %.1f dB off", energy (h[e], t + 3000, 1e9) - energy (mic[0], t + 3000, 1e9)); auto both = a[e]; for (size_t i = 0; i < both.size(); ++i) both[i] += b[e][i]; CHECK (std::abs (energy (both, 0, 1e9) - energy (h[e], 0, 1e9)) < 1.5, "left and right speakers add up to the cabinet: %.1f dB off", energy (both, 0, 1e9) - energy (h[e], 0, 1e9)); }
+        }
+    }
+    if (mine())
     {   // The Mark IIC+ as a preamp and a power amp has to sound like the whole one
         const Schematic m = load ("11 Mesa Boogie Mark IIC+.solder"); const double fs = 96000; std::vector<Diagnostic> dg; Schematic again; std::string err;
         CHECK (canSplit (m), "the Mark IIC+ can be split"); CHECK (Schematic::fromText (m.toText(), again, err) && again.splitSignal == "C66" && again.splitSupply == "R85" && again.toText() == m.toText(), "the cut is saved with the amp");
@@ -572,6 +623,7 @@ int main()
             CHECK (two->failedSamples() == 0, "solver");
         }
     }
+    if (mine())
     {   // The 5150 is cut at a resistor, where the power amp's load on the preamp is passed back
         const Schematic m = load ("18 Peavey 5150.solder"); const double fs = 96000; std::vector<Diagnostic> dg; CHECK (canSplit (m), "the 5150 can be split");
         for (int worn = 0; worn < 2; ++worn)
@@ -583,6 +635,7 @@ int main()
         }
         auto tight = m; tight.parts[(size_t) tight.findPart (m.splitSignal)].params["value"] = "10"; auto c = SplitCircuit::build (tight, true, dg); c->prepare (fs); c->warmUp(); CHECK (! c->isSplit() || ! c->isStable(), "halves that are joined too closely are noticed");
     }
+    if (mine())
     {   // Half the rate has to mean less work in the slowest moments too, or Auto makes dropouts worse. The JC-120's op-amps clip hard here
         double slowest[2] = {}; for (int q = 0; q < 2; ++q)
         {
@@ -595,11 +648,13 @@ int main()
     // One simulation carries on from another of the same drawing. At the same rate that has to be exact, springs and delay chips included
     for (auto* file : { "11 Mesa Boogie Mark IIC+.solder", "09 Fender 65 Deluxe Reverb AB763.solder", "22 Roland JC-120.solder" })
     {
+        if (! mine()) continue;
         const Schematic m = load (file); std::vector<Diagnostic> dg; const double fs = 48000; auto make = [&] (bool split, double rate) { auto c = SplitCircuit::build (m, split, dg); c->prepare (rate); c->warmUp(); return c; };
         auto a = make (false, fs), b = make (false, fs), c = make (true, 2 * fs); auto in = [] (double t) { return 0.2 * std::sin (2 * M_PI * 196 * t) * std::exp (-std::fmod (t, 0.2) * 6); }; int n = 0; for (; n < 14400; ++n) a->process (in (n / fs));
         b->takeOver (*a); double e = 0, s = 0; for (; n < 21600; ++n) { const double x = in (n / fs), y = a->process (x), z = b->process (x); s += y * y; e += (y - z) * (y - z); } CHECK (e < s * 1e-10, "%s: carries on exactly (%.1f dB)", file, 10 * std::log10 (e / s));
         c->takeOver (*a); double top = 0, jump = 0; s = 0; for (int i = 0; i < 9600; ++i) { const double y = c->process (in ((n + 0.5 * i) / fs)); top = std::max (top, std::abs (y)); s += y * y; if (i % 2 == 1) { const double w = a->process (in ((n + (i - 1) / 2) / fs)); jump = std::max (jump, std::abs (w)); } } CHECK (std::isfinite (s) && c->failedSamples() == 0 && top < 1.4 * jump + 1 && top > 0.6 * jump, "%s: at twice the rate, %.1f V against %.1f V", file, top, jump);
     }
+    if (mine())
     {   // The load that a cabinet puts on the amp: the small circuit against the acoustic model, for every speaker in every kind of box
         Schematic s; Part in = s.makePart (PartType::Input, 0, 0), spk = s.makePart (PartType::Speaker, 40, 0), out = s.makePart (PartType::Output, 80, 0); in.params["rs"] = "10"; spk.params["load"] = "cabinet page"; s.parts = { in, spk, out };
         auto tie = [&] (Point p, const char* net) { Part l = s.makePart (PartType::Label, p.x, p.y); l.params["value"] = net; s.parts.push_back (l); }; tie (in.pin (0), "HOT"); tie (spk.pin (0), "HOT"); tie (out.pin (0), "HOT"); tie (spk.pin (1), "0");
@@ -643,6 +698,7 @@ int main()
         auto plain = loaded; plain.parts[1].params["travel"] = "0"; plain.parts[1].params["watts"] = "0"; plain.parts[1].params["rough"] = "0"; auto a = Circuit::build (loaded, dg), b = Circuit::build (plain, dg); CHECK (a->speakers().size() == 1 && b->speakers().empty(), "strain and heat can be left out"); a->prepare (96000); b->prepare (96000); double e = 0, sum = 0; for (int i = 0; i < 48000; ++i) { const double x = 0.01 * std::sin (2 * pi * 110 * i / 96000.0), y = a->process (x), z = b->process (x); e += (y - z) * (y - z); sum += z * z; } CHECK (e < sum * 1e-8, "a quiet speaker isn't linear: %g", std::sqrt (e / sum));
         for (const char* rs : { "0.01", "1meg" }) for (double fs : { 44100.0, 192000.0 }) for (const char* travel : { "0.01", "2" }) { auto x = loaded; x.parts[0].params["rs"] = rs; x.parts[1].params["travel"] = travel; auto c = Circuit::build (x, dg); c->prepare (fs); double top = 0; bool ok = true; for (int i = 0; i < (int) fs; ++i) { const double y = c->process (std::fmod (i * 97 / fs, 1.0) < 0.5 ? 100 : -100); ok = ok && std::isfinite (y); top = std::max (top, std::abs (y)); } CHECK (ok && top < 2000 && c->failedSamples() == 0, "speaker behind %s ohm, travel %s, %g Hz: %g V", rs, travel, fs, top); }
     }
+    if (mine())
     {   // The cone breaking up, against the harmonics that Zollner measured on a Vintage 30 at 10 V (Physics of the Electric Guitar, fig. 11.67, read off by eye)
         Schematic s; Part in = s.makePart (PartType::Input, 0, 0), spk = s.makePart (PartType::Speaker, 40, 0), out = s.makePart (PartType::Output, 80, 0); in.params["rs"] = "0.01"; spk.params["re"] = "7.3"; spk.params["load"] = "cabinet page"; s.parts = { in, spk, out };
         auto tie = [&] (Point p, const char* net) { Part l = s.makePart (PartType::Label, p.x, p.y); l.params["value"] = net; s.parts.push_back (l); }; tie (in.pin (0), "HOT"); tie (spk.pin (0), "HOT"); tie (out.pin (0), "HOT"); tie (spk.pin (1), "0");
@@ -666,6 +722,7 @@ int main()
     // Every amp on its own cabinet, loud, at both rates the app uses: it settles, and a new version or another cabinet takes over mid-note
     for (auto* file : { "04 Marshall JCM800 2203.solder", "05 Vox AC30 Top Boost.solder", "11 Mesa Boogie Mark IIC+.solder", "18 Peavey 5150.solder", "22 Roland JC-120.solder" })
     {
+        if (! mine()) continue;
         const Schematic m = load (file); std::vector<Diagnostic> dg; auto make = [&] (int cab, bool split, double rate) { auto c = SplitCircuit::build (applyCabinet (m, cabinetPresets()[(size_t) cab].spec), split, dg); c->prepare (rate); c->warmUp (4); return c; };
         const double fs = 48000; auto a = make (2, false, fs), b = make (2, false, fs), c = make (8, false, fs), d = make (2, true, 2 * fs); auto in = [] (double t) { return 0.4 * std::sin (2 * M_PI * 82.4 * t) * std::exp (-std::fmod (t, 0.25) * 6); }; int n = 0; for (; n < 14000; ++n) a->process (in (n / fs)); b->takeOver (*a); c->takeOver (*a); d->takeOver (*a);
         double e = 0, s = 0, last = 0, top = 0, jumpC = 0, jumpD = 0; for (int i = 0; i < 6000; ++i, ++n) { const double x = in (n / fs), y = a->process (x), z = b->process (x), w = c->process (x); d->process (in ((n - 0.5) / fs)); const double v = d->process (x); s += y * y; e += (y - z) * (y - z); top = std::max (top, std::abs (y)); if (i == 1) { jumpC = std::abs (w - y); jumpD = std::abs (v - y); } last = v; }
@@ -675,6 +732,7 @@ int main()
     // Closing a box takes away air that was moving, so the voltage does step. The app fades over that
     for (auto* file : { "04 Marshall JCM800 2203.solder", "11 Mesa Boogie Mark IIC+.solder", "18 Peavey 5150.solder" }) for (bool split : { false, true }) for (auto [from, to] : { std::pair { 2, 3 }, std::pair { 3, 2 } })
     {
+        if (! mine()) continue;
         const Schematic m = load (file); std::vector<Diagnostic> dg; auto make = [&] (int cab) { auto c = SplitCircuit::build (applyCabinet (m, cabinetPresets()[(size_t) cab].spec), split, dg); c->prepare (48000); c->warmUp (4); return c; };
         auto a = make (from), b = make (to); int n = 0; auto in = [&] { return 0.3 * std::sin (2 * M_PI * 82.4 * n++ / 48000.0); }; double top = 0, jump = 0; for (int i = 0; i < 14000; ++i) top = std::max (top, std::abs (a->process (in())));
         b->takeOver (*a); bool ok = true; for (int i = 0; i < 4800; ++i) { const double x = in(), y = a->process (x), z = b->process (x); ok = ok && std::isfinite (z) && std::abs (z) < 3 * top; if (i == 2) jump = std::abs (z - y) / top; }

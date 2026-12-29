@@ -22,15 +22,20 @@ void PedalBox::refresh()
     for (auto& q : slot().schematic().parts) if (isPanelControl (q.type) && ! q.get ("knob").empty()) e.push_back ({ juce::String (q.get ("order")).getDoubleValue(), juce::String (q.name), juce::String::fromUTF8 (q.get ("knob").c_str()), q.type == PartType::Switch, q.type == PartType::Pot ? 0 : SwitchSetting (q).steps });
     std::stable_sort (e.begin(), e.end(), [] (auto& a, auto& b) { return a.order < b.order; }); dropGanged (e); if (e.size() > (size_t) SolderProcessor::pedalKnobs) e.resize ((size_t) SolderProcessor::pedalKnobs); for (auto& x : e) sig << x.part << x.label << (int) x.sw << x.steps << ";";
     choose.setButtonText (on ? slot().title() + (slot().modified ? " (edited)" : "") : "Add a pedal..."); for (auto* c : std::initializer_list<juce::Component*> { &circuit, &remove, &foot, &left, &right }) c->setVisible (on); left.setEnabled (number > 0); right.setEnabled (number + 1 < SolderProcessor::numPedals); repaint();
-    if (sig == signature) return; signature = sig; controls.clear();
+    if (sig == signature) { followGuitar(); return; } signature = sig; controls.clear();
     for (size_t i = 0; i < e.size(); ++i)
     {
-        Control c; c.name = e[i].label; auto& prm = *slot().knobs[i];
+        Control c; c.name = e[i].label; c.part = e[i].part; auto& prm = *slot().knobs[i];
         if (e[i].sw && e[i].steps == 2) { c.toggle = std::make_unique<juce::ToggleButton> (""); c.toggle->setTitle (c.name); auto* t = c.toggle.get(); c.ta = std::make_unique<juce::ParameterAttachment> (prm, [t] (float v) { t->setToggleState (v > 0.5f, juce::dontSendNotification); }); auto* a = c.ta.get(); t->onClick = [t, a] { a->setValueAsCompleteGesture (t->getToggleState() ? 1.0f : 0.0f); }; c.ta->sendInitialUpdate(); addAndMakeVisible (*c.toggle); }
         else { c.knob = std::make_unique<juce::Slider> (juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox); c.knob->getProperties().set ("panel", true); c.knob->setTitle (c.name); c.knob->setPopupDisplayEnabled (true, true, this); c.knob->setWantsKeyboardFocus (true); if (e[i].steps > 2) { c.knob->getProperties().set ("steps", e[i].steps); c.ta = attachRotary (prm, *c.knob, e[i].steps); } else { c.ka = std::make_unique<juce::SliderParameterAttachment> (prm, *c.knob); c.knob->setDoubleClickReturnValue (true, 0.5); } addAndMakeVisible (*c.knob); }
         controls.push_back (std::move (c));
     }
-    resized();
+    followGuitar(); resized();
+}
+void PedalBox::followGuitar()       // the Fuzz Face and Rangemaster have a guitar in their drawing. With the one from the Guitar page connected, that one's knob does nothing
+{
+    const int pot = drawnGuitar (slot().schematic()); const bool idle = pot >= 0 && proc.guitarOn();
+    for (auto& c : controls) if (c.knob) { const bool use = ! (idle && c.part == juce::String (slot().schematic().parts[(size_t) pot].name)); if (c.knob->isEnabled() != use) { c.knob->setEnabled (use); c.knob->setAlpha (use ? 1.0f : 0.4f); c.knob->setTooltip (use ? "" : "The Volume knob on the Guitar page does this now"); } }
 }
 void PedalBox::resized()
 {
@@ -75,6 +80,7 @@ void PedalsPage::paint (juce::Graphics& g)
 }
 void PedalsPage::setGuitar (float v, float raw)
 {
+    for (auto& b : boxes) b->followGuitar();
     clipped = raw >= 0.99f ? 60 : juce::jmax (0, clipped - 1); const bool on = proc.autoLevelOn();
     if (v >= peak || ++held > 60) { peak = v; held = 0; }          // holds a peak for about 3 s
     const auto size = peak < 0.9995f ? juce::String (juce::roundToInt (peak * 100) * 10) + " mV" : juce::String (peak, 1) + " V";

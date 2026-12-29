@@ -39,6 +39,9 @@ struct RoomSpec
     double surface() const { return 2 * (width * length + width * height + length * height); }
 };
 
+/** Someone in the room with the amp. x and y: share of the room. turn: 0 faces the amp, above 0 turned to the right, so the amp is on the left; degrees. */
+struct Listener { double x = 0.38, y = 0.55, height = 1.6, turn = 30; bool operator== (const Listener&) const = default; };
+
 struct RoomFacts
 {
     Bands floor {}, walls {}, ceiling {}, scatter {}, t60 {};   // average absorption of each surface with its treatment, and the reverberation time
@@ -49,7 +52,15 @@ RoomFacts roomFacts (const RoomSpec&, const CabinetSpec&);
 /** One or two channels at the given rate. `delay` seconds are taken off the start; it must not be later than the first arrival. */
 std::vector<std::vector<float>> roomResponse (const RoomSpec&, const CabinetModel&, double rate, double delay);
 
+/** What each ear of someone in the room hears, for headphones: left and right. side: only the left (-1) or right (1) speakers, for a stereo amp;
+    the two together are the whole cabinet. As above, but every reflection reaches the ears past a head (HeadSim.h), the first ones and the
+    direct sound come from the cabinet as it sounds at that very angle and distance, and there's no microphone. */
+std::vector<std::vector<float>> earResponse (const RoomSpec&, const Listener&, const CabinetModel&, double rate, double delay, int side = 0);
+
 /** Where the cabinet's front and the microphone end up: x across, y along the room, z up. */
 Vec3 cabinetInRoom (const RoomSpec&, const CabinetSpec&);
 Vec3 micInRoom (const RoomSpec&);
+Vec3 listenerInRoom (const RoomSpec&, const CabinetSpec&, const Listener&);        // the middle of the head, never inside the cabinet
+/** Which way they look, along the floor. */
+Vec3 listenerFacing (const RoomSpec&, const CabinetSpec&, const Listener&);
 }

@@ -6,6 +6,7 @@
 #include "../core/SplitCircuit.h"
 #include "../core/Variation.h"
 #include "../core/SpeakerLoad.h"
+#include "../core/Guitar.h"
 #include "HalfRate.h"
 #include "Quality.h"
 
@@ -34,6 +35,9 @@ template <class Entries> void dropGanged (Entries& e)
         for (size_t j = 0; j < i; ++j) if (e[i].label == e[j].label && e[i].sw == e[j].sw) { e.erase (e.begin() + (std::ptrdiff_t) i--); break; }
 }
 
+/** The guitar, as far as a circuit is concerned. The voltage it gets already has the pickup and cable in it, into 1 megohm. */
+struct GuitarPlug { solder::GuitarSpec spec; int version = 0; bool here = false; };       // here: it's plugged into this circuit. version: changes with spec
+
 /** One playable build of a schematic: circuit + matching oversampler. */
 class Runner
 {
@@ -41,7 +45,7 @@ public:
     static std::shared_ptr<Runner> create (const solder::Schematic&, double hostRate, const SimQuality&, std::vector<solder::Diagnostic>&, double mains = 1);
 
     /** One input; output in units of full scale. right: where the second output goes; without it, out gets both sides mixed. Amps with one output give the same on both. */
-    void process (const float* in, float* out, float* right, int n, const std::array<std::atomic<float>, 16>& knobs, double inputVolts, ScopeBuffer* scope, int probeNode) noexcept;
+    void process (const float* in, float* out, float* right, int n, const std::array<std::atomic<float>, 16>& knobs, double inputVolts, ScopeBuffer* scope, int probeNode, const GuitarPlug& plug) noexcept;
     void snapControls (const std::array<std::atomic<float>, 16>& knobs) noexcept;
     void setMains (double fraction) noexcept { circuit->setMains (fraction); }        // of the nominal mains voltage
     /** Carries on mid-note where another build of the same drawing is. */
@@ -78,6 +82,7 @@ private:
     std::vector<solder::TubeReading> readTmp;
     int factor = 2, latency = 0, tapCount = 0, tapAcc = 0; bool stereo = false;
     double rate = 96000, hostRate = 48000, fullScale = 25;
+    bool guitar = false; solder::GuitarNetwork pickup; int pickupVersion = -1; double plugged = 0;       // plugged: 0..1, how much of the input's load the guitar feels
 };
 
 class AmpEngine : private juce::Thread, private juce::AsyncUpdater
@@ -109,6 +114,7 @@ public:
     static constexpr double nominalMains = 120;
     double mains() const noexcept { return variac != nullptr ? variac->load (std::memory_order_relaxed) / nominalMains : 1.0; }
     std::atomic<int> probeNode { 0 };
+    GuitarPlug plug;                                  // audio thread: set before process()
     ScopeBuffer scope;
     std::atomic<float> cpuLoad { 0 };
 

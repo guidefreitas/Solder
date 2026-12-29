@@ -4,11 +4,13 @@
 #include "Cabinet.h"
 #include "NamPlayer.h"
 #include "AutoLevel.h"
+#include "GuitarStage.h"
 #include "Equalizer.h"
 #include "Rigs.h"
 #include "Delay.h"
 #include "Reverb.h"
 #include "Tuner.h"
+#include "../core/AmpFeedback.h"
 
 class SolderProcessor : public juce::AudioProcessor, public juce::ChangeBroadcaster, private juce::Timer
 {
@@ -93,6 +95,10 @@ public:
     int addEqBand (int type, double hz, double gain);
     WaveTap eqWaves;                                           // left and right before the equalizer, then left and right after it
 
+    // --- Amp feedback: the amp's sound shakes the strings of the guitar in front of it -------------------
+    solder::AmpFeedback::Settings feedbackSettings() const noexcept;
+    std::atomic<float> feedbackNow { 0 };                       // how strongly it rings, 0 to 1
+
     // --- Delay and reverb: after the equalizer, and over a NAM model just the same ----------------------
     DelaySettings delaySettings() const noexcept;               // with the time worked out from the tempo, if it follows that
     ReverbSettings reverbSettings() const noexcept;
@@ -112,6 +118,13 @@ public:
     bool autoLevelOn() const { return pAuto->load() > 0.5f; }
     WaveTap waves;
     Tuner tuner;
+
+    // --- The guitar: pickup, cable, volume and tone, in front of whatever it's plugged into ------------------
+    bool guitarOn() const noexcept { return pg.on->load() > 0.5f; }
+    solder::GuitarSpec guitarSpec() const noexcept;
+    int pluggedInto() const;                                  // the slot: the first pedal that's on, or the amp
+    void rememberSetup();                                     // the player's own guitar, cable and interface: how new projects on this computer start
+    void recallSetup();
 
     // --- Quality: the project's own settings, or something lighter ---------------------------------
     int qualityMode() const noexcept { return modes->get(); }
@@ -138,7 +151,7 @@ private:
     struct Step { bool split = false; int amp = 0, pedals = 0; float cost = 1; };        // cost: relative to the step after it
     std::vector<Step> steps() const;                          // from the project's own settings down to the lightest
     juce::SharedResourcePointer<QualityMode> modes; AutoQuality autoQuality; Dropouts drops; std::array<float, 90> recent {}; size_t recentPos = 0; int lastDevice = -1, playedWith = 0; juce::uint32 lastTick = 0; std::atomic<juce::uint32> preparedAt { 0 }; std::atomic<float> playing { 0 }; bool offline = false;
-    juce::AudioProcessorValueTreeState::ParameterLayout layout(); static void addCabinetParameters (juce::AudioProcessorValueTreeState::ParameterLayout&); static void addEqParameters (juce::AudioProcessorValueTreeState::ParameterLayout&); static void addEffectParameters (juce::AudioProcessorValueTreeState::ParameterLayout&);
+    juce::AudioProcessorValueTreeState::ParameterLayout layout(); static void addCabinetParameters (juce::AudioProcessorValueTreeState::ParameterLayout&); static void addListenerParameters (juce::AudioProcessorValueTreeState::ParameterLayout&); static void addEqParameters (juce::AudioProcessorValueTreeState::ParameterLayout&); static void addEffectParameters (juce::AudioProcessorValueTreeState::ParameterLayout&);
     static const std::vector<Factory>& library (bool pedals);
     /** Mixes a NAM model with the part of the chain it stands in for. */
     bool compare (const float* in, float* circuit, float* scratch, int n, int delay) noexcept;
@@ -146,9 +159,11 @@ private:
     void splitMics(); void joinMics(); solder::CabinetSpec lastBox; std::vector<float> beforeSplit;       // the close microphones as they were before a stereo amp got one per side
     std::array<std::unique_ptr<CircuitSlot>, (size_t) numPedals + 1> slots; int focus = 0;
     std::atomic<float>*pIn, *pOut, *pCab, *pCabLevel, *pLow, *pHigh, *pQuality, *pBypass, *pSplit, *pAuto, *pEq, *pEqLevel; struct EqPointers { std::atomic<float> *type, *on, *freq, *gain, *q, *slope; }; std::array<EqPointers, Equalizer::numBands> pe {}; Equalizer eq;
+    struct { std::atomic<float> *on, *pickup, *volume, *tone, *cable, *mine, *myCable, *input; } pg {}; GuitarStage guitarStage;
     struct DelayPointers { std::atomic<float> *on, *type, *sync, *note, *time, *bpm, *feedback, *mix, *ping, *wow, *low, *high; } pd {}; struct ReverbPointers { std::atomic<float> *on, *type, *decay, *pre, *damp, *low, *high, *width, *mix; } pv {}; StereoDelay delay; std::atomic<double> hostTempo { 0 };
+    struct FeedbackPointers { std::atomic<float> *on, *distance, *amount; } pf {}; solder::AmpFeedback feedback; int rang = 0;       // rang: the drawing of the amp it last heard
     struct CabPointers { std::atomic<float> *speaker, *count, *width, *height, *depth, *open, *align; struct Mic { std::atomic<float> *type, *x, *y, *dist, *angle; } mic[2]; struct Strip { std::atomic<float> *on, *level, *pan, *solo, *invert; } strip[Cabinet::numStrips];
-        std::atomic<float> *rw, *rl, *rh, *floor, *walls, *ceiling, *panels, *thickness, *traps, *diffusers, *cabX, *cabY, *micX, *micY, *micH, *mic3, *stereo; } pc {}; Cabinet::Mix mix() const noexcept;
+        std::atomic<float> *rw, *rl, *rh, *floor, *walls, *ceiling, *panels, *thickness, *traps, *diffusers, *cabX, *cabY, *micX, *micY, *micH, *mic3, *stereo, *inRoom, *youX, *youY, *youH, *youTurn; } pc {}; Cabinet::Mix mix() const noexcept;
     juce::AudioBuffer<float> work, side; double hostRate = 0; int hostBlock = 0; float mixC = 1, mixN = 0;
     std::array<std::array<float, 512>, 2> past {}; int pastPos = 0; float bypassed = 0; juce::AudioBuffer<float> dry;       // the untouched input, as late as the chain
     juce::SmoothedValue<float> inGain, outGain; AutoLevel level; bool levelling = false;

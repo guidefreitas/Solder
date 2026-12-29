@@ -267,10 +267,34 @@ static void longConvolution()
         for (int c = 0; c < 2; ++c) for (int k = 0; k < len; ++k) if (const float h = ir.getSample (juce::jmin (c, chans - 1), k); h != 0) for (int i = k; i < N; ++i) want[c][(size_t) i] += (double) h * in[(size_t) (i - k)];
         for (int again = 0; again < 2; ++again)
         {
-            conv.reset(); for (int pos = 0; pos < N;) { const int n = juce::jmin (N - pos, again ? 64 : 1 + rnd.nextInt (700)); conv.process (in.data() + pos, l.data() + pos, r.data() + pos, n); pos += n; }
+            conv.reset (again == 1); for (int pos = 0; pos < N;) { const int n = juce::jmin (N - pos, again ? 64 : 1 + rnd.nextInt (700)); conv.process (in.data() + pos, l.data() + pos, r.data() + pos, n); pos += n; }
             double worst = 0; for (int i = 0; i < N; ++i) worst = juce::jmax (worst, std::abs (l[(size_t) i] - want[0][(size_t) i]), std::abs (r[(size_t) i] - want[1][(size_t) i])); check (worst < 1e-4, juce::String (len) + " samples, " + juce::String (chans) + " channels: off by " + juce::String (worst, 7));
         }
     }
+}
+
+// Listening in the room: two ears instead of the microphones
+static void inTheRoom()
+{
+    auto ready = [] (Rig& r) { for (int i = 0; i < 400 && (i < 10 || r.p->cab.busy()); ++i) juce::Thread::sleep (20); };
+    auto loud = [] (const juce::AudioBuffer<float>& b, int ch) { return juce::Decibels::gainToDecibels (b.getRMSLevel (ch, b.getNumSamples() / 2, b.getNumSamples() / 2)); };
+    auto text = [] (std::initializer_list<float> v) { juce::StringArray a; for (float x : v) a.add (juce::String (x, 3)); return " (" + a.joinIntoString (", ") + ")"; };
+    Rig r; r.prepare(); r.settle(); auto& p = *r.p; const auto old = r.state(); check (p.get ("inRoom") < 0.5f, "off by default");
+    // Noise, as one tone may meet a hole in the room's response
+    auto noise = [&] (Rig& q, double seconds) { juce::Random rnd (5); const int n = 256, total = (int) (seconds * q.rate) / n; juce::AudioBuffer<float> all (2, total * n), b (2, n); for (int k = 0; k < total; ++k) { for (int i = 0; i < n; ++i) { const float x = 0.02f * (rnd.nextFloat() - 0.5f); b.setSample (0, i, x); b.setSample (1, i, x); } q.p->processBlock (b, q.midi); for (int c = 0; c < 2; ++c) all.copyFrom (c, k * n, b, c, 0, n); } return all; };
+    const auto mics = noise (r, 1); ui ([&] { p.set ("inRoom", 1); }); ready (r); noise (r, 0.4); const auto ears = noise (r, 1); check (finite (ears) && std::abs (loud (ears, 0) - loud (mics, 0)) < 5, "about as loud as the microphones" + text ({ loud (ears, 0), loud (ears, 1), loud (mics, 0) }));
+    ui ([&] { p.set ("micAlevel", 12); p.set ("iron", 1); p.set ("micBon", 1); p.set ("roomon", 1); p.set ("roomMicX", 10); }); ready (r); noise (r, 0.4); const auto same = noise (r, 1); check (std::abs (loud (same, 0) - loud (ears, 0)) < 0.3f && std::abs (loud (same, 1) - loud (ears, 1)) < 0.3f, "the strips aren't heard" + text ({ loud (same, 0), loud (ears, 0) }));
+    float lean[3]; int k = 0; for (float turn : { 90.0f, -90.0f, 0.0f }) { ui ([&] { p.set ("youTurn", turn); p.set ("youX", 50); p.set ("roomPanels", 80); }); ready (r); noise (r, 0.4); const auto b = noise (r, 1); lean[k++] = loud (b, 0) - loud (b, 1); }
+    check (lean[0] > 1.5f && lean[1] < -1.5f && std::abs (lean[2]) < 0.8f, "turned right, the amp is on the left" + text ({ lean[0], lean[1], lean[2] }));
+    // Saved and restored, and an older project comes back with the microphones
+    const auto s = r.state(); r.restore (old); check (p.get ("inRoom") < 0.5f && std::abs (p.get ("youTurn") - 30) < 0.5f, "the state from before"); r.restore (s); check (p.get ("inRoom") > 0.5f && std::abs (p.get ("youX") - 50) < 0.2f, "saved with the project");
+    { auto xml = juce::AudioProcessor::getXmlFromBinary (s.getData(), (int) s.getSize()); auto t = juce::ValueTree::fromXml (*xml); int gone = 0; for (int i = t.getNumChildren(); --i >= 0;) { const auto id = t.getChild (i)["id"].toString(); if (id == "inRoom" || id.startsWith ("you")) { t.removeChild (i, nullptr); ++gone; } } juce::MemoryBlock mb; juce::AudioProcessor::copyXmlToBinary (*t.createXml(), mb); r.restore (mb); check (gone == 5 && p.get ("inRoom") < 0.5f, "a state from before this existed plays the microphones"); }
+    // A stereo amp, then many places in many rooms at three rates
+    ui ([&] { p.amp().setSchematic (factoryAmp ("JC-120"), CircuitSlot::newAmp); p.set ("inRoom", 1); }); r.settle(); ready (r); r.play (0.3); auto b = r.play (0.4); check (finite (b) && b.getMagnitude (0, b.getNumSamples()) > 1e-3f, "stereo amp");
+    juce::Random rnd (11); for (int i = 0; i < 12; ++i) { ui ([&] { for (auto* id : { "roomWidth", "roomLength", "roomHeight", "roomCabX", "roomCabY", "youX", "youY", "youHeight", "youTurn", "cabCount", "roomPanels" }) p.params.getParameter (id)->setValueNotifyingHost (i == 0 ? 0.0f : i == 1 ? 1.0f : rnd.nextFloat()); }); if (i % 4 == 3) { r.prepare (i == 3 ? 44100 : 96000, 64); r.settle(); } ready (r); b = r.play (0.2, 0.1f, 64); const float m = b.getMagnitude (0, b.getNumSamples()); check (finite (b) && m < 30 && m > 1e-4f, "place " + juce::String (i) + text ({ m })); }
+    // Switching while playing: no click, so no step between samples much larger than in the steady sound
+    Rig q; q.prepare(); q.settle(); auto step = [] (const juce::AudioBuffer<float>& x) { float m = 0; for (int c = 0; c < 2; ++c) for (int i = 1; i < x.getNumSamples(); ++i) m = juce::jmax (m, std::abs (x.getSample (c, i) - x.getSample (c, i - 1))); return m; };
+    q.play (0.5); float steady = step (q.play (0.3)); ui ([&] { q.p->set ("inRoom", 1); }); ready (q); const float on = step (q.play (0.1)); q.play (0.5); steady = juce::jmax (steady, step (q.play (0.3))); ui ([&] { q.p->set ("inRoom", 0); }); const float off = step (q.play (0.3)); check (on < 1.6f * steady && off < 1.6f * steady, "no click" + text ({ on, off, steady }));
 }
 
 static void roomAfterRateChange()
@@ -358,6 +382,52 @@ static void autoLevel()
     pluck (1, 4.0f, "far too hot"); near (pluck (50, 0.08f, "back to the weak pickup"), 0.5f, "changing guitars is followed");
     ui ([&] { p.set ("autoLevel", 0); }); pluck (0.5, 0.08f, "switching off"); near (pluck (2, 0.08f, "off"), 0.08f * volts * 0.93f, "switched off, the Input knob is back in charge");
     Rig q; q.prepare(); ui ([&] { q.p->set ("autoLevel", 1); }); q.p->pedalsOnly = true; q.play (3, 0.004f); check (q.p->autoGain.load() == 1.0f, "hum alone isn't raised");
+}
+
+static double levelOf (const juce::AudioBuffer<float>& b, double from) { const int a = (int) (b.getNumSamples() * from); return juce::Decibels::gainToDecibels (b.getRMSLevel (0, a, b.getNumSamples() - a), -200.0f); }
+static float steepest (const juce::AudioBuffer<float>& b) { float j = 0; for (int i = 1; i < b.getNumSamples(); ++i) j = juce::jmax (j, std::abs (b.getSample (0, i) - b.getSample (0, i - 1))); return j; }
+static const Schematic& factoryPedal (const juce::String& part) { for (auto& f : SolderProcessor::factoryPedals()) if (f.name.containsIgnoreCase (part)) return f.amp; check (false, "no pedal called " + part); return SolderProcessor::factoryPedals().front().amp; }
+
+static void guitarInTheChain()
+{
+    // Off by default. On, with the same guitar on both sides, an amp sounds as before; the knobs and the cable do what they should
+    Rig r; r.prepare(); auto& p = *r.p; r.settle(); check (! p.guitarOn() && ! p.amp().engine.quality().guitar, "off until it's switched on");
+    auto put = [&] (std::initializer_list<std::pair<const char*, float>> v) { ui ([&] { for (auto& [id, x] : v) p.set (id, x); for (int i = 0; i <= SolderProcessor::numPedals; ++i) p.slot (i).engine.setQuality (p.qualityFor (p.slot (i))); }); r.settle(); };
+    r.play (1); const double plain = levelOf (r.play (0.5), 0); put ({ { "guitar", 1 } }); check (p.amp().engine.quality().guitar, "the amp is made ready for it"); auto b = r.play (1); check (finite (b), "finite"); check (steepest (r.play (0.2)) < 0.5f, "no spikes");
+    const double same = levelOf (r.play (0.5), 0); check (std::abs (same - plain) < 0.3, "the same guitar and cable change nothing (" + juce::String (same - plain, 2) + " dB)");
+    put ({ { "guitarVolume", 0 } }); r.play (1); check (levelOf (r.play (0.5), 0) < plain - 40, "volume at 0 is silent"); put ({ { "guitarVolume", 7 } }); r.play (1); const double seven = levelOf (r.play (0.5), 0); check (seven < plain - 3 && seven > plain - 30, "volume at 7: " + juce::String (seven - plain, 1) + " dB");
+
+    // What it's plugged into: the first pedal that's on. Changing that with the volume down makes no burst
+    ui ([&] { p.pedal (1).setSchematic (factoryPedal ("Fuzz Face"), CircuitSlot::newAmp); }); r.settle(); r.play (0.5); check (p.pluggedInto() == 2 && p.pedal (1).engine.plug.here && ! p.amp().engine.plug.here, "plugged into the second pedal, the first there is");
+    ui ([&] { p.pedal (0).setSchematic (factoryPedal ("Tube Screamer"), CircuitSlot::newAmp); }); r.settle(); r.play (0.2); check (p.pluggedInto() == 1 && p.pedal (0).engine.plug.here && ! p.pedal (1).engine.plug.here, "then into the first");
+    ui ([&] { for (int i = 0; i < 2; ++i) p.pedal (i).on->setValueNotifyingHost (0); }); r.play (0.5); check (p.pluggedInto() == 0 && p.amp().engine.plug.here, "and into the amp with both off");
+    put ({ { "guitarVolume", 0 } }); r.play (1); p.pedalsOnly = true; for (float on : { 1.0f, 0.0f, 1.0f, 0.0f }) { ui ([&] { p.pedal (0).on->setValueNotifyingHost (on); }); const auto s = r.play (0.1); check (s.getMagnitude (0, 0, s.getNumSamples()) < 0.02f, "a footswitch with the volume at 0 lets nothing through"); }
+
+    // The Fuzz Face cleans up with the guitar's volume, and its drawn guitar has no say any more
+    ui ([&] { p.pedal (0).clear(); p.pedal (1).on->setValueNotifyingHost (1); }); put ({ { "guitarVolume", 10 } }); r.play (1); const double fuzz = levelOf (r.play (0.5), 0);
+    ui ([&] { for (auto* k : p.pedal (1).knobs) if (k->getLabelOnly() == "Guitar") k->setValueNotifyingHost (0.3f); }); r.play (0.5); check (std::abs (levelOf (r.play (0.5), 0) - fuzz) < 0.1, "the pedal's own Guitar knob does nothing now");
+    put ({ { "guitar", 0 } }); r.play (1); check (levelOf (r.play (0.5), 0) < fuzz - 3, "without the model it does");
+    for (double rate : { 44100.0, 96000.0, 192000.0 }) for (int mode : { (int) QualityMode::eco, (int) QualityMode::best }) { put ({ { "guitar", 1 }, { "guitarPickup", 4 } }); ui ([&] { p.setQualityMode (mode); }); r.prepare (rate, 100); r.settle(); check (finite (r.play (0.3, 0.4f, 33)), "finite at " + juce::String (rate)); }
+}
+
+static void guitarWhilePlaying()
+{
+    // Everything about it is changed in the middle of a note, by hand and by switching
+    Rig r; r.prepare(); auto& p = *r.p; r.settle(); p.pedalsOnly = true; r.play (0.2); const float usual = steepest (r.play (0.2)); juce::Random rnd (7);
+    for (int i = 0; i < 40; ++i) { ui ([&] { const char* ids[] = { "guitar", "guitarVolume", "guitarTone", "guitarCable", "guitarPickup", "myPickup", "myCable" }; auto* q = p.params.getParameter (ids[rnd.nextInt (7)]); q->setValueNotifyingHost (rnd.nextFloat()); if (i % 3 == 0) q = p.params.getParameter ("guitar"), q->setValueNotifyingHost (i % 2 ? 1.0f : 0.0f); }); const auto b = r.play (0.05); check (finite (b) && steepest (b) < usual * 6, "a jump of " + juce::String (steepest (b) / usual, 1) + " times the steepest part of the note"); }
+}
+
+static void guitarIsSaved()
+{
+    // The guitar to be heard belongs to projects and rigs. The switch and the player's own set-up belong to projects, and stay when a rig loads
+    Rig a; a.prepare(); auto& p = *a.p; ui ([&] { p.set ("guitar", 1); p.set ("guitarVolume", 6.5f); p.set ("guitarPickup", 2); p.set ("guitarCable", 12); p.set ("myPickup", 3); p.set ("myCable", 8); }); a.settle(); const auto m = a.state();
+    Rig b; b.prepare(); b.restore (m); b.settle(); ui ([&] { auto& q = *b.p; check (q.guitarOn() && q.guitarSpec() == p.guitarSpec(), "a project brings everything back"); check (q.loadRig (RigLibrary::readyMade().front()).wasOk(), "rig loads"); }); b.settle();
+    ui ([&] { auto& q = *b.p; const auto g = q.guitarSpec(); check (q.guitarOn() && g.mine == 3 && std::abs (g.myCable - 8) < 0.01, "a rig leaves the switch and your own guitar alone"); check (g.volume == 1 && g.pickup == 0 && std::abs (g.cable - 5) < 0.01, "and brings its own settings"); });
+    // A project from before there was a guitar
+    ui ([&] { juce::ValueTree t; { auto x = juce::AudioProcessor::getXmlFromBinary (m.getData(), (int) m.getSize()); t = juce::ValueTree::fromXml (*x); } for (int i = t.getNumChildren(); --i >= 0;) if (const auto id = t.getChild (i)["id"].toString(); id.startsWith ("guitar") || id.startsWith ("my")) t.removeChild (i, nullptr);
+        juce::MemoryBlock old; juce::AudioProcessor::copyXmlToBinary (*t.createXml(), old); p.setStateInformation (old.getData(), (int) old.getSize()); check (! p.guitarOn() && p.get ("guitarVolume") == 10, "an older project opens without it"); });
+    ui ([&] { p.set ("myPickup", 2); p.set ("myCable", 3); p.rememberSetup(); SolderProcessor q; check (q.guitarSpec().mine == 2 && std::abs (q.guitarSpec().myCable - 3) < 0.01 && ! q.guitarOn(), "your set-up is there in the next project"); p.set ("myPickup", 0); p.set ("myCable", 5); p.rememberSetup(); });
+    a.open(); ui ([&] { a.e->showPage (SolderEditor::guitarPage); a.e->guitarPageView().refresh(); a.e->createComponentSnapshot (a.e->getLocalBounds()); });
 }
 
 static double partOf (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b, double from, double to, double rate)      // how much two recordings differ, in dB of the first
@@ -650,6 +720,60 @@ static void tunerMutes()
     r.play (0.1); check (loud() > 0.01f, "and the sound is back");
 }
 
+/** A plucked string with overtones that die sooner, damped by hand at the end. */
+static std::vector<float> pluck (double hz, double seconds, double damped, double rate, float peak)
+{
+    std::vector<float> x ((size_t) (seconds * rate)); float top = 0; for (int n = 1; n <= 24 && n * hz < 6000; ++n) { const double f = n * hz * std::sqrt (1 + 6e-5 * n * n), a = std::sin (n * 0.5) * std::sin (n * 0.41) / (1 + f * f / 6.25e6), d = 6.9 * (1 + f / 900) / 9; for (size_t i = 0; i < x.size(); ++i) { const double t = (double) i / rate; x[i] += (float) (a * std::exp (-d * t) * std::sin (juce::MathConstants<double>::twoPi * f * t)); } }
+    for (size_t i = 0; i < x.size(); ++i) { const double t = (double) i / rate; x[i] *= (float) (juce::jmin (1.0, t / 0.002) * (t < damped ? 1 : std::exp ((damped - t) / 0.012))); top = juce::jmax (top, std::abs (x[i])); } for (float& v : x) v *= peak / top; return x;
+}
+static void ampFeedbackStaysInBounds()
+{
+    // The engine alone, in front of the worst amp there is: endless gain, any delay, any settings. Never louder than the pick, and over soon after the string is damped
+    juce::ScopedNoDenormals nd; juce::Random rnd (3); for (double rate : { 44100.0, 48000.0, 96000.0, 192000.0 }) for (float peak : { 0.02f, 0.2f, 1.0f })
+    {
+        AmpFeedback f; f.prepare (rate); auto x = pluck (110 + 300 * rnd.nextDouble(), 4, 2, rate, peak); AmpFeedback::Settings s { true, 0.5 + 3 * rnd.nextDouble(), 1 }; const int late = rnd.nextInt (200); float top = 0, rung = 0, after = 0, buffer[AmpFeedback::piece];
+        for (size_t at = 0; at < x.size();) { const int n = juce::jmin (1 + rnd.nextInt (AmpFeedback::piece), (int) (x.size() - at)); if (rnd.nextInt (300) == 0) s.metres = 0.5 + 5.5 * rnd.nextDouble(); for (int i = 0; i < n; ++i) buffer[i] = x[at + (size_t) i]; f.add (buffer, n, s, late, true);
+            for (int i = 0; i < n; ++i) { const float more = std::abs (buffer[i] - x[at + (size_t) i]); const double t = (double) (at + (size_t) i) / rate; top = juce::jmax (top, std::abs (buffer[i])); if (t < 2) rung = juce::jmax (rung, more); if (t > 2.35) after = juce::jmax (after, more); buffer[i] = juce::jlimit (-1.0f, 1.0f, buffer[i] * 3000); } f.hear (buffer, nullptr, n); at += (size_t) n; }
+        const auto w = juce::String (rate / 1000, 1) + " kHz, " + juce::String (peak) + ": "; check (top <= peak * 1.001f, w + "never above the pick (" + juce::String (top / peak, 3) + ")"); check (rung > juce::jmin (0.2f * peak, 0.05f), w + "rings (" + juce::String (rung / peak, 3) + ")"); check (after < 0.01f * peak, w + "stops with the string (" + juce::String (after / peak, 4) + ")");
+    }
+    // Hum, hiss and a steady tone are not notes; numbers that aren't numbers do no harm
+    for (int kind = 0; kind < 4; ++kind)
+    {
+        AmpFeedback f; f.prepare (48000); float most = 0, last = 0, buffer[32]; double ph = 0; bool ok = true; for (int k = 0; k < 9000; ++k) { float dry[32]; for (int i = 0; i < 32; ++i) { ph += juce::MathConstants<double>::twoPi * (kind == 2 ? 220 : 60) / 48000; dry[i] = buffer[i] = kind == 1 ? 0.004f * (rnd.nextFloat() - 0.5f) : kind == 2 ? 0.2f * (float) std::sin (ph) : 0.004f * (float) (std::sin (ph) + 0.5 * std::sin (3 * ph)); } f.add (buffer, 32, { true, 1, 1 }, 60, true); for (int i = 0; i < 32; ++i) { ok = ok && std::isfinite (buffer[i]); last = std::abs (buffer[i] - dry[i]); most = juce::jmax (most, last); buffer[i] = kind == 3 && k % 50 == 0 ? std::numeric_limits<float>::quiet_NaN() : juce::jlimit (-1.0f, 1.0f, buffer[i] * 3000); } f.hear (buffer, buffer, 32); }
+        check (ok, "finite numbers"); check (most < (kind == 2 ? 0.05f : 0.002f), "source " + juce::String (kind) + " doesn't howl (" + juce::String (most, 5) + ")");
+    }
+    // A note over hum: when it's damped, the hum doesn't take over
+    { AmpFeedback f; f.prepare (48000); auto x = pluck (196, 6, 3, 48000, 0.2f); x.insert (x.begin(), 3 * 48000, 0.0f); float after = 0, buffer[32]; for (size_t at = 0; at + 32 <= x.size(); at += 32) { for (int i = 0; i < 32; ++i) buffer[i] = x[at + (size_t) i] += 0.0015f * (float) std::sin (juce::MathConstants<double>::twoPi * 120 * (double) (at + (size_t) i) / 48000); f.add (buffer, 32, { true, 1, 1 }, 60, true); for (int i = 0; i < 32; ++i) { if (at > 48000 * 6.4) after = juce::jmax (after, std::abs (buffer[i] - x[at + (size_t) i])); buffer[i] = juce::jlimit (-1.0f, 1.0f, buffer[i] * 3000); } f.hear (buffer, nullptr, 32); } check (after < 0.002f, "a damped note over hum stays gone (" + juce::String (after, 5) + ")"); }
+}
+
+static void ampFeedbackInTheChain()
+{
+    const auto note = pluck (220, 4, 3, 48000, 0.2f); auto run = [&note] (Rig& r, double from, double to, int block = 256, std::function<void()> each = {})
+    {
+        const int a = (int) (from * 48000), total = (int) (to * 48000) - a; juce::AudioBuffer<float> all (2, total), b (2, block); for (int pos = 0; pos < total; pos += block) { const int n = juce::jmin (block, total - pos); b.setSize (2, n, false, false, true); b.clear(); for (int i = 0; i < n; ++i) if (const size_t k = (size_t) (a + pos + i); k < note.size()) for (int c = 0; c < 2; ++c) b.setSample (c, i, note[k]); r.p->processBlock (b, r.midi); for (int c = 0; c < 2; ++c) all.copyFrom (c, pos, b, c, 0, n); if (each) each(); } return all;
+    };
+    auto fresh = [] (Rig& r, bool on) { ui ([&] { r.p->amp().setSchematic (factoryAmp ("JCM800"), CircuitSlot::newAmp); r.p->set ("ampFeedback", on); r.p->set ("ampFeedbackAmount", 70); }); r.prepare(); r.settle(); r.play (0.3, 0); }; auto loud = [] (const juce::AudioBuffer<float>& b, double from, double to) { const int a = (int) (from * 48000); return juce::Decibels::gainToDecibels (b.getRMSLevel (0, a, (int) (to * 48000) - a)); };
+    Rig off, on, other; fresh (off, false); fresh (on, true); fresh (other, true); auto& p = *on.p; const auto x = run (off, 0, 4), y = run (on, 0, 4), z = run (other, 0, 4, 480);
+    check (loud (y, 2, 2.9) > loud (x, 2, 2.9) + 6, "a held note rings on (" + juce::String (loud (x, 2, 2.9), 1) + " dB without, " + juce::String (loud (y, 2, 2.9), 1) + " with)"); check (loud (y, 3.5, 4) < loud (x, 3.5, 4) + 1.5, "and stops when the string is damped (" + juce::String (loud (x, 3.5, 4), 1) + ", " + juce::String (loud (y, 3.5, 4), 1) + ")"); check (y.getMagnitude (0, y.getNumSamples()) < 1.1f * x.getMagnitude (0, x.getNumSamples()), "no louder than the pick"); check (p.feedbackNow < 0.01f, "the light goes out");
+    check (std::abs (loud (z, 1, 2.9) - loud (y, 1, 2.9)) < 0.5, "the same with another buffer size");
+    // The tuner, bypass, another amp and the switch all end it. Nothing is waiting when the sound comes back
+    run (on, 0, 1.2); check (p.feedbackNow > 0.02f, "ringing"); ui ([&] { p.tuner.on = true; }); run (on, 1.2, 1.5); check (p.feedbackNow < 0.01f, "the tuner ends it"); ui ([&] { p.tuner.on = false; }); const auto back = run (on, 5, 5.5); check (loud (back, 0.2, 0.5) < loud (x, 3.5, 4) + 1.5, "nothing comes back after tuning");
+    run (on, 0, 1.2); ui ([&] { p.set ("bypass", 1); }); run (on, 1.2, 1.5); check (p.feedbackNow < 0.01f, "bypass ends it"); ui ([&] { p.set ("bypass", 0); }); run (on, 5, 5.3);
+    run (on, 0, 1.2); ui ([&] { p.amp().setSchematic (factoryAmp ("SLO"), CircuitSlot::newAmp); }); on.settle(); float low = 1; const auto turn = run (on, 1.2, 1.8, 256, [&] { low = juce::jmin (low, p.feedbackNow.load()); }); check (low < 0.05f && finite (turn) && turn.getMagnitude (0, turn.getNumSamples()) < 3, "another amp starts afresh (" + juce::String (low, 3) + ", peak " + juce::String (turn.getMagnitude (0, turn.getNumSamples()), 2) + ")");
+    run (on, 0, 1.2); ui ([&] { p.set ("ampFeedback", 0); }); run (on, 1.2, 1.7); check (p.feedbackNow < 0.01f, "the switch ends it");
+    // Auto level's promise still holds: never more than 0.5 V into the amp
+    ui ([&] { p.set ("ampFeedback", 1); p.set ("ampFeedbackAmount", 100); p.set ("autoLevel", 1); }); float volts = 0; run (on, 0, 3, 256, [&] { for (auto& v : p.waves.data[3]) volts = juce::jmax (volts, std::abs (v.load())); }); check (volts <= SolderProcessor::autoVolts * 1.001f, "auto level keeps its limit (" + juce::String (volts, 3) + " V)");
+    // The feedback moves the string, so the guitar's own volume knob turns it down too
+    ui ([&] { p.set ("autoLevel", 0); p.set ("ampFeedbackAmount", 70); p.set ("guitar", 1); }); on.settle(); run (on, 0, 1.2); const float rang = p.feedbackNow; check (rang > 0.02f, "rings through the guitar model"); ui ([&] { p.set ("guitarVolume", 0); }); run (on, 1.2, 2.9); check (p.feedbackNow < 0.5f * rang, "with the guitar's volume at 0 the amp stops driving the string (" + juce::String (rang, 3) + ", then " + juce::String (p.feedbackNow.load(), 3) + ")"); ui ([&] { p.set ("guitarVolume", 10); p.set ("guitar", 0); p.set ("ampFeedbackAmount", 100); }); on.settle();
+    // Saved with the project and in rigs. Off in anything older, and off is untouched
+    ui ([&] { p.set ("ampFeedbackDistance", 3); }); Rig q; q.prepare(); q.restore (on.state()); check (q.p->feedbackSettings().on && std::abs (q.p->feedbackSettings().metres - 3) < 0.02 && q.p->feedbackSettings().amount == 1, "a project brings it back");
+    auto old = p.params.copyState(); for (int i = old.getNumChildren(); --i >= 0;) if (old.getChild (i)["id"].toString().startsWith ("ampFeedback")) old.removeChild (i, nullptr); juce::MemoryBlock m; ui ([&] { if (auto xml = old.createXml()) juce::AudioProcessor::copyXmlToBinary (*xml, m); }); q.restore (m); check (! q.p->feedbackSettings().on, "an older project opens without it"); ui ([&] { q.p->set ("ampFeedback", 1); check (q.p->loadRig (RigLibrary::readyMade()[0]).wasOk() && ! q.p->feedbackSettings().on, "and so does a ready-made rig"); q.p->set ("ampFeedback", 1); check (q.p->rigChanged(), "switching it on changes a rig"); });
+    Rig s; fresh (s, false); ui ([&] { s.p->set ("ampFeedbackAmount", 100); s.p->set ("ampFeedbackDistance", 1); }); const auto same = run (s, 0, 4); float d = 0; for (int i = 0; i < x.getNumSamples(); ++i) d = juce::jmax (d, std::abs (x.getSample (0, i) - same.getSample (0, i))); check (d == 0, "off, its knobs do nothing");
+    // In stereo, at other rates, with odd buffers, and on the page
+    ui ([&] { s.p->amp().setSchematic (factoryAmp ("JC-120"), CircuitSlot::newAmp); s.p->set ("ampFeedback", 1); }); s.settle(); check (finite (run (s, 0, 1, 77)), "with a stereo amp"); for (double rate : { 44100.0, 96000.0, 192000.0 }) for (int block : { 33, 512 }) { s.prepare (rate, block); check (finite (s.play (0.05, 0.3f, block)), juce::String (rate) + " Hz"); }
+    on.open(); ui ([&] { on.e->showPage (SolderEditor::ampPage); juce::Image im (juce::Image::ARGB, 1220, 940, true); for (auto [w, h] : { std::pair { 900, 560 }, { 1220, 940 } }) { on.e->setSize (w, h); juce::Graphics g (im); on.e->paintEntireComponent (g, false); } });
+}
+
 #if JUCE_MAC
 namespace juce { extern void initialiseNSApplication(); }        // an app gets this from JUCE; without it the message loop below returns at once
 #endif
@@ -747,7 +871,7 @@ static void everythingTogether()
     }
     stop = true; audio.join(); check (top < 60, "no bangs (peak " + juce::String (top.load(), 1) + ", seed " + juce::String (seed) + ")");
     // Whatever happened, a rig still sets everything right, and a saved project sounds the same in a new copy
-    ui ([&] { r.e = nullptr; p.setQualityMode (QualityMode::best); p.set ("bypass", 0); p.set ("autoLevel", 0); p.set ("input", 0); p.set ("quality", 0); p.set ("splitSim", 0); p.set ("output", 0); check (p.loadRig (rigs[6]).wasOk(), "loads a rig at the end"); }); r.prepare(); r.settle(); r.play (1.0);       // Hells Bells: no echoes, whose place in the wave would change the level
+    ui ([&] { r.e = nullptr; p.setQualityMode (QualityMode::best); p.set ("bypass", 0); p.set ("autoLevel", 0); p.set ("input", 0); p.set ("quality", 0); p.set ("splitSim", 0); p.set ("output", 0); for (auto* own : { "guitar", "myPickup", "myCable", "myInput" }) { auto* x = p.params.getParameter (own); x->setValueNotifyingHost (x->getDefaultValue()); } check (p.loadRig (rigs[6]).wasOk(), "loads a rig at the end"); }); r.prepare(); r.settle(); r.play (1.0);       // Hells Bells: no echoes, whose place in the wave would change the level
     const auto now = r.play (0.5); Rig fresh; ui ([&] { check (fresh.p->loadRig (rigs[6]).wasOk(), "loads"); }); fresh.prepare(); fresh.settle(); fresh.play (1.0); const auto want = fresh.play (0.5);
     for (int i = 0; i < p.getParameters().size(); ++i) { auto *x = dynamic_cast<juce::RangedAudioParameter*> (p.getParameters()[i]), *y = dynamic_cast<juce::RangedAudioParameter*> (fresh.p->getParameters()[i]); if (x == nullptr || (dynamic_cast<KnobParameter*> (x) != nullptr && dynamic_cast<KnobParameter*> (x)->getLabelOnly().isEmpty()) || std::abs (x->getValue() - y->getValue()) < 1e-4f) continue; check (false, x->paramID + " is " + x->getCurrentValueAsText() + " and not " + y->getCurrentValueAsText() + " after a rig (seed " + juce::String (seed) + ")"); }
     const float a = now.getRMSLevel (0, 0, now.getNumSamples()), b = want.getRMSLevel (0, 0, want.getNumSamples()); check (finite (now) && b > 0.001f && std::abs (juce::Decibels::gainToDecibels (a / b)) < 0.7f, "the rig sounds like in a new project (" + juce::String (a) + ", " + juce::String (b) + ", seed " + juce::String (seed) + ")");
@@ -761,7 +885,7 @@ int main (int argc, char** argv)
     const auto settings = juce::File::createTempFile (".settings"); QualityMode::file() = settings;        // never the ones of the person at this computer
     juce::ScopedJuceInitialiser_GUI gui; juce::StringArray only; for (int i = 1; i < argc; ++i) only.add (argv[i]);        // parts of test names; none: all of them
     std::thread t ([&] {
-        struct T { const char* n; void (*f)(); }; const T all[] = { { "units", units }, { "pedalMenu", pedalMenu }, { "pedalRemovedWhileBuilding", pedalRemovedWhileBuilding }, { "damagedCabinetFile", damagedCabinetFile }, { "roomPairOfOldProjects", roomPairOfOldProjects }, { "everythingTogether", everythingTogether }, { "equalizerFilters", equalizerFilters }, { "equalizerInTheChain", equalizerInTheChain }, { "equalizerPage", equalizerPage }, { "delayRepeats", delayRepeats }, { "reverbDecay", reverbDecay }, { "reverbImpulse", reverbImpulse }, { "effectsUnderFire", effectsUnderFire }, { "effectsInTheChain", effectsInTheChain }, { "effectsPage", effectsPage }, { "undoAcrossAmps", undoAcrossAmps }, { "stereoAmp", stereoAmp }, { "undoKeepsKnobsWithinOneAmp", undoKeepsKnobsWithinOneAmp }, { "renamedKnobPart", renamedKnobPart }, { "editorFollowsProcessor", editorFollowsProcessor }, { "movingWires", movingWires }, { "fitShowsTheWholeDrawing", fitShowsTheWholeDrawing }, { "unsavedEditsSurviveReopening", unsavedEditsSurviveReopening }, { "stateRoundTrip", stateRoundTrip }, { "variac", variac }, { "removedPedalStaysSilent", removedPedalStaysSilent }, { "unbuildableAtANewRate", unbuildableAtANewRate }, { "savedFileNames", savedFileNames }, { "readyMadeRigs", readyMadeRigs }, { "savedRigs", savedRigs }, { "rigsWhilePlaying", rigsWhilePlaying }, { "rigsPage", rigsPage }, { "rigsKeepEffects", rigsKeepEffects }, { "autoLevel", autoLevel }, { "bypassing", bypassing }, { "oversamplingChange", oversamplingChange }, { "ratesAndBlocks", ratesAndBlocks }, { "busLayouts", busLayouts }, { "changingAmpsWhilePlaying", changingAmpsWhilePlaying }, { "cabinets", cabinets }, { "longConvolution", longConvolution }, { "roomAfterRateChange", roomAfterRateChange }, { "damagedCircuits", damagedCircuits }, { "qualityModes", qualityModes }, { "rendersAtBest", rendersAtBest }, { "changingQualityWhilePlaying", changingQualityWhilePlaying }, { "speakerLoadsTheAmp", speakerLoadsTheAmp }, { "autoQuality", autoQuality }, { "tunerPitch", tunerPitch }, { "tunerMutes", tunerMutes } };
+        struct T { const char* n; void (*f)(); }; const T all[] = { { "ampFeedbackStaysInBounds", ampFeedbackStaysInBounds }, { "ampFeedbackInTheChain", ampFeedbackInTheChain }, { "units", units }, { "pedalMenu", pedalMenu }, { "pedalRemovedWhileBuilding", pedalRemovedWhileBuilding }, { "damagedCabinetFile", damagedCabinetFile }, { "roomPairOfOldProjects", roomPairOfOldProjects }, { "everythingTogether", everythingTogether }, { "equalizerFilters", equalizerFilters }, { "equalizerInTheChain", equalizerInTheChain }, { "equalizerPage", equalizerPage }, { "delayRepeats", delayRepeats }, { "reverbDecay", reverbDecay }, { "reverbImpulse", reverbImpulse }, { "effectsUnderFire", effectsUnderFire }, { "effectsInTheChain", effectsInTheChain }, { "effectsPage", effectsPage }, { "undoAcrossAmps", undoAcrossAmps }, { "stereoAmp", stereoAmp }, { "undoKeepsKnobsWithinOneAmp", undoKeepsKnobsWithinOneAmp }, { "renamedKnobPart", renamedKnobPart }, { "editorFollowsProcessor", editorFollowsProcessor }, { "movingWires", movingWires }, { "fitShowsTheWholeDrawing", fitShowsTheWholeDrawing }, { "unsavedEditsSurviveReopening", unsavedEditsSurviveReopening }, { "stateRoundTrip", stateRoundTrip }, { "variac", variac }, { "removedPedalStaysSilent", removedPedalStaysSilent }, { "unbuildableAtANewRate", unbuildableAtANewRate }, { "savedFileNames", savedFileNames }, { "readyMadeRigs", readyMadeRigs }, { "savedRigs", savedRigs }, { "rigsWhilePlaying", rigsWhilePlaying }, { "rigsPage", rigsPage }, { "rigsKeepEffects", rigsKeepEffects }, { "autoLevel", autoLevel }, { "guitarInTheChain", guitarInTheChain }, { "guitarWhilePlaying", guitarWhilePlaying }, { "guitarIsSaved", guitarIsSaved }, { "bypassing", bypassing }, { "oversamplingChange", oversamplingChange }, { "ratesAndBlocks", ratesAndBlocks }, { "busLayouts", busLayouts }, { "changingAmpsWhilePlaying", changingAmpsWhilePlaying }, { "cabinets", cabinets }, { "longConvolution", longConvolution }, { "roomAfterRateChange", roomAfterRateChange }, { "inTheRoom", inTheRoom }, { "damagedCircuits", damagedCircuits }, { "qualityModes", qualityModes }, { "rendersAtBest", rendersAtBest }, { "changingQualityWhilePlaying", changingQualityWhilePlaying }, { "speakerLoadsTheAmp", speakerLoadsTheAmp }, { "autoQuality", autoQuality }, { "tunerPitch", tunerPitch }, { "tunerMutes", tunerMutes } };
         for (auto& x : all) if (only.isEmpty() || std::any_of (only.begin(), only.end(), [&] (const juce::String& o) { return juce::String (x.n).containsIgnoreCase (o); })) { testName = x.n; const auto t0 = juce::Time::getMillisecondCounter(); const int f = failed; x.f(); std::cout << (failed == f ? "ok    " : "      ") << x.n << " (" << (juce::Time::getMillisecondCounter() - t0) / 1000.0 << " s)" << std::endl; }
         juce::MessageManager::getInstance()->stopDispatchLoop();
     });

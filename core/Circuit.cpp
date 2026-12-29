@@ -379,9 +379,9 @@ std::unique_ptr<Circuit> Circuit::build (const Schematic& sch, std::vector<Diagn
 
         switch (p.type)
         {
-            case PartType::Resistor:  { const double r = val ("value", 0, 1e12); if (! bad) R (nt[0], nt[1], r); break; }
+            case PartType::Resistor:  { double r = val ("value", 0, 1e12); if (p.params.count ("passed")) r = 1; if (! bad) R (nt[0], nt[1], r); break; }
             case PartType::Capacitor: { const double v = val ("value", 0, 1), esr = val ("esr", 0, 1e6), leak = val ("leak", 0, 1e13); if (bad) break; if (leak > 0) R (nt[0], nt[1], leak); int a = nt[0]; if (esr > 0) { a = c.node(); R (nt[0], a, esr); } C (a, nt[1], v, p.name); break; }
-            case PartType::Inductor:  { const double v = val ("value", 1e-9, 1e4), r = val ("r", 0, 1e6); if (bad) break; const int a = c.node(); R (nt[0], a, std::max (r, 0.01)); L (a, nt[1], v, p.name); break; }
+            case PartType::Inductor:  { double v = val ("value", 1e-9, 1e4); if (p.params.count ("passed")) v = 1e-6; const double r = val ("r", 0, 1e6); if (bad) break; const int a = c.node(); R (nt[0], a, std::max (r, 0.01)); L (a, nt[1], v, p.name); break; }
             case PartType::Pot:
             {
                 const double r = val ("value", 1, 1e9), mid = val ("mid", 0.5, 99.5) / 100, set = val ("set", 0, 10) / 10, order = val ("order", -1000, 1000);
@@ -390,6 +390,7 @@ std::unique_ptr<Circuit> Circuit::build (const Schematic& sch, std::vector<Diagn
                 const int taper = tp == "linear" ? 0 : (tp == "audio" ? 1 : 2);
                 c.controlInfos.push_back ({ p.name, p.get ("knob"), set, order, false });
                 const int ctl = (int) c.controlInfos.size() - 1;
+                if (p.params.count ("passed")) { R (nt[0], nt[1], 1); break; }
                 c.vars.push_back ({ nt[0], nt[1], ctl, 0, r, mid, taper });   // clockwise end to wiper
                 c.vars.push_back ({ nt[1], nt[2], ctl, 1, r, mid, taper });
                 break;
@@ -433,7 +434,8 @@ std::unique_ptr<Circuit> Circuit::build (const Schematic& sch, std::vector<Diagn
             }
             case PartType::Input:
                 if (haveIn) { error (p, "There can only be one guitar input."); break; }
-                haveIn = true; { const double rs = val ("rs", 0, 1e9); if (! bad) vsrc (nt[0], 0, std::max (rs, 0.1), Src::In, 1.0, 0, 0, p.name); } break;
+                haveIn = true; { const double rs = val ("rs", 0, 1e9); if (bad) break; vsrc (nt[0], 0, std::max (rs, 0.1), Src::In, 1.0, 0, 0, p.name);
+                    if (sch.guitar) { c.guitarSource = (int) c.sources.size() - 1; c.guitarNode = nt[0]; c.inputOhms = std::max (rs, 0.1); c.vars.push_back ({ nt[0], 0, -1, 4, 1, 0.5, 0 }); } } break;
             case PartType::Output:
                 if (p.get ("side") == "right") { if (c.outRight >= 0) error (p, "There can only be one output probe for the right speaker."); c.outRight = nt[0]; val ("fs", 1e-6, 1e5); break; }
                 if (haveOut) { error (p, "There can only be one main output probe. For an amp with two power amps, set the second one to the right speaker."); break; }
@@ -624,6 +626,7 @@ std::unique_ptr<Circuit> Circuit::build (const Schematic& sch, std::vector<Diagn
 
 double Circuit::varConductance (const VarR& r) const
 {
+    if (r.role == 4) return 1 / (inputOhms + guitarOhms) - 1 / inputOhms;       // next to the input's own resistance, together they are the two in series
     const double x = std::min (1.0, std::max (0.0, controlValues[(size_t) r.control]));
     if (r.role == 2) return ((x > r.threshold) != r.invert) ? 1.0 / r.r : 1.0 / r.offR;
     if (r.role == 3) return (int) std::lround (x * r.last) == r.contact ? 1.0 / r.r : 1.0 / r.offR;
@@ -781,6 +784,12 @@ void Circuit::applyControls() noexcept
     }
     for (int i = 0; i < nn; ++i) for (int j = 0; j < nn; ++j) ZnnCol[(size_t) (j * nStride + i)] = Znn[(size_t) (i * nStride + j)] = Z[(size_t) (j * stride + i)];
     numActive = -1;                         // zAct is out of date
+    if (guitarSource >= 0)
+    {
+        sources[(size_t) guitarSource].amp = 1 / (inputOhms + guitarOhms); guitarRow.resize ((size_t) nCols);       // sized by the first call, when the circuit is prepared
+        const double *x = &Xfull[(size_t) (guitarNode * (nCols + nv))], *T = Kv.data() + 3 * nv * nv;
+        for (int c = 0; c < nCols; ++c) { double s = x[c]; for (int i = 0; i < nv; ++i) s -= x[nCols + i] * T[i * nCols + c]; guitarRow[(size_t) c] = s; }
+    }
     for (int i = 0; i < nn; ++i) zMax[(size_t) i] = std::abs (Znn[(size_t) (i * nStride + i)]);
 }
 
@@ -1444,6 +1453,12 @@ double Circuit::probe (int n) const noexcept
     for (int c = 0; c < nCols; ++c) s += x[c] * Jused[(size_t) c];
     for (int i = 0; i < nv; ++i) { double q = 0; for (int c = 0; c < nCols; ++c) q -= T[i * nCols + c] * Jused[(size_t) c]; s += x[nCols + i] * q; }
     return s;
+}
+
+double Circuit::inputAmps (double in) const noexcept
+{
+    double v = 0; for (size_t c = 0; c < guitarRow.size(); ++c) v += guitarRow[c] * Jused[c];
+    return (in - v) / (inputOhms + guitarOhms);
 }
 
 void Circuit::tubeReadings (std::vector<TubeReading>& out) const

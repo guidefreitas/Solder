@@ -12,6 +12,7 @@ struct CabSettings
 {
     struct Mic { bool on = false; solder::MicPlacement place; bool operator== (const Mic& o) const { return on == o.on && place.model == o.place.model && place.at.x == o.place.at.x && place.at.y == o.place.at.y && place.at.z == o.place.at.z && place.angle == o.place.angle; } };
     solder::CabinetSpec cab; std::array<Mic, 2> mics; bool align = false, roomOn = false, stereo = false; solder::RoomSpec room;       // stereo: the amp drives the left and the right speakers separately
+    bool inRoom = false; solder::Listener you;             // for headphones: two ears in the room instead of the microphones
     bool operator== (const CabSettings&) const = default;
 };
 
@@ -26,8 +27,8 @@ public:
     /** Not while process() runs. Builds what's missing right away, so the first block already has it. */
     void prepare (const juce::dsp::ProcessSpec&, const CabSettings&);
     /** in: one channel, or the left speakers' with the right ones' in `right`. out: stereo, replaced. */
-    void process (const float* in, const float* right, juce::AudioBuffer<float>& out, int n, const Mix&, float lowCutHz, float highCutHz) noexcept;
-    void rest() noexcept { for (auto& p : players) p.playing = false; }       // audio thread: not played for a while, so what was ringing is forgotten
+    void process (const float* in, const float* right, juce::AudioBuffer<float>& out, int n, const Mix&, float lowCutHz, float highCutHz, bool inRoom = false) noexcept;       // inRoom: the ears instead of the strips, as soon as their response is there
+    void rest() noexcept { for (auto& p : players) p.playing = false; earsPlaying = false; }       // audio thread: not played for a while, so what was ringing is forgotten
     std::array<std::atomic<float>, numStrips> peaks {};
 
     // Message thread
@@ -54,7 +55,7 @@ public:
 
     /** What the page draws. Responses are at showHz(i); the room's is averaged over a sixth of an octave. */
     static constexpr int showPoints = 240; static double showHz (int i) { return 30.0 * std::pow (600.0, i / (showPoints - 1.0)); }
-    struct Shown { std::array<std::vector<std::complex<float>>, numStrips> response; std::vector<float> roomDecay; solder::RoomFacts facts; double litres = 0, resonance = 0; };       // roomDecay: energy left in dB, every 10 ms
+    struct Shown { std::array<std::vector<std::complex<float>>, numStrips> response; std::vector<float> roomDecay; std::array<std::vector<std::complex<float>>, 2> ears; std::vector<float> earDecay; double away = 0; solder::RoomFacts facts; double litres = 0, resonance = 0; };       // roomDecay: energy left in dB, every 10 ms. ears, earDecay: the same for the listener, away: metres to the cabinet
     Shown shown() const { const juce::ScopedLock l (showLock); return show; }
 
 private:
@@ -62,20 +63,28 @@ private:
     void run() override; void handleAsyncUpdate() override { if (onNew) onNew(); }
     struct Close { std::shared_ptr<const solder::CabinetModel> model; double start = 0; std::array<Buffer, 2> mics; };      // a microphone that's off has no samples. Two channels for a stereo amp: twice what comes from the left and from the right speakers
     static Close closeMics (const CabSettings&, double rate); static Buffer roomMic (const CabSettings&, const solder::CabinetModel&, double start, double rate);
-    void buildClose (const CabSettings&, double rate); void buildRoom (const CabSettings&, double rate);
+    void buildClose (const CabSettings&, double rate); void buildRoom (const CabSettings&, double rate); void buildEars (const CabSettings&, double rate);
     void hand (int strip, Buffer, double rate); void applyIR (Buffer, double rate); void collect();
-    static float normalise (Buffer&, double rate); static std::vector<std::complex<float>> responseOf (const Buffer&, double rate);
+    static float normalise (Buffer&, double rate); static std::vector<std::complex<float>> responseOf (const Buffer&, double rate); static std::vector<std::complex<float>> smoothResponse (const Buffer&, int channel, double rate); static std::vector<float> decayOf (const Buffer&, double rate);
 
     struct Ready { Buffer ir; double rate; };
     struct Player { std::unique_ptr<juce::dsp::Convolution> conv; std::atomic<Ready*> next { nullptr }, done { nullptr }; std::array<float, 2> gain {}; bool playing = false, fresh = true; };
-    /** The room microphone has its own convolution: its response lasts seconds. A new one fades in over the one before. */
-    struct RoomPlayer { std::unique_ptr<LongConvolver> now, before; std::atomic<LongConvolver*> next { nullptr }, done { nullptr }; float fade = 1; } hall; Buffer fading, sum;
-    void playRoom (const float* in, int n) noexcept;
+    /** Responses that last seconds have their own convolution. A new one fades in over the one before. */
+    template <class T> struct Changing { std::unique_ptr<T> now, before; std::atomic<T*> next { nullptr }, done { nullptr }; float fade = 1; };
+    /** What two ears hear of the amp, or of its left and its right speakers. */
+    struct Ears
+    {
+        Ears (const Buffer& all, double sr) : rate (sr), left (all, sr) {} Ears (const Buffer& l, const Buffer& r, double sr) : rate (sr), left (l, sr), right (std::make_unique<LongConvolver> (r, sr)) { right->reset (true); }
+        void reset() noexcept { left.reset(); if (right) right->reset (true); }
+        const double rate; LongConvolver left; std::unique_ptr<LongConvolver> right;
+    };
+    Changing<LongConvolver> hall; Changing<Ears> ears; float earGain = 0; bool earsPlaying = false, earsFresh = true; Buffer fading, sum, extra;
+    template <class T, class F> void playChanging (Changing<T>&, int n, F&& play) noexcept; void playEars (const float* in, const float* right, Buffer& out, int n, float gain) noexcept;
     juce::dsp::ConvolutionMessageQueue queue { 64 }; std::array<Player, numStrips> players; Buffer wet;
     juce::dsp::IIR::Filter<float> lo[2], hi[2]; float lastLo = 0, lastHi = 0; double rate = 48000;
 
     juce::CriticalSection buildLock, lock, showLock;                 // the audio thread takes none of them
-    CabSettings wanted, builtClose, builtRoom; double closeRate = 0, roomRate = 0; bool pending = false, asked = false; std::atomic<bool> working { false };
+    CabSettings wanted, builtClose, builtRoom, builtEars; double closeRate = 0, roomRate = 0, earRate = 0; bool pending = false, asked = false; std::atomic<bool> working { false };
     std::shared_ptr<const solder::CabinetModel> model; double start = 0, roomStart = 0;       // start: when the first enabled microphone hears the cabinet; roomStart: the same when the room was last built
     Shown show; juce::String title; int curve = 0; juce::MemoryBlock bytes;
 };
