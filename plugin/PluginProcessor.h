@@ -60,6 +60,8 @@ public:
     static juce::File userFolder (bool pedals);
     juce::Result saveSlot (CircuitSlot& s, const juce::File& f) { return s.save (f, cabinetPreset()); }
     int chainLatency();
+    std::atomic<int> told { 0 };                                // the delay the host knows of, for the audio thread: JUCE keeps its copy in a plain int
+    void tellLatency() { const int n = chainLatency(); told = n; setLatencySamples (n); }
 
     // --- Rigs: the whole sound under one name ---------------------------------------------------------
     /** Plays a rig, with a short silence while its circuits and cabinet are worked out. On failure nothing changes. */

@@ -192,7 +192,7 @@ SolderProcessor::SolderProcessor()
     pv = { raw ("reverb"), raw ("reverbType"), raw ("reverbDecay"), raw ("reverbPre"), raw ("reverbDamp"), raw ("reverbLow"), raw ("reverbHigh"), raw ("reverbWidth"), raw ("reverbMix") };
     slots[0] = std::make_unique<CircuitSlot> (0, std::vector<KnobParameter*> (knobParams.begin(), knobParams.end()), nullptr);
     for (int d = 0; d < numPedals; ++d) { auto b = pedalParams.begin() + d * pedalKnobs; slots[(size_t) d + 1] = std::make_unique<CircuitSlot> (d + 1, std::vector<KnobParameter*> (b, b + pedalKnobs), pedalOn[(size_t) d]); }
-    for (auto& q : slots) { q->onChange = [this] { sendChangeMessage(); }; q->onLatency = [this] { setLatencySamples (chainLatency()); }; q->onRename = [this] { updateHostDisplay (ChangeDetails().withParameterInfoChanged (true)); }; }
+    for (auto& q : slots) { q->onChange = [this] { sendChangeMessage(); }; q->onLatency = [this] { tellLatency(); }; q->onRename = [this] { updateHostDisplay (ChangeDetails().withParameterInfoChanged (true)); }; }
     amp().engine.variac = params.getRawParameterValue ("variac");
     amp().onNew = [this] (const Schematic& s) { if (! s.stereo()) joinMics(); if (s.cab >= 0 && s.cab < (int) cabinetPresets().size() && cabinetPreset() >= 0) setCabinet (cabinetPresets()[(size_t) s.cab].spec); if (s.stereo()) splitMics(); amp().engine.setCabinet (cabSettings().cab); };        // never replaces a cabinet of your own
     amp().cabinetNow = [this] { return cabinetPreset(); };
@@ -216,6 +216,7 @@ const std::vector<SolderProcessor::Factory>& SolderProcessor::library (bool peda
             else jassertfalse;
         }
         std::sort (v.begin(), v.end(), [] (auto& a, auto& b) { return a.first < b.first; });
+        if (wantPedals) std::stable_partition (v.begin(), v.end(), [] (auto& p) { return p.second.name != "Starter pedal"; });      // last, where the pedal menu expects it: new pedals start from it, and it isn't listed
         std::vector<Factory> r; for (auto& p : v) r.push_back (p.second);
         return r;
     };
@@ -257,7 +258,7 @@ void SolderProcessor::prepareToPlay (double rate, int block)
     level.prepare (rate); inGain.reset (rate, 0.02); outGain.reset (rate, 0.02);
     inGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pIn->load())); outGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
     if (juce::MessageManager::existsAndIsCurrentThread()) for (auto& q : slots) q->engine.finishNow();        // so the delay reported below is this circuit's, also for the first render
-    setLatencySamples (chainLatency());
+    tellLatency();
 }
 
 std::vector<SolderProcessor::Step> SolderProcessor::steps() const
@@ -330,7 +331,7 @@ void SolderProcessor::processBlock (juce::AudioBuffer<float>& b, juce::MidiBuffe
         if (offline) for (auto& q : slots) if (q->loaded()) { q->pullKnobs(); q->engine.prepare (hostRate, hostBlock, qualityFor (*q)); }
     }
     meter.begin(); const juce::ScopeGuard timed { [&] { if (offline) return; bool switching = false; for (auto& q : slots) switching = switching || q->engine.changing(); meter.end (total, hostRate, switching); } };
-    const float wantBypass = pBypass->load() > 0.5f ? 1.0f : 0.0f, bypassStep = (float) (1.0 / (0.01 * getSampleRate())); const int late0 = juce::jlimit (0, 511, getLatencySamples());
+    const float wantBypass = pBypass->load() > 0.5f ? 1.0f : 0.0f, bypassStep = (float) (1.0 / (0.01 * getSampleRate())); const int late0 = juce::jlimit (0, 511, told.load());
     for (auto& q : slots) q->pullKnobs();
     inGain.setTargetValue (juce::Decibels::decibelsToGain (pIn->load())); outGain.setTargetValue (juce::Decibels::decibelsToGain (pOut->load() - 6.0f));
 
