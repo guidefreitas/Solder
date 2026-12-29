@@ -64,7 +64,7 @@ Schematic applyUnit (const Schematic& in, std::vector<Change>* out, const std::s
             }
             case PartType::Pot: main ("value", "Resistance", 1 + 0.20 * t * d.bell()); break;
             case PartType::Inductor: scale ("r", 1 + 0.05 * t * d.bell()); main ("value", "Inductance", 1 + 0.10 * t * d.bell()); break;
-            case PartType::OutputTransformer: case PartType::Transformer:
+            case PartType::OutputTransformer: case PartType::Transformer: case PartType::UltralinearTransformer:
             {
                 const double lk = 1 + 0.20 * t * d.bell(), z = 1 + 0.03 * t * d.bell(); scale ("ll", lk); scale ("zp", z); scale ("rp", 1 + 0.05 * t * d.bell()); scale ("rs", 1 + 0.05 * t * d.bell());
                 main ("lp", "Primary inductance", 1 + 0.15 * t * d.bell(), "leakage " + pc (lk) + ", impedance " + pc (z)); break;

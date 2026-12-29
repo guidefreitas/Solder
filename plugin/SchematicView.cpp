@@ -51,7 +51,7 @@ void drawPartSymbol (juce::Graphics& g, const Part& part, PF org, float u, juce:
         }
         case PartType::JFET: circle (-0.1f, 0, 1.25f); L ({ {-2,0},{-0.6f,0} }); thick.startNewSubPath (-0.6f, -0.75f); thick.lineTo (-0.6f, 0.75f); L ({ {-0.6f,-0.5f},{0,-0.5f},{0,-2} }); L ({ {-0.6f,0.5f},{0,0.5f},{0,2} }); arrow ({ -0.65f, 0 }, { 1, 0 }, 0.45f); break;
         case PartType::OpAmp: p.startNewSubPath (-2, -2); p.lineTo (-2, 2); p.lineTo (2, 0); p.closeSubPath(); L ({ {-3,-1},{-2,-1} }); L ({ {-3,1},{-2,1} }); L ({ {2,0},{3,0} }); L ({ {-1.75f,-1},{-1.25f,-1} }); L ({ {-1.5f,-1.25f},{-1.5f,-0.75f} }); L ({ {-1.75f,1},{-1.25f,1} }); break;
-        case PartType::OutputTransformer: coil (-1, -3, 3, 8, 1); L ({ {-2,-3},{-1,-3} }); L ({ {-2,0},{-1,0} }); L ({ {-2,3},{-1,3} }); coil (1, -2, 2, 5, -1); L ({ {2,-2},{1,-2} }); L ({ {2,2},{1,2} }); L ({ {-0.15f,-2.8f},{-0.15f,2.8f} }); L ({ {0.15f,-2.8f},{0.15f,2.8f} }); dot (-1.4f, 2.5f, 0.13f); dot (1.4f, -1.5f, 0.13f); break;
+        case PartType::OutputTransformer: case PartType::UltralinearTransformer: if (part.type == PartType::UltralinearTransformer) { L ({ {-2,-2},{-1,-2} }); L ({ {-2,2},{-1,2} }); } coil (-1, -3, 3, 8, 1); L ({ {-2,-3},{-1,-3} }); L ({ {-2,0},{-1,0} }); L ({ {-2,3},{-1,3} }); coil (1, -2, 2, 5, -1); L ({ {2,-2},{1,-2} }); L ({ {2,2},{1,2} }); L ({ {-0.15f,-2.8f},{-0.15f,2.8f} }); L ({ {0.15f,-2.8f},{0.15f,2.8f} }); dot (-1.4f, 2.5f, 0.13f); dot (1.4f, -1.5f, 0.13f); break;
         case PartType::Transformer: coil (-1, -2, 2, 5, 1); L ({ {-2,-2},{-1,-2} }); L ({ {-2,2},{-1,2} }); coil (1, -2, 2, 5, -1); L ({ {2,-2},{1,-2} }); L ({ {2,2},{1,2} }); L ({ {-0.15f,-1.9f},{-0.15f,1.9f} }); L ({ {0.15f,-1.9f},{0.15f,1.9f} }); dot (-1.4f, -1.5f, 0.13f); dot (1.4f, -1.5f, 0.13f); break;
         case PartType::PowerTransformer: coil (-1, -2.2f, 2.2f, 6, 1); L ({ {-2,-2.2f},{-1,-2.2f} }); L ({ {-2,2.2f},{-1,2.2f} }); coil (1, -3, 3, 8, -1); L ({ {2,-3},{1,-3} }); L ({ {2,0},{1,0} }); L ({ {2,3},{1,3} }); L ({ {-0.15f,-2.8f},{-0.15f,2.8f} }); L ({ {0.15f,-2.8f},{0.15f,2.8f} }); break;
         case PartType::Speaker: L ({ {-2,-1},{-0.9f,-1} }); L ({ {-2,1},{-0.9f,1} }); p.addRectangle (-0.9f, -1.2f, 0.8f, 2.4f); p.startNewSubPath (-0.1f, -1.0f); p.lineTo (1.4f, -2.0f); p.lineTo (1.4f, 2.0f); p.lineTo (-0.1f, 1.0f); break;
@@ -84,7 +84,7 @@ static juce::String valueText (const Part& p)
         case PartType::VCA: return "gain " + juce::String (p.get ("gain"));
         case PartType::Output: return p.get ("side") == "right" ? "right speaker" : "";
         case PartType::VDC: return juce::String (p.get ("value")) + " V"; case PartType::VAC: return juce::String (p.get ("value")) + " V~";
-        case PartType::OutputTransformer: case PartType::Transformer: return juce::String (p.get ("zp")) + " : " + juce::String (p.get ("zs"));
+        case PartType::OutputTransformer: case PartType::UltralinearTransformer: case PartType::Transformer: return juce::String (p.get ("zp")) + " : " + juce::String (p.get ("zs"));
         case PartType::PowerTransformer: return juce::String (p.get ("value")) + "-0-" + juce::String (p.get ("value")) + " V~";
         default: return {};
     }
@@ -224,7 +224,7 @@ void SchematicView::paint (juce::Graphics& g)
             const bool leftSide = (p.type == PartType::Pot && p.pin (1).x > p.x) || power;   // keep clear of the wiper
             float x = small ? toScreen ((float) p.x, 0).x + unit * 0.95f : sb.getRight() + unit * 0.1f; float y = small ? sb.getCentreY() - fs : sb.getY() - fs * 0.25f;
             if (p.type == PartType::Triode || p.type == PartType::Pentode || p.type == PartType::Rectifier) y = sb.getY() - fs * (power ? 0.95f : 0.8f);
-            if (p.type == PartType::OutputTransformer || p.type == PartType::Transformer || p.type == PartType::PowerTransformer || p.type == PartType::Speaker || p.type == PartType::SpringTank || p.type == PartType::Optocoupler || p.type == PartType::BucketBrigade || p.type == PartType::Input || p.type == PartType::Output) { x = sb.getX(); y = sb.getY() - fs * 2.1f; }
+            if (p.type == PartType::OutputTransformer || p.type == PartType::UltralinearTransformer || p.type == PartType::Transformer || p.type == PartType::PowerTransformer || p.type == PartType::Speaker || p.type == PartType::SpringTank || p.type == PartType::Optocoupler || p.type == PartType::BucketBrigade || p.type == PartType::Input || p.type == PartType::Output) { x = sb.getX(); y = sb.getY() - fs * 2.1f; }
             if (p.type == PartType::BJT || p.type == PartType::JFET) { x += unit * 0.42f; y -= fs * 0.35f; }       // clear of the circle
             if (p.type == PartType::OpAmp || p.type == PartType::VCA) { x = sb.getCentreX() - unit * 0.6f; y = sb.getBottom() + fs * 0.15f; }
             const auto just = leftSide ? juce::Justification::centredRight : juce::Justification::centredLeft;

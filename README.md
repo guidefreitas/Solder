@@ -4,7 +4,7 @@ A guitar amp and pedal simulator that simulates the actual circuits. Every resis
 
 ![The amp page with panel controls, live tube readings and the input/output scope](docs/amp.png)
 
-- **Twenty-two amps, drawn part by part** from factory schematics (five from owners' and builders' drawings), and an editor for changing them or drawing your own.
+- **Twenty-five amps, drawn part by part** from factory schematics (six from owners' and builders' drawings), and an editor for changing them or drawing your own.
 - **Nine pedals, simulated the same way**: Tube Screamer, SD-1, RAT, Fuzz Face, Klon Centaur, Nobels ODR-Mini 2, Rangemaster, Schaffer Replica and the Boss NS-2 noise gate, plus a starter circuit for building your own.
 - **Rigs.** Seventeen ready-made ones after famous guitarists, among them Slash, Zakk Wylde and David Gilmour, and your own: amp, pedals, cabinet, mics, room, EQ, delay and reverb under one name, back with a click.
 - **Real circuit simulation in real time.** The whole amp, power supply included, is solved as one system with the methods SPICE uses, and matches ngspice closely (figures below).
@@ -45,6 +45,9 @@ A guitar amp and pedal simulator that simulates the actual circuits. Every resis
 | Marshall 1987 50 W Plexi | Unicord/Marshall drawing 70-19-11, July 1970 |
 | Hiwatt DR103 | Drawing in the Hiwatt owner's manual |
 | Orange OR120 (Graphic, MkII) | 1972 circuit as redrawn by B. Hickmott, 2004 |
+| Marshall Silver Jubilee 2555 (100 W) | Marshall drawings 2555 STD, amp issue 3 and power supply issue 2, June 1988 |
+| Laney Supergroup LA100BL (Mk1, 1969) | Owner's schematic of a 1969 amp, published at [drtube.com](https://www.drtube.com/laney); no Laney drawing was found |
+| Sunn Model T (first version, 150 W) | Sunn drawing D-1029, September 1973, with voltages |
 | Roland JC-120 Jazz Chorus (channel 2, stereo) | S. Nagata's traced schematic of a JC-120U, revision b, at juggbox.blog.jp |
 
 Each amp's notes list what isn't on the drawings and had to be estimated.

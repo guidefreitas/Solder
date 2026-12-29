@@ -261,7 +261,7 @@ std::unique_ptr<Circuit> Circuit::build (const Schematic& sch, std::vector<Diagn
         }
     }
 
-    // Tubes wired in parallel (output tubes, mostly) with identical models and identical grid and screen resistors sit at
+    // Tubes wired in parallel (output tubes, mostly) with identical models and identical grid, screen and plate resistors sit at
     // identical voltages, always. Solve each such group once with the current of the whole group.
     std::vector<int> twinOf (sch.parts.size(), -1), group (sch.parts.size(), 1);
     {
@@ -288,7 +288,7 @@ std::unique_ptr<Circuit> Circuit::build (const Schematic& sch, std::vector<Diagn
             {
                 if (sch.parts[a].type != t || twinOf[a] >= 0 || sch.parts[a].params != sch.parts[b].params) continue;
                 auto &na = c.nets.pinNet[a], &nb = c.nets.pinNet[b];
-                if (na[0] != nb[0] || na[2] != nb[2] || ! same (a, b, 1) || (t == PartType::Pentode && ! same (a, b, 3))) continue;
+                if ((t == PartType::Pentode ? ! same (a, b, 0) : na[0] != nb[0]) || na[2] != nb[2] || ! same (a, b, 1) || (t == PartType::Pentode && ! same (a, b, 3))) continue;
                 twinOf[b] = (int) a; ++group[a];
                 break;
             }
@@ -337,9 +337,10 @@ std::unique_ptr<Circuit> Circuit::build (const Schematic& sch, std::vector<Diagn
             std::string e;
             if (! applyTweaks (m, p.get ("tweak"), e)) { error (p, e); bad = true; }
         };
-        auto addTransformer = [&] (int pa, int ct, int pb, int s1, int s2)
+        auto addTransformer = [&] (int pa, int ct, int pb, int s1, int s2, int tapA = -1, int tapB = -1)
         {
             const double zp = val ("zp", 1, 1e6), zs = val ("zs", 0.1, 1e6), lp = val ("lp", 1e-3, 1e4), ll = val ("ll", 0, 10), rp = val ("rp", 0, 1e5), rs = val ("rs", 0, 1e5), cw = val ("cp", 0, 1e-6), w = val ("watts", 1e-3, 1e4), fsat = val ("fsat", 1, 1e4);
+            const double tap = tapA >= 0 ? val ("tap", 1, 99) / 100 : 0;
             if (bad) return;
             const int core = c.node();
             const bool pp = ct >= 0;
@@ -349,7 +350,13 @@ std::unique_ptr<Circuit> Circuit::build (const Schematic& sch, std::vector<Diagn
                 if (leak > 0) { x = c.node(); L (a, x, leak, p.name + key); R (a, x, 2 * pi * 40000.0 * leak); }   // leakage with winding losses
                 c.windings.push_back ({ x, b, core, n, std::max (r, 1e-3) });
             };
-            if (pp) { half (pa, ct, 0.5, rp / 2, ll / 2, ".l1"); half (ct, pb, 0.5, rp / 2, 0, ".l2x"); if (ll > 0) { auto& last = c.windings.back(); const int x = c.node(); L (pb, x, ll / 2, p.name + ".l2"); R (pb, x, 2 * pi * 40000.0 * ll / 2); last.b = x; } }
+            if (tapA >= 0)      // each half of the primary in two parts, with the screen tap between them
+            {
+                const double outer = 0.5 * (1 - tap), inner = 0.5 * tap;
+                half (pa, tapA, outer, rp * outer, ll / 2, ".l1"); half (tapA, ct, inner, rp * inner, 0, ""); half (ct, tapB, inner, rp * inner, 0, "");
+                int x = pb; if (ll > 0) { x = c.node(); L (pb, x, ll / 2, p.name + ".l2"); R (pb, x, 2 * pi * 40000.0 * ll / 2); } half (tapB, x, outer, rp * outer, 0, "");
+            }
+            else if (pp) { half (pa, ct, 0.5, rp / 2, ll / 2, ".l1"); half (ct, pb, 0.5, rp / 2, 0, ".l2x"); if (ll > 0) { auto& last = c.windings.back(); const int x = c.node(); L (pb, x, ll / 2, p.name + ".l2"); R (pb, x, 2 * pi * 40000.0 * ll / 2); last.b = x; } }
             else half (pa, pb, 1.0, rp, ll, ".l1");
             // Push-pull: the secondary's hot end is in phase with P2 (polarity dots on the symbol)
             c.windings.push_back ({ pp ? s2 : s1, pp ? s1 : s2, core, std::sqrt (zs / zp), std::max (rs, 1e-3) });
@@ -365,7 +372,7 @@ std::unique_ptr<Circuit> Circuit::build (const Schematic& sch, std::vector<Diagn
         if (twinOf[idx] >= 0)
         {
             const auto& na = c.nets.pinNet[(size_t) twinOf[idx]];
-            G (nt[1], na[1], 1e3); if (p.type == PartType::Pentode) G (nt[3], na[3], 1e3);
+            G (nt[1], na[1], 1e3); if (p.type == PartType::Pentode) { G (nt[3], na[3], 1e3); G (nt[0], na[0], 1e3); }
             for (auto& d : c.devices) if (d.part == sch.parts[(size_t) twinOf[idx]].name) d.twins.push_back (p.name);
             continue;
         }
@@ -524,6 +531,7 @@ std::unique_ptr<Circuit> Circuit::build (const Schematic& sch, std::vector<Diagn
                 break;
             }
             case PartType::OutputTransformer: addTransformer (nt[0], nt[1], nt[2], nt[3], nt[4]); break;
+            case PartType::UltralinearTransformer: addTransformer (nt[0], nt[2], nt[4], nt[5], nt[6], nt[1], nt[3]); break;
             case PartType::Transformer:       addTransformer (nt[0], -1, nt[1], nt[2], nt[3]); break;
             case PartType::Speaker:
             {

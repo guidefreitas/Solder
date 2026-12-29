@@ -70,12 +70,12 @@ def follower(s,X,a,b,rp,rk,rf,rail,rn,bypass=None,foot=None):
     if foot: s.wire((X+10,30),(X+10,31)); s.R(foot[0],X+10,33,foot[1],1); s.wire((X+10,35),(X+10,37)); s.gnd(X+10,37)
     else: s.gnd(X+10,30)
     if bypass: s.wire((X,25),(X-4,25),(X-4,26)); s.C(bypass[0],X-4,28,bypass[1],1); s.wire((X-4,30),(X-4,31),(X,31))
-def tmb(s,X,v,n,knobs,out,name=str):
+def tmb(s,X,v,n,knobs,out,name=str,bass=dict(taper='audio',mid='15')):
     """treble/bass/middle stack fed from (X-7,22), slope resistor at X. v: treble cap, slope R, bass cap, mid cap, pots"""
     ct,rs,cb,cm,pt,pb,pm=v; o=knobs
     s.wire((X-7,22),(X-3,22),(X-3,16),(X,16),(X,18)); s.wire((X,16),(X,12),(X+4,12)); s.C(n[0],X+6,12,ct); s.R(n[1],X,20,rs,1); s.wire((X,22),(X+4,22)); s.C(n[2],X+6,22,cb); s.wire((X,22),(X,34),(X+4,34)); s.C(n[3],X+6,34,cm)
     s.part('POT',n[4],X+12,16,3,True,value=pt,taper='linear',knob=name('Treble'),order=o[0],set=6); s.wire((X+8,12),(X+12,12),(X+12,14)); s.wire((X+12,18),(X+12,24)); s.wire((X+8,22),(X+12,22))
-    s.part('POT',n[5],X+12,26,3,True,value=pb,taper='audio',mid='15',knob=name('Bass'),order=o[1],set=5); s.wire((X+14,26),(X+14,23),(X+12,23)); s.wire((X+12,28),(X+12,32))
+    s.part('POT',n[5],X+12,26,3,True,value=pb,**bass,knob=name('Bass'),order=o[1],set=5); s.wire((X+14,26),(X+14,23),(X+12,23)); s.wire((X+12,28),(X+12,32))
     s.part('POT',n[6],X+12,34,1,value=pm,taper='linear',knob=name('Middle'),order=o[2],set=6); s.wire((X+8,34),(X+10,34)); s.wire((X+12,36),(X+12,38)); s.gnd(X+12,38)
     s.wire((X+14,16),(X+out,16))
 def ltp(s,src,rail,t,cin,r1,r2,rk,n,leaks=('1M','1M'),model='12AX7',stop=None):
@@ -91,8 +91,8 @@ def grids(s,c,cn,rn,bias,leak='220k'):
     s.C(cn[0],58,44,c); s.wire((60,44),(76,44)); s.C(cn[1],58,56,c); s.wire((60,56),(76,56)); s.wire((67,44),(67,45)); s.R(rn[0],67,47,leak,1); s.wire((67,49),(67,51)); s.R(rn[1],67,53,leak,1); s.wire((67,55),(67,56)); s.wire((67,50),(71,50))
     if bias=='gnd': s.gnd(71,50)
     else: s.net(71,50,bias,1)
-def quad(s,tubes,model,stop,screen,ot,spk,fs,cathode='gnd',shared=None,sn='R4',screens='HT2'):
-    """four output tubes into a push-pull transformer; upper pair drives P2, so its phase matches S1. cathode: 'gnd', a net label, or one label per tube"""
+def quad(s,tubes,model,stop,screen,ot,spk,fs,cathode='gnd',shared=None,sn='R4',screens='HT2',triode=None):
+    """four output tubes into a push-pull transformer; upper pair drives P2, so its phase matches S1. cathode: 'gnd', a net label, or one label per tube. triode: labels (upper screens, lower screens, upper plates, lower plates) for a pentode/triode switch"""
     if shared:
         for y,yy,r in ((44,(34,46),shared[0]),(56,(58,70),shared[1])): s.wire((76,y),(77,y)); s.R(r,79,y,stop); s.wire((81,y),(83,y)); s.wire((83,yy[0]),(83,yy[1])); s.wire((83,yy[0]),(87,yy[0])); s.wire((83,yy[1]),(87,yy[1])); s.wire((83,min(y,yy[0])),(83,max(y,yy[0])))
     else: s.wire((76,34),(76,46)); s.wire((76,56),(76,70))
@@ -100,7 +100,10 @@ def quad(s,tubes,model,stop,screen,ot,spk,fs,cathode='gnd',shared=None,sn='R4',s
         if not shared: s.wire((76,y),(79,y)); s.R(rg,81,y,stop); s.wire((83,y),(87,y))
         s.part('PENTODE',v,90,y,model=model); s.wire((90,y+3),(90,y+4)); s.gnd(90,y+4) if k=='gnd' else s.net(90,y+4,k,2)
         s.wire((90,y-3),(90,y-4),(106,y-4)); s.wire((93,y),(95,y)); s.R(rs,97,y,screen); s.wire((99,y),(102,y))
-    s.wire((102,27),(102,70)); s.net(102,27,screens); s.part('OT','T2',112,48,2,True,**ot)
+    if triode:
+        s.wire((102,27),(102,46)); s.net(102,27,triode[0]); s.wire((102,58),(102,73)); s.net(102,73,triode[1],2); s.wire((106,27),(106,30)); s.net(106,27,triode[2]); s.wire((106,66),(106,73)); s.net(106,73,triode[3],2)
+    else: s.wire((102,27),(102,70)); s.net(102,27,screens)
+    s.part('OT','T2',112,48,2,True,**ot)
     s.wire((106,30),(106,45),(110,45)); s.wire((106,66),(106,51),(110,51)); s.wire((108,48),(110,48)); s.net(108,48,'HT1',3)
     s.part('SPK','LS1',126,48,2,True,**spk); s.wire((114,50),(120,50),(120,49),(124,49)); s.wire((114,46),(118,46),(118,47),(124,47)); s.wire((118,46),(118,42),(121,42),(121,43)); s.gnd(121,43); s.wire((120,50),(120,58),(124,58)); s.part('OUT','OUT1',126,58,fs=fs)
 def tube_psu(s,volts,rs,rect,rn,caps,choke):
@@ -116,17 +119,23 @@ def tube_psu(s,volts,rs,rect,rn,caps,choke):
 def dropper(s,x,rn,r,cn,c,net):
     """series resistor from the rail at (x,66) to a new filtered node 10 to the right"""
     s.wire((x,66),(x+3,66)); s.R(rn,x+5,66,r); s.wire((x+7,66),(x+10,66)); x+=10; s.wire((x,66),(x,68)); s.C(cn,x,70,c,1); s.wire((x,72),(x,74)); s.gnd(x,74); s.wire((x,64),(x,66)); s.net(x,64,net); return x
+def bridge(s,volts,rs,d=('D2','D3','D4','D5')):
+    """high-voltage winding into a full-wave bridge; comes out at (28,94)"""
+    s.part('VAC','V20',10,104,value=volts,rs=rs,freq='60'); s.wire((10,102),(10,100),(20,100)); s.wire((10,106),(14,106),(14,102),(28,102)); s.wire((20,99),(20,105)); s.wire((28,99),(28,105))
+    for n,x,y in zip(d,(20,28,20,28),(97,97,107,107)): s.part('D',n,x,y,3,model='1N4007')
+    s.wire((20,95),(20,94),(28,94),(28,95)); s.wire((20,109),(20,111),(28,111),(28,109)); s.wire((24,111),(24,112)); s.gnd(24,112)
+def marshall_bias(s,rp,volts='99.5',n=('R30','D1','C20','R27','C19','R26')):
+    """bias supply with its trimmer, on BIAS. n: names of the feed resistor, diode, first cap, filter resistor, second cap and the resistor under the trimmer"""
+    s.part('VAC','V21',136,98,value=volts,rs='50',freq='60',on='V20'); s.wire((136,96),(136,94),(132,94)); s.wire((136,100),(136,102)); s.gnd(136,102); s.R(n[0],130,94,'27k'); s.wire((128,94),(126,94)); s.part('D',n[1],124,94,model='1N4007'); s.wire((122,94),(116,94)); s.C(n[2],119,100,'10u',1); s.wire((119,94),(119,98)); s.wire((119,102),(119,104)); s.gnd(119,104)
+    s.R(n[3],114,94,'15k'); s.wire((112,94),(108,94),(103,94),(103,96)); s.wire((108,91),(108,94),(108,98)); s.net(108,91,'BIAS'); s.C(n[4],108,100,'10u',1); s.wire((108,102),(108,104)); s.gnd(108,104); s.R(n[5],103,98,rp,1); s.wire((103,100),(103,103)); s.part('POT','RV1',103,105,3,True,value='22k',taper='linear',set=5); s.wire((105,105),(105,108),(103,108)); s.wire((103,107),(103,110)); s.gnd(103,110)
 def marshall_psu(s,drop,rp):
     """full-wave bridge, choke, dropper to X, then W; bias supply on BIAS"""
-    s.part('VAC','V20',10,104,value='354',rs='19/1.2',freq='60'); s.wire((10,102),(10,100),(20,100)); s.wire((10,106),(14,106),(14,102),(28,102)); s.wire((20,99),(20,105)); s.wire((28,99),(28,105))
-    for n,x,y in (('D2',20,97),('D3',28,97),('D4',20,107),('D5',28,107)): s.part('D',n,x,y,3,model='1N4007')
-    s.wire((20,95),(20,94),(28,94),(28,95)); s.wire((20,109),(20,111),(28,111),(28,109)); s.wire((24,111),(24,112)); s.gnd(24,112)
+    bridge(s,'354','19/1.2')
     s.wire((28,94),(50,94)); s.part('L','T3',52,94,value='4',r='100'); s.wire((54,94),(71,94)); s.R('R29',73,94,drop); s.wire((75,94),(85,94)); s.R('R8',87,94,'10k'); s.wire((89,94),(94,94))
     for n,x,l in (('C23A',38,'HT1'),('C23B',45,None),('C22A',60,'HT2'),('C22B',67,None),('C21A',81,'X'),('C21B',94,'W')):
         s.wire((x,94),(x,98)); s.C(n,x,100,'50u',1); s.wire((x,102),(x,104)); s.gnd(x,104)
         if l: s.wire((x,91),(x,94)); s.net(x,91,l)
-    s.part('VAC','V21',136,98,value='99.5',rs='50',freq='60',on='V20'); s.wire((136,96),(136,94),(132,94)); s.wire((136,100),(136,102)); s.gnd(136,102); s.R('R30',130,94,'27k'); s.wire((128,94),(126,94)); s.part('D','D1',124,94,model='1N4007'); s.wire((122,94),(116,94)); s.C('C20',119,100,'10u',1); s.wire((119,94),(119,98)); s.wire((119,102),(119,104)); s.gnd(119,104)
-    s.R('R27',114,94,'15k'); s.wire((112,94),(108,94),(103,94),(103,96)); s.wire((108,91),(108,94),(108,98)); s.net(108,91,'BIAS'); s.C('C19',108,100,'10u',1); s.wire((108,102),(108,104)); s.gnd(108,104); s.R('R26',103,98,rp,1); s.wire((103,100),(103,103)); s.part('POT','RV1',103,105,3,True,value='22k',taper='linear',set=5); s.wire((105,105),(105,108),(103,108)); s.wire((103,107),(103,110)); s.gnd(103,110)
+    marshall_bias(s,rp)
 def two_channels(s,v,rp,ck,names,vol,coupling,rail,link='open'):
     """two triodes sharing a cathode network, one per channel; S1 feeds the guitar to both. Volume pot tops at (36,16) and (36,44)."""
     s.part('IN','J1',4,20,rs='1k'); s.wire((6,20),(10,20)); s.net(7,17,'GTR'); s.wire((7,17),(7,20)); s.R(names['leak'][0],8,24,'1M',1); s.wire((8,20),(8,22)); s.wire((8,26),(8,28)); s.gnd(8,28)
@@ -143,9 +152,9 @@ def fender_bias(s,x,rn,cn,v,volts):
     """half-wave negative supply, 15k and two 8 uF, 56k load; starts 9 to the right of x"""
     x+=9; s.net(x,64,'BIAS'); s.wire((x,64),(x,68)); s.R(rn[0],x,70,'56k',1); s.wire((x,72),(x,74)); s.gnd(x,74); s.wire((x,66),(x+8,66)); s.wire((x+5,66),(x+5,68)); s.C(cn[0],x+5,70,'8u',1); s.wire((x+5,72),(x+5,74)); s.gnd(x+5,74); s.R(rn[1],x+10,66,'15k'); s.wire((x+12,66),(x+18,66)); s.wire((x+15,66),(x+15,68)); s.C(cn[1],x+15,70,'8u',1); s.wire((x+15,72),(x+15,74)); s.gnd(x+15,74)
     s.part('D','D1',x+20,66,model='1N4007'); s.wire((x+22,66),(x+26,66),(x+26,68)); s.part('VAC',v,x+26,70,value=volts,rs='60',freq='60'); s.wire((x+26,72),(x+26,74)); s.gnd(x+26,74)
-def presence_tail(s,r,rn,pot,cn,order,setting=4,c='0.1u'):
+def presence_tail(s,r,rn,pot,cn,order,setting=4,c='0.1u',value='5k'):
     """under ltp(): tail resistor, then the presence pot with its cap; feedback joins between them at (31,78)"""
-    s.R(rn,31,75,r,1); s.wire((31,77),(31,80)); s.part('POT',pot,31,82,3,True,value='5k',taper='linear',knob='Presence',order=order,set=setting); s.wire((31,84),(31,87)); s.gnd(31,87); s.wire((33,82),(37,82),(37,83)); s.C(cn,37,85,c,1); s.wire((37,87),(37,88)); s.gnd(37,88)
+    s.R(rn,31,75,r,1); s.wire((31,77),(31,80)); s.part('POT',pot,31,82,3,True,value=value,taper='linear',knob='Presence',order=order,set=setting); s.wire((31,84),(31,87)); s.gnd(31,87); s.wire((33,82),(37,82),(37,83)); s.C(cn,37,85,c,1); s.wire((37,87),(37,88)); s.gnd(37,88)
 def bright_mix(s,bright,r1,across,r2):
     """after two_channels(): treble cap over the first volume control, then both channels mixed through resistors into (55,20). Each is (name, value)"""
     s.wire((36,16),(41,16)); s.C(bright[0],41,18,bright[1],1); s.wire((38,20),(44,20)); s.R(r1[0],46,20,r1[1]); s.wire((44,20),(44,24)); s.C(across[0],46,24,across[1]); s.wire((48,24),(48,20)); s.wire((48,20),(55,20))
@@ -158,13 +167,13 @@ def winding_bias(s,x,load,r,feed,rn,cn,d,trim=None):
     else: s.wire((x,72),(x,74)); s.gnd(x,74)
     s.wire((x,66),(x+8,66)); s.R(rn[0],x+10,66,r); s.wire((x+12,66),(x+18,66)); s.part('D',d,x+20,66,model='1N4007'); s.wire((x+22,66),(x+24,66)); s.R(rn[1],x+26,66,feed); s.wire((x+28,66),(x+30,66)); s.net(x+30,66,'AC',1)
     for c,X in zip(cn,(x+5,x+15)): s.wire((X,66),(X,68)); s.C(c,X,70,'8u',1); s.wire((X,72),(X,74)); s.gnd(X,74)
-def simple_bias(s,x,load,c,filt,feed,d,v,volts):
+def simple_bias(s,x,load,c,filt,feed,d,v,volts,**on):
     """half-wave bias from its own winding, with an optional second RC: (resistor name, value, cap name, value); starts 9 to the right of x"""
     x+=9; s.net(x,64,'BIAS'); s.wire((x,64),(x,68)); s.R(load[0],x,70,load[1],1); s.wire((x,72),(x,74)); s.gnd(x,74); s.wire((x,66),(x+7,66))
     def cap(n,val,X): s.wire((X,66),(X,68)); s.C(n,X,70,val,1); s.wire((X,72),(X,74)); s.gnd(X,74)
     cap(*c,x+5)
     if filt: s.R(filt[0],x+9,66,filt[1]); s.wire((x+11,66),(x+16,66)); x+=9; cap(filt[2],filt[3],x+5)
-    s.part('D',d,x+9,66,model='1N4007'); s.wire((x+11,66),(x+13,66)); s.R(feed[0],x+15,66,feed[1]); s.wire((x+17,66),(x+20,66),(x+20,68)); s.part('VAC',v,x+20,70,value=volts,rs='20',freq='60'); s.wire((x+20,72),(x+20,74)); s.gnd(x+20,74)
+    s.part('D',d,x+9,66,model='1N4007'); s.wire((x+11,66),(x+13,66)); s.R(feed[0],x+15,66,feed[1]); s.wire((x+17,66),(x+20,66),(x+20,68)); s.part('VAC',v,x+20,70,value=volts,rs='20',freq='60',**on); s.wire((x+20,72),(x+20,74)); s.gnd(x+20,74)
 def pair(s,tubes,model,screen,ot,spk,fs,tap='HT1',screens='HT2',fb=78):
     """two output tubes, no grid stoppers, into a push-pull transformer; the upper tube drives P2, so its phase matches S1. tubes: (name, screen resistor)"""
     s.wire((76,42),(76,44)); s.wire((76,56),(76,60))
@@ -658,9 +667,9 @@ def series(s,x,y,*parts):
 def volume(s,n,x,y,v='1M',**k):
     """volume pot: top at (x,y-2), wiper at (x+2,y), bottom to ground"""
     s.part('POT',n,x,y,3,True,value=v,**({'taper':'audio','mid':'15'}|k)); s.wire((x,y+2),(x,y+5)); s.gnd(x,y+5)
-def rectifier(s,x,y,volts,rs,parts):
+def rectifier(s,x,y,volts,rs,parts,name='T1'):
     """power transformer and rectifiers side by side. parts: (name, model or parameters, switch name or None, switch parameters). HT comes out at (x+14+8*len,y+6)."""
-    s.part('PT','T1',x,y,value=volts,rs=rs,freq='60'); s.wire((x+2,y),(x+4,y)); s.gnd(x+4,y); e=x+14+8*len(parts)
+    s.part('PT',name,x,y,value=volts,rs=rs,freq='60'); s.wire((x+2,y),(x+4,y)); s.gnd(x+4,y); e=x+14+8*len(parts)
     s.wire((x+2,y-3),(x+4,y-3),(x+4,y-8),(e-9,y-8)); s.wire((x+2,y+3),(x+6,y+3),(x+6,y-6),(e-7,y-6))
     for i,(n,m,sw,k) in enumerate(parts):
         X=x+14+8*i; s.part('RECT',n,X,y-1,**(m if isinstance(m,dict) else dict(model=m))); s.wire((X-1,y-8),(X-1,y-4)); s.wire((X+1,y-6),(X+1,y-4))
@@ -918,3 +927,93 @@ def jc120():
     for i,(net,a,b,rail,cap) in enumerate((('B6',('R122','68k'),('R121','150k'),'VCC',None),('B7',('R138','68k'),('R129','68k'),'VCC',('C77','4.7u')),('B8',('R108','68k'),('R102','68k'),'VCC',('C66','4.7u')),('VG',('E-R31','150k'),('E-R35','150k'),'VCC',('E-C19','4.7u')),('VGR',('E-R53','150k'),('E-R47','150k'),'VCC',('E-C33','4.7u')),('VG2',('E-R62','150k'),('E-R61','150k'),'VCF',('E-C39','4.7u')),('VG3',('E-R84','15k'),('E-R85','15k'),'VCF',('E-C59','4.7u')))): bias(s,54+12*i,16,net,a,b,rail,cap)
     s.save('22 Roland JC-120.solder',OUT)
 jc120()
+
+# ---------------------------------------------------------------- Marshall Silver Jubilee 2555
+s=S('Marshall Silver Jubilee 2555','The 100 W head Marshall made in 1987 for its 25th year in amps. Unlike a JCM800 it has no cathode follower, it clips the lead sound with LEDs and diodes, and its tone controls come after all the gain stages. Lead is the footswitch, Rhythm clip is the pull switch on the Gain knob, and Low power runs the EL34s as triodes at about half power.\n\nEvery component value is from Marshall\'s own 2555 drawings (amp issue 3 and power supply issue 2, June 1988). They print no voltages.\n\nLeft out: the effects loop with nothing plugged in, the DI output and the relay\'s own supply. The relay is drawn as plain switches. The drawing shows a line from the input jack\'s ground to the top of the Gain control; taken literally it would silence the amp, so it is read as the shield of a cable.\n\nNot on the drawings, so estimated: transformer, choke and speaker internals, winding voltages (V20, V21, as in the 2203) and the bias trimmer setting (RV1). The LEDs are ordinary red ones. The feedback comes off the 4 ohm tap, so the 16 ohm 4x12 is drawn at its 4 ohm equivalent, which loads the tubes identically.',8)
+lead=dict(knob='Lead',order=7,set='open',on='open'); rhythm=dict(knob='Lead',order=7,set='closed')
+s.part('IN','J1',4,20,rs='1k'); s.wire((6,20),(9,20)); s.C('C2',11,20,'0.047u'); s.wire((13,20),(17,20)); shunt(s,15,20,('R','R2','1M')); s.R('R25',19,20,'68k'); s.wire((21,20),(25,20))
+stage(s,28,20,'V1A','W',('R26','100k'),(('R','R1','2.7k'),('C','C1','0.68u'))); s.wire((28,16),(32,16),(36,16)); s.wire((32,16),(32,18)); s.C('C33',32,20,'47p',1); s.wire((32,22),(32,25))
+s.C('C3',38,16,'0.022u'); s.wire((40,16),(44,16),(48,16)); s.wire((44,16),(44,18)); volume(s,'VR1',44,20,knob='Gain',order=5,set=7); s.wire((48,16),(48,16)); s.C('C5',48,18,'1n',1); s.wire((46,20),(48,20)); s.wire((48,20),(50,20)); s.R('R27',52,20,'100k'); s.wire((54,20),(57,20)); s.wire((57,20),(61,20))
+s.wire((57,20),(57,22)); s.R('R6',57,24,'220k',1); s.wire((57,26),(57,40))
+stage(s,64,20,'V1B','W',('R28','100k'),(('R','R3','1.5k'),('C','C4','10u'))); s.wire((64,9),(69,9),(69,10)); s.C('C19',69,12,'470p',1); s.wire((69,14),(69,15),(64,15))
+s.wire((64,16),(72,16)); s.C('C20',74,16,'0.022u'); s.wire((76,16),(80,16)); s.wire((80,16),(84,16)); s.R('R29',86,16,'47k'); s.wire((80,16),(80,22)); s.R('R7',80,24,'220k',1); s.wire((80,26),(80,40))
+# lead path: clipping diodes and Lead Master. The relay grounds this node for rhythm, and the other one for lead
+s.wire((88,16),(116,16),(116,18)); series(s,92,16,('SW','RL1A',lead)); s.wire((98,16),(98,17)); s.part('D','LED3',98,19,1,model='LED Red'); s.wire((98,21),(98,22)); s.wire((98,22),(98,23)); s.part('D','D1',98,25,1,model='1N4007'); s.wire((98,27),(98,29)); s.part('D','D2',98,31,1,model='1N4007'); s.wire((98,33),(98,34)); s.gnd(98,34)
+s.wire((104,16),(104,17)); s.part('D','LED2',104,19,3,model='LED Red'); s.wire((104,21),(104,22)); s.wire((104,22),(104,23)); s.wire((98,22),(104,22)); s.part('D','D3',104,25,3,model='1N4007'); s.wire((104,27),(104,34)); s.gnd(104,34); shunt(s,110,16,('C','C21','1n'))
+s.part('POT','VR2',116,20,3,True,value='220k',taper='linear',knob='Lead Master',order=6,set=7); s.wire((116,22),(116,25)); s.gnd(116,25); s.wire((118,20),(120,20)); s.R('R11',122,20,'47k'); s.wire((124,20),(128,20)); s.wire((128,20),(139,20))
+# rhythm path, with its own clipping diodes on a switch
+s.wire((57,40),(120,40)); series(s,86,40,('SW','RL1B',rhythm)); s.R('R8',122,40,'10k'); s.wire((124,40),(126,40)); s.R('R10',128,40,'100k'); s.wire((130,40),(134,40)); s.net(134,40,'G',1); s.net(133,18,'G'); s.wire((133,18),(133,20))
+s.wire((128,20),(128,22)); s.R('R9',128,24,'47k',1); s.wire((128,26),(128,28)); s.wire((128,28),(133,28)); s.wire((133,28),(138,28)); s.C('C6',128,30,'2200p',1); s.part('D','D4',133,30,1,model='1N4007'); s.part('D','D5',138,30,3,model='1N4007'); s.wire((128,32),(133,32)); s.wire((133,32),(138,32)); s.wire((133,32),(133,33)); s.gnd(133,33)
+s.wire((128,28),(124,28)); s.part('SW','S1',122,28,knob='Rhythm clip',order=8,set='open'); s.wire((120,28),(119,28),(119,40))
+stage(s,142,20,'V2A','A',('R35','100k'),(('R','R32','1.5k'),)); s.wire((142,16),(146,16)); s.C('C24',148,16,'0.1u'); s.wire((150,16),(154,16)); s.wire((154,16),(156,16)); s.wire((154,16),(154,4),(148,4)); s.R('R12',146,4,'1M'); s.wire((144,4),(137,4),(137,20))
+s.R('R34',158,16,'100k'); s.wire((160,16),(166,16)); shunt(s,163,16,('R','R33','10k')); s.C('C25',168,16,'0.1u'); s.wire((170,16),(174,16),(174,20),(181,20)); shunt(s,177,20,('R','R36','1M'))
+stage(s,184,20,'V2B','A',('R38','220k'),(('R','R37','470'),)); s.wire((184,16),(190,16)); s.net(190,16,'TONE',1)
+# tone controls: Bass is two pots on one shaft
+s.dy=48
+s.net(6,16,'TONE',3); s.wire((6,16),(12,16)); s.wire((12,16),(16,16)); s.wire((12,16),(12,18)); s.C('C27',12,20,'0.1u',1); s.wire((12,22),(12,24)); s.part('POT','VR6B',12,26,3,True,value='1M',taper='audio',mid='15',knob='Bass',order=2,set=5); s.wire((12,28),(12,30)); s.R('R16',12,32,'100k',1); s.wire((12,34),(12,36)); s.gnd(12,36)
+s.C('C26',18,16,'4700p'); s.wire((20,16),(22,16)); s.wire((14,26),(22,26),(22,16)); s.wire((22,16),(26,16)); s.wire((26,16),(30,16)); s.C('C8',32,16,'220p'); s.wire((34,16),(42,16)); s.wire((42,16),(48,16),(48,18))
+s.wire((26,16),(26,18)); s.R('R13',26,20,'100k',1); s.wire((26,22),(26,24)); s.wire((26,24),(28,24)); s.C('C9',30,24,'0.1u'); s.wire((32,24),(34,24)); s.R('R14',36,24,'10k'); s.wire((38,24),(48,24)); s.wire((26,24),(26,28)); s.C('C10',26,30,'0.01u',1); s.wire((26,32),(26,47),(45,47),(45,40),(44,40))
+s.wire((42,16),(42,30)); s.C('C11',42,32,'470p',1); s.wire((42,34),(42,38)); s.part('POT','VR5',42,40,3,True,value='100k',taper='audio',mid='15',knob='Middle',order=3,set=6); s.wire((42,42),(42,44)); s.gnd(42,44)
+s.part('POT','VR4',48,20,3,True,value='220k',taper='linear',knob='Treble',order=4,set=6); s.wire((48,22),(48,24)); s.wire((48,24),(48,26)); s.wire((48,24),(54,24)); shunt(s,54,24,('C','C7','2200p')); s.R('R15',48,28,'100k',1); s.wire((48,30),(48,35)); rheostat(s,'VR6A',48,38,'1M','audio',knob='Bass',order=2,set=5); s.wire((48,40),(48,42)); s.gnd(48,42)
+s.wire((50,20),(60,20),(60,22)); volume(s,'VR3',60,24,knob='Output Master',order=9,set=7); s.wire((62,24),(66,24)); s.net(66,24,'Y',1)
+# phase inverter, output stage with its pentode/triode switch
+s.dy=60
+ltp(s,'Y','P',('V3A','V3B'),'0.022u','82k','100k','470',('C28','R45','R46','R40','R39','R41'))
+s.R('R17',31,75,'10k',1); s.wire((31,77),(31,80)); s.R('R20',31,82,'4.7k',1); s.wire((31,84),(31,87)); s.C('C29',52,70,'0.1u',1); s.wire((52,72),(52,78)); s.wire((31,78),(56,78)); s.R('R44',58,78,'100k')
+s.wire((31,78),(24,78)); s.C('C14',22,78,'0.1u'); s.wire((20,78),(14,78),(14,80)); s.part('POT','VR7',14,82,3,True,value='22k',taper='linear',knob='Presence',order=1,set=4); s.wire((16,82),(16,85),(14,85)); s.wire((14,84),(14,87),(31,87)); s.wire((31,87),(31,88)); s.R('R19',31,90,'10',1); s.wire((31,92),(31,93)); s.gnd(31,93)
+grids(s,'0.022u',('C30','C31'),('R21','R22'),'BIAS'); s.wire((62,44),(62,48)); s.C('C15',62,50,'47p',1); s.wire((62,52),(62,56))
+quad(s,(('V4','R58','R54'),('V5','R59','R53'),('V6','R60','R55'),('V7','R61','R56')),'EL34','5.6k','1.5k',dict(zp='1.7k',zs='4',lp='8.8',ll='5m',rp='32',rs='0.08',cp='1n',watts='100',fsat='55'),dict(re='3.23',le='0.3m',fs='110',qms='6',qes='1.1'),'32',triode=('G2A','G2B','PA','PB'))
+s.wire((120,58),(120,78),(60,78))
+for y,g,p,n in ((36,'G2A','PA','A'),(44,'G2B','PB','B')):
+    s.net(140,y,'HT2',3); s.wire((140,y),(142,y)); s.part('SW','S3'+n,144,y,knob='Low power',order=10,set='closed',on='open'); s.wire((146,y),(149,y)); s.wire((149,y),(152,y)); s.net(149,y-2,g); s.wire((149,y-2),(149,y)); s.part('SW','S3'+n+'2',154,y,knob='Low power',order=10,set='open'); s.wire((156,y),(158,y)); s.net(158,y,p,1)
+s.dy=70
+bridge(s,'354','19/1.2',('D11','D6','D12','D7')); s.wire((28,94),(36,94)); rail(s,36,94,(None,'C36','100u','HT1'),(('L','L1',dict(value='4',r='100')),'C41B','50u','HT2'),(('R','R51','10k'),'C41A','50u','P'),(('R','R50','10k'),'C40B','50u','A'),(('R','R49','10k'),'C40A','50u','W'))
+marshall_bias(s,'47k',n=('R48','D10','C17','R47','C16','R23'))
+s.save('27 Marshall Silver Jubilee 2555.solder',OUT)
+
+# ---------------------------------------------------------------- Laney Supergroup LA100BL
+s=S('Laney Supergroup LA100BL','A 100 W Laney Supergroup Mk1 as built in 1969, the kind of amp Tony Iommi played on the first Black Sabbath records. It is close to a Marshall Super Lead. The differences: both channels are voiced the same, apart from one small treble cap in the mixer, the treble cap of the tone controls is smaller, the output tubes run on a much higher voltage, and less feedback is taken off a higher tap. Link channels sends the guitar into both channels, like jumpering the inputs.\n\nEvery component value is from a schematic an owner drew from a 1969 amp in 2008 (vddj, published by Ico van Diemen at drtube.com). No Laney factory drawing was found, and these amps are known to vary. The drawing gives 600 V for the high voltage and -54 V for the bias; here the bias is about -59 V, because at -54 V the simulated EL34s would idle above their 25 W limit.\n\nNot on the drawing, so estimated: transformer, choke and speaker internals, winding voltages (V20, V21), the output transformer\'s 3.2k and the pot tapers. The default cabinet, with Celestion G12H Anniversary speakers, is a stand-in: Laney used Goodmans, for which no published data was found.',20)
+two_channels(s,('12AX7','U1B','U1A'),'100k',(('1.5k','25u','R8','C7'),('1.5k','25u','R13','C8')),dict(leak=('R6','R11'),s1=('R4','R5'),s2=('R9','R10'),rp=('R7','R12'),c=('C10','C11')),(('P1','Treble volume',2,6),('P2','Bass volume',1,4),'1M'),('0.022u','0.022u'),'HT5')
+s.wire((38,20),(44,20)); s.R('R15',46,20,'470k'); s.wire((44,20),(44,24)); s.C('C12',46,24,'270p'); s.wire((48,24),(48,20)); s.wire((48,20),(55,20)); s.wire((51,20),(51,23)); s.net(51,23,'MIX',2); s.wire((38,48),(42,48)); s.R('R16',44,48,'470k'); s.wire((46,48),(49,48)); s.net(49,48,'MIX',1)
+follower(s,58,'U2B','U2A','100k','820','100k','HT4',('R17','R18','R19'))
+tmb(s,75,('270p','56k','0.022u','0.022u','250k','1M','22k'),('C13','R20','C14','C15','R23','R24','R25'),(5,3,4),17); s.net(92,16,'Y',1)
+s.dy=22
+ltp(s,'Y','HT3',('U3B','U3A'),'0.022u','82k','100k','470',('C16','R29','R30','R28','R26','R27')); presence_tail(s,'10k','R22','R37','C18',6,value='3.3k')
+s.C('C17',52,70,'0.022u',1); s.wire((52,72),(52,78)); s.wire((31,78),(56,78)); s.R('R21',58,78,'100k'); s.wire((33,56),(34,56)); s.C('C19',36,56,'47p'); s.wire((38,56),(40,56))
+grids(s,'0.1u',('C20','C21'),('R32','R31'),'BIAS')
+quad(s,(('U7','R36','R43'),('U6','R35','R42'),('U5','R34','R41'),('U4','R33','R40')),'EL34','10k','470',dict(zp='3.2k',zs='16',lp='14',ll='7m',rp='50',rs='0.3',cp='1n',watts='110',fsat='50'),dict(re='12.8',le='1.1m',fs='75',qms='8',qes='0.9'),'75')
+s.wire((120,58),(120,78),(60,78))
+s.dy=30
+bridge(s,'456','25/1.0',('D1','D3','D5','D7')); s.wire((28,94),(36,94)); rail(s,36,94,(None,'C1','33u','HT1'),(('L','T1',dict(value='20',r='200')),'C24','16.5u','HT2'),(('R','R39','2.7k'),'C22','16.5u','HT3')); s.wire((56,94),(59,94)); s.R('R38',61,94,'22k'); s.wire((63,94),(66,94)); s.net(66,92,'HT4'); s.wire((66,92),(66,94)); rail(s,66,94,(('R','R14','10k'),'C9','15u','HT5'))
+s.dy=58; simple_bias(s,92,('R3','56k'),('C6','10u'),None,('R2','12k'),'D9','V21','84',on='V20')
+s.save('28 Laney Supergroup LA100BL.solder',OUT)
+
+# ---------------------------------------------------------------- Sunn Model T
+s=S('Sunn Model T','The first Model T of 1973, rated 150 W: the loud, thick amp behind much doom and stoner rock. The preamp follows the tweed Bassman and the Marshalls, with a second stage that has its cathode bypassed. Behind it are four 6550s in an ultralinear output stage: their screens are fed from taps on the output transformer. Link channels is the Both input.\n\nEvery component value is from Sunn\'s own drawing D-1029 (revision A, September 1973). Its voltages with no signal: first stage plates 227 and 232 V, second stage plate 203 V, follower 205 V, phase inverter plates 271 and 251 V, output tube plates 507 V, bias -53 to -55 V, supplies 519, 419 and 351 V. The cap across R13 (C21, 22 uF) is written onto the drawing by hand.\n\nLeft out: the line output, the standby and polarity switches and the hum balance control.\n\nNot on the drawing, so estimated: transformer, choke and speaker internals, the voltage of the bias tap (V20, drawn as its own winding) and the bias setting (R44, set to give -55 V). The output transformer\'s 2.5k and its 40 % screen taps are one owner\'s figures. The two chokes in parallel are drawn as one. At Sunn\'s bias the simulated 6550s idle close to their 42 W limit. The default cabinet, with Jensen C12N speakers, is a stand-in: the 412S had Sunn\'s own alnico speakers, for which no published data was found.',21)
+s.part('IN','J3',4,20,rs='1k'); s.wire((6,20),(10,20)); s.net(8,17,'GTR'); s.wire((8,17),(8,20)); s.net(1,48,'GTR',3); s.wire((1,48),(2,48)); s.part('SW','S1A',4,48,knob='Link channels',order=20,set='closed'); s.wire((6,48),(8,48)); s.wire((8,48),(10,48)); series(s,8,48,('SW','S1B',dict(knob='Link channels',order=20,set='open',on='open')))
+for y,t,rs,rl,rp,cp,pot,knob,o,st in ((20,'V1A','R1','R2','R6','C2','R8','Brite',2,6),(48,'V1B','R4','R3','R7','C3','R9','Normal',1,4)):
+    s.R(rs,12,y,'68k'); s.wire((14,y),(19,y)); shunt(s,16,y,('R',rl,'1M')); s.part('TRIODE',t,22,y,model='12AX7'); s.R(rp,22,y-8,'100k',1); s.wire((22,y-12),(22,y-10)); s.net(22,y-12,'C'); s.wire((22,y-6),(22,y-3)); s.wire((22,y-4),(26,y-4)); s.C(cp,28,y-4,'0.022u'); s.wire((30,y-4),(36,y-4),(36,y-2)); s.part('POT',pot,36,y,3,True,value='1M',taper='linear',knob=knob,order=o,set=st); s.wire((36,y+2),(36,y+5)); s.gnd(36,y+5)
+b=cathode_rc(s,22,23,'680','250u','R5','C1'); s.wire((22,b),(22,b+1)); s.gnd(22,b+1); s.wire((22,25),(19,25)); s.net(19,25,'KV1',3); s.wire((22,51),(22,53)); s.net(22,53,'KV1',2)
+s.wire((38,20),(44,20)); s.R('R10',46,20,'470k'); s.wire((44,20),(44,24)); s.C('C4',46,24,'470p'); s.wire((48,24),(48,20)); s.wire((48,20),(55,20)); s.wire((51,20),(51,23)); s.net(51,23,'MIX',2); s.wire((38,48),(42,48)); s.R('R11',44,48,'470k'); s.wire((46,48),(49,48)); s.net(49,48,'MIX',1)
+follower(s,58,'V2A','V2B','100k','820','100k','C',('R12','R13','R14'),bypass=('C21','22u'))
+tmb(s,75,('270p','56k','0.022u','0.022u','250k','1M','25k'),('C5','R17','C6','C7','R15','R16','R18'),(5,3,4),17,bass=dict(taper='linear')); s.wire((92,16),(94,16),(94,18)); s.part('POT','R19',94,20,3,True,value='1M',taper='linear',knob='Volume',order=6,set=4); s.wire((94,22),(94,25)); s.gnd(94,25); s.wire((96,20),(99,20)); s.net(99,20,'Y',1)
+s.dy=22
+ltp(s,'Y','B',('V3A','V3B'),'0.022u','82k','120k','470',('C8','R27','R28','R23','R21','R24')); s.R('R22',31,75,'4.7k',1); s.wire((31,77),(31,80)); s.R('R26',31,82,'10k',1); s.wire((31,84),(31,86)); s.gnd(31,86)
+s.C('C10',52,70,'0.1u',1); s.wire((52,72),(52,78)); s.wire((31,78),(56,78)); s.R('R20',58,78,'22k'); s.wire((33,56),(34,56)); s.C('C11',36,56,'270p'); s.wire((38,56),(40,56))
+s.wire((31,78),(24,78)); s.C('C9',22,78,'0.022u'); s.wire((20,78),(10,78),(10,82),(12,82)); s.wire((14,84),(12,84),(12,82)); s.wire((14,80),(17,80),(17,82)); s.gnd(17,82); s.part('POT','R25',14,82,1,value='25k',taper='reverse audio',mid='15',knob='Presence',order=7,set=4)
+grids(s,'0.25u',('C12','C13'),('R29','R30'),'BIAS',leak='100k')
+def quad_ul(s,tubes,model,stop,screen,plate,ot,spk,fs):
+    """quad() with plate resistors and the screens on the transformer's taps. tubes: (name, grid, screen and plate resistors)"""
+    s.wire((76,34),(76,46)); s.wire((76,56),(76,70))
+    for (v,rg,rs,rp),y in zip(tubes,(34,46,58,70)):
+        s.wire((76,y),(79,y)); s.R(rg,81,y,stop); s.wire((83,y),(87,y)); s.part('PENTODE',v,90,y,model=model); s.wire((90,y+3),(90,y+4)); s.gnd(90,y+4)
+        s.wire((90,y-3),(90,y-5),(94,y-5)); s.R(rp,96,y-5,plate); s.wire((98,y-5),(106,y-5)); s.wire((93,y),(95,y)); s.R(rs,97,y,screen); s.wire((99,y),(102,y))
+    s.wire((102,34),(102,46),(110,46)); s.wire((102,70),(102,50),(110,50)); s.wire((106,29),(106,45),(110,45)); s.wire((106,65),(106,51),(110,51)); s.part('OTUL','T1',112,48,2,True,**ot); s.wire((108,48),(110,48)); s.net(108,48,'A',3)
+    s.part('SPK','LS1',126,48,2,True,**spk); s.wire((114,50),(120,50),(120,49),(124,49)); s.wire((114,46),(118,46),(118,47),(124,47)); s.wire((118,46),(118,42),(121,42),(121,43)); s.gnd(121,43); s.wire((120,50),(120,58),(124,58)); s.part('OUT','OUT1',126,58,fs=fs)
+quad_ul(s,(('V4','R31','R36','R35'),('V5','R32','R37','R38'),('V6','R33','R40','R39'),('V7','R34','R41','R42')),'6550','1k','1.5k','47',dict(zp='2.5k',zs='16',tap='40',lp='12',ll='5m',rp='40',rs='0.25',cp='1n',watts='150',fsat='40'),dict(re='12.8',le='1.1m',fs='75',qms='8',qes='0.9'),'90')
+s.wire((120,58),(120,78),(60,78))
+s.dy=50
+x=rectifier(s,8,68,'415','12/0.7',(('CR2','Silicon',None,None),),name='T2'); rail(s,x,74,(None,'C17','20u','HT1'),(('L','L3',dict(value='2',r='50')),'C18','20u','A'),(('R','R46','10k'),'C19','80u','B'),(('R','R47','10k'),'C20','80u','C'))
+s.net(84,74,'BIAS',3); s.wire((84,74),(90,74)); shunt(s,86,74,('C','C16','50u')); s.part('POT','R44',92,74,1,value='10k',taper='linear',set=5); s.wire((92,76),(92,78)); s.R('R45',92,80,'18k',1); s.wire((92,82),(92,84)); s.gnd(92,84)
+s.wire((92,72),(92,70),(98,70)); s.wire((98,70),(104,70)); shunt(s,98,70,('C','C15','50u')); s.part('D','CR1',106,70,model='1N4007'); s.wire((108,70),(110,70)); s.R('R43',112,70,'330'); s.wire((114,70),(118,70),(118,72)); s.part('VAC','V20',118,74,value='54.5',rs='10',freq='60'); s.wire((118,76),(118,78)); s.gnd(118,78)
+s.save('29 Sunn Model T.solder',OUT)
