@@ -4,6 +4,7 @@
 #include "../core/Units.h"
 #include "../core/Variation.h"
 #include "../core/RoomSim.h"
+#include "../core/HeadSim.h"
 #include "../core/SpeakerLoad.h"
 #include "../app/SignalGenerator.h"
 #include <clocale>
@@ -38,6 +39,7 @@ int main (int argc, char** argv)
     if (mine()) { CHECK (std::abs (P ("4k7") - 4700) < 1e-9, "4k7"); CHECK (std::abs (P ("100k") - 1e5) < 1e-6, "100k"); CHECK (std::abs (P ("0.022u") / 22e-9 - 1) < 1e-9, "0.022u"); CHECK (std::abs (P ("250pF") / 250e-12 - 1) < 1e-9, "250pF"); CHECK (P ("1M") == 1e6 && P ("2.2meg") == 2.2e6, "M"); CHECK (std::abs (P ("10m") - 0.01) < 1e-12, "m"); CHECK (std::abs (P ("4.7 k\xce\xa9") - 4700) < 1e-9, "ohm sign"); CHECK (std::abs (P ("22\xc2\xb5") / 22e-6 - 1) < 1e-9, "micro"); CHECK (P ("abc") == -999 && P ("") == -999, "junk"); CHECK (std::abs (P ("2u2") / 2.2e-6 - 1) < 1e-9, "2u2"); }
 
     // A program set to a language with a decimal comma reads and writes the same circuits
+    if (mine())
     {
         const std::string was = std::setlocale (LC_ALL, nullptr); auto s = load ("04 Marshall JCM800 2203.solder"); s.unit = { 7, 8, 8, true }; const auto text = s.toText(), unit = applyUnit (s).toText(), spice = exportSpice (s, {}); bool found = false;
         for (auto* l : { "pt_BR.UTF-8", "de_DE.UTF-8", "fr_FR.UTF-8", "Portuguese_Brazil.1252", "German_Germany.1252" })
@@ -566,6 +568,21 @@ int main (int argc, char** argv)
             CHECK (louder[0][0] > louder[0][1] + 1 && louder[1][0] < louder[1][1] - 1, "the room's stereo pair has left and right the wrong way round");
         }
         for (auto& q : { RoomSpec { 1.5, 2, 2, 2, 1, 1, 0, 0.05, false, 0, 1, 1, 0, 0, 8, 3, true }, RoomSpec { 15, 25, 9, 5, 4, 3, 0.8, 0.2, true, 0.8, 0, 0, 1, 1, 0.1, 0, true } }) for (auto& h : roomResponse (q, cab, 44100, 0)) { bool ok = true; for (float v : h) ok = ok && std::isfinite (v); CHECK (ok, "extreme room"); }
+    }
+    if (mine())
+    {   // Two ears in the room. The head: published size and shape of the effect
+        const auto l = Head::left ({ -1, 0, 0 }), r = Head::right ({ -1, 0, 0 }), ahead = Head::left ({ 0, 0, 1 }), aheadR = Head::right ({ 0, 0, 1 }); const double apart = (r.late - l.late) * 1e6;
+        CHECK (apart > 600 && apart < 800, "from the side the ears hear it %.0f us apart", apart); CHECK (std::abs (ahead.late - aheadR.late) < 2e-6 && std::abs (ahead.db (4000) - aheadR.db (4000)) < 0.1, "straight ahead both hear the same"); CHECK (l.db (6000) - r.db (6000) > 15 && l.db (300) - r.db (300) < 5 && std::abs (l.db (60)) < 0.5, "the head shades highs, not lows");
+        double worst = 0; auto was = Head::left ({ 0, 0.2, 1 }); for (int a = 1; a <= 360; ++a) { const auto now = Head::left ({ std::sin (a * pi / 180), 0.2, std::cos (a * pi / 180) }); for (double f : { 500.0, 2000.0, 5000.0 }) worst = std::max (worst, std::abs (now.db (f) - was.db (f))); was = now; } CHECK (worst < 3, "smooth from one direction to the next: %.1f dB per degree", worst);
+        CHECK (Head::likeness (50) > 0.95 && std::abs (Head::likeness (1500)) < 0.2, "sound from everywhere");
+        const double sr = 48000; for (int c : { 1, 8, 17 }) for (int big = 0; big < 2; ++big)
+        {
+            const CabinetModel cab (cabinetPresets()[(size_t) c].spec, sr, 4096); RoomSpec room; if (big) room = { 12, 18, 6, 1, 1, 2, 0.1, 0.05, false, 0.2 }; const Listener you { 0.45, 0.5, 1.5, 90 }; const auto at = listenerInRoom (room, cab.spec(), you), box = cabinetInRoom (room, cab.spec()); const double away = (at - box).length();
+            const auto h = earResponse (room, you, cab, sr, 0), a = earResponse (room, you, cab, sr, 0, -1), b = earResponse (room, you, cab, sr, 0, 1); room.micX = at.x / room.width; room.micY = at.y / room.length; room.micHeight = at.z; const auto mic = roomResponse (room, cab, sr, 0);
+            auto energy = [] (const std::vector<float>& x, double from, double to) { double e = 0; for (size_t i = (size_t) std::max (0.0, from); i < x.size() && (double) i < to; ++i) e += (double) x[i] * x[i]; return 10 * std::log10 (e + 1e-30); }; const double t = away / airSpeed * sr;
+            CHECK (h.size() == 2 && energy (h[0], 0, t - 60) < energy (h[0], 0, 1e9) - 35, "nothing arrives before the sound can: %.1f dB", energy (h[0], 0, t - 60) - energy (h[0], 0, 1e9)); CHECK (energy (h[0], t - 40, t + 100) > energy (h[1], t - 40, t + 100) + 4, "the amp is on the left");
+            for (size_t e = 0; e < 2; ++e) { CHECK (std::abs (energy (h[e], t + 3000, 1e9) - energy (mic[0], t + 3000, 1e9)) < 1.0, "the late sound is as loud as at a perfect microphone: %.1f dB off", energy (h[e], t + 3000, 1e9) - energy (mic[0], t + 3000, 1e9)); auto both = a[e]; for (size_t i = 0; i < both.size(); ++i) both[i] += b[e][i]; CHECK (std::abs (energy (both, 0, 1e9) - energy (h[e], 0, 1e9)) < 1.5, "left and right speakers add up to the cabinet: %.1f dB off", energy (both, 0, 1e9) - energy (h[e], 0, 1e9)); }
+        }
     }
     if (mine())
     {   // The Mark IIC+ as a preamp and a power amp has to sound like the whole one

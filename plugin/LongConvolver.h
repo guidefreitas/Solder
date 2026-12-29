@@ -16,8 +16,8 @@ public:
     }
     const double rate;
 
-    /** Forgets what was ringing. */
-    void reset() noexcept { past.fill (0); for (auto& l : levels) l->reset(); }
+    /** Forgets what was ringing. shifted: does its larger pieces of work half a block later, so two of these playing side by side don't both do them at once. */
+    void reset (bool shifted = false) noexcept { past.fill (0); for (auto& l : levels) l->reset (shifted); }
 
     /** in: one channel. left and right are replaced, and may not be the same memory as in. */
     void process (const float* in, float* left, float* right, int n) noexcept
@@ -49,7 +49,7 @@ private:
             }
             fftWeight = 4 + 2 * (int) std::log2 (P) / 3; total = fftWeight * (1 + channels) + parts * channels;
         }
-        void reset() noexcept { std::fill (recent.begin(), recent.end(), 0.0f); for (int c = 0; c < channels; ++c) { std::fill (ready[c].begin(), ready[c].end(), 0.0f); std::fill (playing[c].begin(), playing[c].end(), 0.0f); } pos = 0; heard = 0; step = parts + 1 + channels; done = total; }
+        void reset (bool shifted) noexcept { std::fill (recent.begin(), recent.end(), 0.0f); for (int c = 0; c < channels; ++c) { std::fill (ready[c].begin(), ready[c].end(), 0.0f); std::fill (playing[c].begin(), playing[c].end(), 0.0f); } pos = shifted ? P / 2 : 0; heard = 0; step = parts + 1 + channels; done = total; }
         void process (const float* in, float* const* out, int n) noexcept
         {
             while (n > 0)
