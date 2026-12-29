@@ -9,6 +9,7 @@ A guitar amp and pedal simulator that simulates the actual circuits. Every resis
 - **Rigs.** Seventeen ready-made ones after famous guitarists, among them Slash, Zakk Wylde and David Gilmour, and your own: amp, pedals, cabinet, mics, room, EQ, delay and reverb under one name, back with a click.
 - **Real circuit simulation in real time.** The whole amp, power supply included, is solved as one system with the methods SPICE uses, and matches ngspice closely (figures below).
 - **Variac.** Dial the mains voltage from 60 to 140 V while you play. Supplies, bias and tube heaters follow, as in the amp.
+- **Amp feedback.** Hold a note and it grows into singing feedback, as near a loud amp, even on headphones.
 - **Live measurements.** Click any wire for its voltage and waveform, watch tube currents and dissipation, and compare input and output on a two-channel scope.
 - **Cabinet, microphones and room, calculated from acoustics.** Choose the box size, open or closed back and one to four speakers, drag two mics around in front of it, add a room mic in a room you describe, and mix them. Your own impulse responses still work, alone or in the mix.
 - **Parametric equalizer** after the cabinet: up to ten points, drawn over live spectra of the sound before and after it.
@@ -197,6 +198,23 @@ How it's calculated:
 - Speaker and box: Thiele-Small parameters, with the air in the box as a duct closed by the back panel or its opening. A wave travels out along the cone, and the sound at the mic is the sum over small pieces of it (Rayleigh integral), plus waves from the cabinet's edges and, with an open back, from behind.
 - Microphones: polar pattern, on-axis response, and the bass boost close up that directional mics have.
 - Room, low notes: standing waves. Above that: image sources (Allen and Berkley) for the early reflections, then a diffuse tail that follows Eyring's reverberation formula. Air absorption follows ISO 9613-1, porous panels Miki's model, and the materials are published octave-band absorption figures.
+
+## Amp feedback
+
+Near a loud amp, its sound shakes the strings, and a held note grows into feedback. On headphones that never happens. **Amp feedback**, on the Amp page, brings it back. It is off in a new project, and in projects and rigs saved before it existed.
+
+- Pick a note and hold it: as it dies down, an overtone takes over and sings for as long as the string rings. Bends and vibrato carry on through it. In a chord, usually one note wins.
+- **Distance**, 0.5 to 6 m, is how far the guitar is from the amp. Closer is stronger, and each distance favors other overtones, so moving it changes the note that comes out.
+- **Strength** is how strongly the sound shakes the strings. A distorted amp takes off easily. A clean one needs more, and a short distance. The light at the right shows how strongly it rings.
+- Damp the strings and it stops within about a third of a second. If the string has already faded into the noise of your guitar, Solder can't tell that you damped it; the feedback then fades by itself within about four seconds.
+
+It can't run away: guitar and feedback together never reach the amp louder than you picked, and only what the guitar is playing can ring. Hum, hiss and silence don't start it. The tuner, bypass, another amp and another rig end it.
+
+How it works: the amp's sound comes back to the guitar after the time it takes through the air and drives up to eight resonances. They follow the overtones the strings are really playing, and what they do is added to the guitar before the first pedal. Nothing is triggered or faded in: which overtone grows, and how fast, follows from the distance and from how the amp distorts. The amp's sound is taken at its speaker output, so the cabinet, the microphones and the Output knob don't change the feedback. It was tested with synthetic strings, not compared with recordings of real feedback.
+
+Rendering to WAV and bouncing include it. NAM training leaves it out, because a model can't hold it. While it's on, the amp is calculated in pieces of 32 samples, which takes a little more processor time and adds no delay.
+
+On the command line: `ampFeedback=1 ampFeedbackDistance=1.5 ampFeedbackAmount=50`.
 
 ## Equalizer
 

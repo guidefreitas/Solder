@@ -9,6 +9,7 @@
 #include "Delay.h"
 #include "Reverb.h"
 #include "Tuner.h"
+#include "../core/AmpFeedback.h"
 
 class SolderProcessor : public juce::AudioProcessor, public juce::ChangeBroadcaster, private juce::Timer
 {
@@ -90,6 +91,10 @@ public:
     int addEqBand (int type, double hz, double gain);
     WaveTap eqWaves;                                           // left and right before the equalizer, then left and right after it
 
+    // --- Amp feedback: the amp's sound shakes the strings of the guitar in front of it -------------------
+    solder::AmpFeedback::Settings feedbackSettings() const noexcept;
+    std::atomic<float> feedbackNow { 0 };                       // how strongly it rings, 0 to 1
+
     // --- Delay and reverb: after the equalizer, and over a NAM model just the same ----------------------
     DelaySettings delaySettings() const noexcept;               // with the time worked out from the tempo, if it follows that
     ReverbSettings reverbSettings() const noexcept;
@@ -144,6 +149,7 @@ private:
     std::array<std::unique_ptr<CircuitSlot>, (size_t) numPedals + 1> slots; int focus = 0;
     std::atomic<float>*pIn, *pOut, *pCab, *pCabLevel, *pLow, *pHigh, *pQuality, *pBypass, *pSplit, *pAuto, *pEq, *pEqLevel; struct EqPointers { std::atomic<float> *type, *on, *freq, *gain, *q, *slope; }; std::array<EqPointers, Equalizer::numBands> pe {}; Equalizer eq;
     struct DelayPointers { std::atomic<float> *on, *type, *sync, *note, *time, *bpm, *feedback, *mix, *ping, *wow, *low, *high; } pd {}; struct ReverbPointers { std::atomic<float> *on, *type, *decay, *pre, *damp, *low, *high, *width, *mix; } pv {}; StereoDelay delay; std::atomic<double> hostTempo { 0 };
+    struct FeedbackPointers { std::atomic<float> *on, *distance, *amount; } pf {}; solder::AmpFeedback feedback; int rang = 0;       // rang: the drawing of the amp it last heard
     struct CabPointers { std::atomic<float> *speaker, *count, *width, *height, *depth, *open, *align; struct Mic { std::atomic<float> *type, *x, *y, *dist, *angle; } mic[2]; struct Strip { std::atomic<float> *on, *level, *pan, *solo, *invert; } strip[Cabinet::numStrips];
         std::atomic<float> *rw, *rl, *rh, *floor, *walls, *ceiling, *panels, *thickness, *traps, *diffusers, *cabX, *cabY, *micX, *micY, *micH, *mic3, *stereo; } pc {}; Cabinet::Mix mix() const noexcept;
     juce::AudioBuffer<float> work, side; double hostRate = 0; int hostBlock = 0; float mixC = 1, mixN = 0;

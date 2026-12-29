@@ -1,5 +1,6 @@
 #pragma once
 #include "SchematicView.h"
+#include "CabPage.h"
 
 /** Part palette, grouped, with symbols. */
 class Palette : public juce::Component
@@ -66,6 +67,7 @@ private:
     void timerCallback() override;
     juce::TextButton circuit { "Circuit" }; juce::ToggleButton split; juce::Rectangle<int> splitText; juce::ParameterAttachment splitLink;
     juce::Slider variac { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox }; juce::Rectangle<int> variacText, variacVolts; std::unique_ptr<juce::SliderParameterAttachment> variacLink;
+    juce::ToggleButton feedback { "Amp feedback" }; juce::AudioProcessorValueTreeState::ButtonAttachment feedbackLink; BarSetting distance, amount; juce::Rectangle<int> strip, glow; bool feedbackShown = true;       // the strip under the panel
     struct Control { std::unique_ptr<juce::Slider> knob; std::unique_ptr<juce::ToggleButton> toggle; std::unique_ptr<juce::SliderParameterAttachment> ka; std::unique_ptr<juce::ParameterAttachment> ta; juce::String name; bool isSwitch = false; };
     SolderProcessor& proc; std::vector<Control> controls; juce::Rectangle<int> panel, cloth; juce::Image clothTexture; juce::String signature;
 };
