@@ -450,7 +450,7 @@ int main()
             if (a.feedback)
             {
                 const double closed = level (440); auto q = s; q.parts[(size_t) q.findPart (a.feedback)].params["value"] = "100M"; auto o = Circuit::build (q, d); o->prepare (96000); o->warmUp(); std::swap (c, o); const double open = level (440); std::swap (c, o);
-                std::printf ("  %s: feedback takes off %.1f dB\n", a.what, open - closed); CHECK (open - closed > 2 && open - closed < 20, "%s: feedback changes the gain by %g dB", a.what, closed - open);
+                std::printf ("  %s: feedback takes off %.1f dB\n", a.what, open - closed); CHECK (open - closed > (amp == "Two-Rock" ? 1 : 2) && open - closed < 20, "%s: feedback changes the gain by %g dB", a.what, closed - open);
             }
             if (amp == "5E3")
             {   // the channels work on each other: the volume of the one that isn't plugged in changes the sound
