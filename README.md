@@ -46,6 +46,10 @@ A guitar amp and pedal simulator that simulates the actual circuits. Every resis
 | Hiwatt DR103 | Drawing in the Hiwatt owner's manual |
 | Orange OR120 (Graphic, MkII) | 1972 circuit as redrawn by B. Hickmott, 2004 |
 | Roland JC-120 Jazz Chorus (channel 2, stereo) | S. Nagata's traced schematic of a JC-120U, revision b, at juggbox.blog.jp |
+| Fender Super Reverb AB763 | Fender schematic |
+| Vox AC15 (EF86 Normal channel and Vib/Trem channel) | JMI drawing OA/031, April 1960, as modified in February 1961 |
+| Friedman BE-100 | An amp builders' drawing of the "BE-100 v2" (Equinox and Patrice Frey, revision 1.5, 2014). Friedman publishes no schematic |
+| Supro Thunderbolt S6420 (1966) | C. J. Poulos's tracing of a real amp, 2004, with voltages, checked against two later redrawings |
 
 Each amp's notes list what isn't on the drawings and had to be estimated.
 
@@ -302,6 +306,8 @@ The 5150 has no such place, so it is cut at a resistor (`split R7 R61`) and the 
 - Bassman 5F6-A and JTM45: supplies, plates and bias within 10 % of the voltages on their drawings, leaving out two readings: the Bassman's phase inverter cathode, 26 % higher than drawn, and a JTM45 bias figure of 10.5 V, too low for KT66s at these voltages.
 - Hiwatt DR103: second stage plate 19 % and first stage plates 38 % above the drawing's figures. The bias is set to -42 V on purpose, not the drawing's -38 V, at which the modelled output tubes idle above their rating. The 1987 and OR120 drawings give no voltages to check.
 - JC-120 against ngspice at 96 kHz, chorus and reverb off: 0.03 % RMS error clean, 0.06 % with its distortion on. The delay chip and the reverb springs aren't SPICE parts, so those two are checked on their own.
+- Super Reverb, AC15, BE-100 and Thunderbolt against ngspice at 96 kHz: 0.006 to 0.034 % RMS error on every channel, except 0.2 % on the Super Reverb's Vibrato channel.
+- Super Reverb: supplies and bias within 2 % of Fender's printed voltages, preamp and phase inverter plates within 10 %. AC15: supplies within 4 %, the other stages checked within 18 %. Thunderbolt: supplies within 2 %, except the first stage's, 14 % high. The BE-100's drawing has no voltages, so its supply and bias are set to what owners report (about 470 V and 35 mA per output tube).
 - Pedals against ngspice at 96 kHz: 0.05 to 0.2 % RMS error, and 0.6 to 0.7 % for the RAT and Fuzz Face at full distortion. The Klon, ODR-Mini 2, Rangemaster and Schaffer: 0.004 to 0.3 %, and 1.5 % for the Schaffer with its limiter working hard. The NS-2: 0.3 % open, and 0.9 % while it is only partly open.
 - Rangemaster bias: collector at -6.8 V, where the published target is about -7 V.
 - Fuzz Face bias: Q1 at -0.6 V and Q2 at -4.9 V, where the published targets are -0.5 to -0.7 V and about -4.5 V.
