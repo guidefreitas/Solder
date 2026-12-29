@@ -81,8 +81,11 @@ set (SOLDER_FORMATS VST3)
 if (APPLE)
     list (APPEND SOLDER_FORMATS AU)
 endif()
+# The icon, drawn by tools/make_icon.py: the small one is a simpler drawing for 16 and 32 pixels
+set (SOLDER_ICONS ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/assets/icon/solder-1024.png" ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/assets/icon/solder-32.png")
+
 juce_add_plugin (SolderPlugin
-    PRODUCT_NAME "Solder" COMPANY_NAME "Solder" BUNDLE_ID "app.solder.plugin"
+    PRODUCT_NAME "Solder" COMPANY_NAME "Solder" BUNDLE_ID "app.solder.plugin" ${SOLDER_ICONS}
     PLUGIN_MANUFACTURER_CODE Sldr PLUGIN_CODE Slr1 FORMATS ${SOLDER_FORMATS}
     AU_MAIN_TYPE kAudioUnitType_Effect VST3_CATEGORIES Fx Distortion Modulation
     COPY_PLUGIN_AFTER_BUILD ${SOLDER_COPY_PLUGINS})
@@ -93,7 +96,7 @@ target_compile_definitions (SolderPlugin PUBLIC ${SOLDER_DEFS})
 target_link_libraries (SolderPlugin PRIVATE solder_core solder_assets juce::juce_audio_utils juce::juce_dsp PUBLIC juce::juce_recommended_config_flags)
 
 juce_add_gui_app (SolderApp
-    PRODUCT_NAME "Solder" COMPANY_NAME "Solder" BUNDLE_ID "app.solder.standalone"
+    PRODUCT_NAME "Solder" COMPANY_NAME "Solder" BUNDLE_ID "app.solder.standalone" ${SOLDER_ICONS}
     MICROPHONE_PERMISSION_ENABLED TRUE MICROPHONE_PERMISSION_TEXT "Solder needs the audio input to play your guitar through the amp."
     DOCUMENT_EXTENSIONS solder solderrig)
 target_include_directories (SolderApp SYSTEM PRIVATE ${SOLDER_NAM_INCLUDES})
