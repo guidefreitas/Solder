@@ -4,7 +4,7 @@ A guitar amp and pedal simulator that simulates the actual circuits. Every resis
 
 ![The amp page with panel controls, live tube readings and the input/output scope](docs/amp.png)
 
-- **Twenty-six amps, drawn part by part** from factory schematics (nine from owners' and builders' drawings), and an editor for changing them or drawing your own.
+- **Twenty-nine amps, drawn part by part** from factory schematics (nine from owners' and builders' drawings), and an editor for changing them or drawing your own.
 - **Nine pedals, simulated the same way**: Tube Screamer, SD-1, RAT, Fuzz Face, Klon Centaur, Nobels ODR-Mini 2, Rangemaster, Schaffer Replica and the Boss NS-2 noise gate, plus a starter circuit for building your own.
 - **Rigs.** Seventeen ready-made ones after famous guitarists, among them Slash, Zakk Wylde and David Gilmour, and your own: amp, pedals, cabinet, mics, room, EQ, delay and reverb under one name, back with a click.
 - **Real circuit simulation in real time.** The whole amp, power supply included, is solved as one system with the methods SPICE uses, and matches ngspice closely (figures below).
@@ -41,10 +41,13 @@ A guitar amp and pedal simulator that simulates the actual circuits. Every resis
 | Matchless DC-30 | Owner's hand-drawn schematic of an early amp, with voltages |
 | Mesa/Boogie Dual Rectifier (four 6L6s) | Owner's schematic traced from an RF-1F board, June 1993, with voltages |
 | Fender Bassman 5F6-A | Fender schematic |
+| Fender Tweed Deluxe 5E3 | Fender schematic, with the voltages Rob Robinette publishes as typical |
+| Fender Blues Junior | Fender schematic 049301 revision D, 1998, with voltages |
 | Marshall JTM45 | Marshall "JTM 45 basic schematic for trem amps", without the tremolo |
 | Marshall 1987 50 W Plexi | Unicord/Marshall drawing 70-19-11, July 1970 |
 | Hiwatt DR103 | Drawing in the Hiwatt owner's manual |
 | Orange OR120 (Graphic, MkII) | 1972 circuit as redrawn by B. Hickmott, 2004 |
+| Ampeg SVT (Channel One, six 6550s), a bass amp | Joe Piazza's redrawings of the 1972 preamp and the 6550 power amp on drtube.com; no voltages, so the supplies follow what technicians report |
 | Roland JC-120 Jazz Chorus (channel 2, stereo) | S. Nagata's traced schematic of a JC-120U, revision b, at juggbox.blog.jp |
 | Dumble Overdrive Special (one 100 W amp, late 1997) | An owner's drawing with measured values and voltages, ["1997 Humble Overdraft Specimen"](https://www.schematicheaven.net/dumbleamps/97fullschem.pdf), and that person's notes |
 | Trainwreck Express (EL34s) | [Version A1a](https://www.schematicheaven.net/newamps/trainwreck_express.pdf) of the circuits collected in the 1990s, from someone who had been inside a real one; not a measured drawing |
