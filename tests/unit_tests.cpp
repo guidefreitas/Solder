@@ -86,7 +86,10 @@ int main()
         c->prepare (96000); c->warmUp(); CHECK (c->failedSamples() == 0, "warm-up failures %s", f);
         // Hot but physical: 6 V peaks, band-limited to 20 kHz, while every control is thrown around. Must solve every sample.
         std::mt19937 r (1); std::uniform_real_distribution<double> u (0, 1);
-        auto thrash = [&] (int i) { if (i % 256 == 0) { c->setControl ((int) (u (r) * (double) c->controls().size()), u (r) < 0.2 ? 0 : (u (r) > 0.8 ? 1 : u (r))); c->applyControls(); } };
+        auto thrash = [&] (int i) { if (i % 256 == 0) { const int k = (int) (u (r) * (double) c->controls().size()); const double x = u (r) < 0.2 ? 0 : (u (r) > 0.8 ? 1 : u (r)); c->setControl (k, x);
+            // Parts on one knob turn together, as on the panel: the halves of the 2555's Low power switch would short its supply otherwise
+            const auto knob = c->controls()[(size_t) k].label; for (int j = 0; j < (int) c->controls().size() && ! knob.empty(); ++j) if (c->controls()[(size_t) j].label == knob) c->setControl (j, x);
+            c->applyControls(); } };
         double pk = 0, z1 = 0, z2 = 0; bool finite = true;
         for (int i = 0; i < 96000 * 4; ++i) { thrash (i); const double a = (i / 24000) % 2 == 0 ? 6 : 0.1; z1 += 0.73 * (a * (std::sin (i * 0.012) + 0.6 * (2 * u (r) - 1)) - z1); z2 += 0.73 * (z1 - z2); const double y = c->process (z2); finite = finite && std::isfinite (y); pk = std::max (pk, std::abs (y)); }
         CHECK (finite && c->failedSamples() == 0, "%s: %ld unsolved samples with hot input", f, c->failedSamples()); const double hot = pk, hotIt = c->averageIterations();
@@ -94,7 +97,8 @@ int main()
         const long before = c->failedSamples(); pk = 0;
         for (int i = 0; i < 96000 * 4; ++i) { thrash (i); const double y = c->process (20 * (2 * u (r) - 1)); finite = finite && std::isfinite (y); pk = std::max (pk, std::abs (y)); }
         // A 16 ohm tap swings further, and a real coil pushes back harder at high notes than the plain one did: 203 V on the Mark IIC+, 321 V on the Hiwatt with its 16 ohm load, and 239 V on the 2203ZW with its high-inductance EVM12Ls (226 V if the plain 2203 gets them)
-        const double most = std::max (std::string (f).rfind ("16 ", 0) == 0 ? 350.0 : 250.0, 4 * std::atof (s.parts[(size_t) s.findPart ("OUT1")].get ("fs").c_str())); CHECK (finite && pk < most, "%s torture peak %f", f, pk);
+        // The Laney has a 16 ohm tap too, with the highest plate voltage and primary impedance of them all: 452 V
+        const double most = std::max (std::string (f).rfind ("28 ", 0) == 0 ? 500.0 : std::string (f).rfind ("16 ", 0) == 0 ? 350.0 : 250.0, 4 * std::atof (s.parts[(size_t) s.findPart ("OUT1")].get ("fs").c_str())); CHECK (finite && pk < most, "%s torture peak %f", f, pk);
         CHECK (c->failedSamples() - before < 400, "%s: %ld unsolved torture samples", f, c->failedSamples() - before);
         std::printf ("%-46s hot input: peak %5.1f V, %.2f Newton steps/sample | torture: peak %5.1f V, %ld of 384000 samples unsolved\n", f, hot, hotIt, pk, c->failedSamples() - before);
     }
@@ -219,7 +223,9 @@ int main()
         auto j = open ("27 Marshall Silver Jubilee 2555.solder"); const double jw = idle (j, 25); CHECK (set (j, "Bass", 0.5) == 2, "Bass on the 2555 is two pots"); set (j, "Output Master", 0.3);
         auto swing = [&] (double in) { const int net = pin (j, "V2A", 1); return tone (j, 330, in, net).second; }; const double soft = swing (0.02), hard = swing (0.2); CHECK (hard < soft * 1.5, "the 2555's lead diodes let ten times the input through as %g times", hard / soft);
         const double lead = db (j, 1000), full = lead; set (j, "Low power", 1); const double low = db (j, 1000); set (j, "Low power", 0); CHECK (full - low > 1 && full - low < 8, "2555 low power changes the gain by %g dB", low - full);
-        set (j, "Lead", 0); const double rhythm = db (j, 1000); CHECK (lead - rhythm > 10 && lead - rhythm < 40, "2555 lead is %g dB over rhythm", lead - rhythm); set (j, "Gain", 1); const double open1 = swing (0.3); set (j, "Rhythm clip", 1); const double clipped = swing (0.3); CHECK (clipped < 0.8 * open1, "2555 rhythm clip: %g V instead of %g", clipped, open1);
+        // Triode-connected tubes pull their screens to nothing when driven hard, where the pentode formula used to jump
+        for (auto* k : { "Low power", "Gain", "Lead Master", "Output Master", "Treble", "Presence" }) set (j, k, 1); { const long was = j.c->failedSamples(); tone (j, 3056, 0.3, pin (j, "OUT1", 0)); CHECK (j.c->failedSamples() == was, "2555 low power: %ld unsolved samples when driven hard", j.c->failedSamples() - was); }
+        j = open ("27 Marshall Silver Jubilee 2555.solder"); set (j, "Output Master", 0.3); set (j, "Lead", 0); const double rhythm = db (j, 1000); CHECK (lead - rhythm > 10 && lead - rhythm < 40, "2555 lead is %g dB over rhythm", lead - rhythm); set (j, "Gain", 1); const double open1 = swing (0.3); set (j, "Rhythm clip", 1); const double clipped = swing (0.3); CHECK (clipped < 0.8 * open1, "2555 rhythm clip: %g V instead of %g", clipped, open1);
         auto l = open ("28 Laney Supergroup LA100BL.solder"); const double lw = idle (l, 25); auto lv = dc (*l.c); const double ht = lv[std::to_string (pin (l, "C1", 0))]; CHECK (std::abs (ht / 600 - 1) < 0.03, "Laney high voltage %g instead of the drawing's 600", ht); auto fb = [&] (Amp& a, const char* n, double hz) { set (a, n, 1); const double up = db (a, hz); set (a, n, 0); return up - db (a, hz); }; const double lp = fb (l, "Presence", 6000); CHECK (lp > 5, "Laney presence adds %g dB", lp);
         auto m = open ("29 Sunn Model T.solder"); const double mw = idle (m, 42); auto mv = dc (*m.c);      // Sunn's voltage chart, no signal
         struct { const char* part; int pin; double volts; } chart[] = { {"V1A",0,227},{"V1B",0,232},{"V1A",2,1.71},{"V2A",0,203},{"V2A",2,1.3},{"V2B",2,205},{"V3A",0,271},{"V3B",0,251},{"V3A",2,38},{"V4",0,507},{"V4",3,504},{"V4",1,-53},{"C18",0,519},{"C19",0,419},{"C20",0,351} };

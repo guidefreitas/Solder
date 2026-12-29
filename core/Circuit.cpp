@@ -1035,13 +1035,17 @@ void Circuit::evalDevice (Device& d, const double* pv, double* i, double* Dm, in
             softplus (k[3] * (k[0] + vg * is), sp, sg);
             const double E = vs * sp / k[3];
             if (E < 1e-12) return;
-            const double I0 = fexp (k[1] * flog (E)), dI = k[1] * I0 / E;
+            double I0 = fexp (k[1] * flog (E)), dI = k[1] * I0 / E, dFade = 0;
+            // With the grid positive the formula still gives current at no screen voltage, and none just below it. A triode-connected tube
+            // driven hard gets there, so the current fades out over the last few volts instead of jumping.
+            if (vs < 4) { const double u = vs * 0.25, f = u * u * (3 - 2 * u); dFade = I0 * 1.5 * u * (1 - u); I0 *= f; dI *= f; }
             const double dEg = sg, dEs = sp / k[3] - vg * sg * is;
             const double x = vp > 0 ? vp * k[4] : 0, at = std::atan (x), dat = vp > 0 ? k[4] / (1 + x * x) : 0;
             const double lam = 1 + k[5] * (vp > 0 ? vp : 0), fp = at * lam, dfp = dat * lam + (vp > 0 ? at * k[5] : 0);
             const double fs = 1 + k[7] * (1 - at * (2 / pi)), dfs = -k[7] * (2 / pi) * dat;
             i[1] += k[2] * I0 * fp;  Dm[3] = k[2] * dI * dEg * fp; Dm[4] += k[2] * I0 * dfp; Dm[5] = k[2] * dI * dEs * fp;
             i[2] += k[6] * I0 * fs;  Dm[6] = k[6] * dI * dEg * fs; Dm[7] = k[6] * I0 * dfs;  Dm[8] += k[6] * dI * dEs * fs;
+            if (dFade > 0) { Dm[5] += k[2] * dFade * fp; Dm[8] += k[6] * dFade * fs; }
             if (k[12] > 0)      // a cool cathode runs out of electrons
             {
                 const double q = 1 / (1 + k[12] * (i[1] + i[2])), w = q * q * k[12]; const double sum[] = { Dm[3] + Dm[6], Dm[4] + Dm[7], Dm[5] + Dm[8] };
