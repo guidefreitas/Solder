@@ -99,7 +99,7 @@ part OT T2 112 70 r2m zp=3.2k zs=16 lp=14 ll=7m rp=50 rs=0.3 cp=1n watts=110 fsa
 part NET NET 108 70 r3 value=HT1
 part SPK LS1 126 70 r2m re=12.8 le=1.1m fs=75 qms=8 qes=0.9 load="cabinet page" coil=lossy
 part GND GND 121 65 r0
-part OUT OUT1 126 80 r0 fs=75
+part OUT OUT1 126 80 r0 fs=110
 part VAC V20 10 134 r0 value=456 rs=25 freq=60 rp=1.0
 part D D1 20 127 r3 model=1N4007
 part D D3 28 127 r3 model=1N4007
