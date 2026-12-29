@@ -530,6 +530,17 @@ int main()
         }
         RoomSpec dead = rooms[0]; const double live = roomFacts (dead, cab.spec()).t60mid(); dead.panels = 0.5; CHECK (roomFacts (dead, cab.spec()).t60mid() < live * 0.6, "panels shorten the decay"); dead = rooms[0]; dead.traps = true; CHECK (roomFacts (dead, cab.spec()).t60[0] < roomFacts (rooms[0], cab.spec()).t60[0] * 0.8, "traps shorten the lows");
         const auto a = roomResponse (rooms[0], cab, sr, 0), b = roomResponse (rooms[0], cab, sr, 0.005); RoomSpec two = rooms[0]; two.stereo = true; const auto c = roomResponse (two, cab, sr, 0); CHECK (a.size() == 1 && c.size() == 2 && b[0].size() + 240 == a[0].size() && std::abs (b[0][1000] - a[0][1240]) < 1e-9, "delay and stereo");
+        {       // Cabinet and mics close to one side wall: the mic of the pair on that side hears its echo louder, and the echo of the left wall is on the left
+            CabinetSpec box {}; const CabinetModel m (box, 48000, 8192); double louder[2][2];
+            for (int wall = 0; wall < 2; ++wall) for (int old = 0; old < 2; ++old)
+            {
+                RoomSpec r; r.cabX = r.micX = wall ? 0.8 : 0.2; r.stereo = true; r.swapped = old == 1; const auto x = roomResponse (r, m, 48000, 0); const double away = 0.48 * r.length, side = 2 * 0.2 * r.width; double e[2] = {};
+                for (int k = 0; k < 2; ++k) { const int at = (int) (std::sqrt (away * away + (side - 0.25) * (side - 0.25) + 1.0) / 343.4 * 48000); for (int i = at - 20; i < at + 30; ++i) e[k] += x[(size_t) k][(size_t) i] * x[(size_t) k][(size_t) i]; }
+                louder[old][wall] = 10 * std::log10 (e[0] / e[1]);
+            }
+            std::printf ("  stereo pair: echo of the left wall %+.1f dB on the left, of the right wall %+.1f dB; before 1.7 %+.1f and %+.1f\n", louder[0][0], louder[0][1], louder[1][0], louder[1][1]);
+            CHECK (louder[0][0] > louder[0][1] + 1 && louder[1][0] < louder[1][1] - 1, "the room's stereo pair has left and right the wrong way round");
+        }
         for (auto& q : { RoomSpec { 1.5, 2, 2, 2, 1, 1, 0, 0.05, false, 0, 1, 1, 0, 0, 8, 3, true }, RoomSpec { 15, 25, 9, 5, 4, 3, 0.8, 0.2, true, 0.8, 0, 0, 1, 1, 0.1, 0, true } }) for (auto& h : roomResponse (q, cab, 44100, 0)) { bool ok = true; for (float v : h) ok = ok && std::isfinite (v); CHECK (ok, "extreme room"); }
     }
     {   // The Mark IIC+ as a preamp and a power amp has to sound like the whole one
