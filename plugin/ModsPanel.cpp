@@ -8,20 +8,29 @@ static juce::String inWords (const Mod& m, const Schematic& original)
     return t.joinIntoString ("\n");
 }
 
+/** Where a mod comes from, on as many lines as it takes: JUCE's own link draws only one. */
+struct SourceLink : public juce::HyperlinkButton
+{
+    explicit SourceLink (const Mod& m) : HyperlinkButton (sentence (utf (m.source)), juce::URL (utf (m.link))) {}
+    static juce::String sentence (const juce::String& s) { return s.startsWith ("Described ") || s.startsWith ("The same ") ? s : "From " + s; }
+    juce::TextLayout layout (int w) const { juce::AttributedString a; a.append (getButtonText(), theme::font (13), theme::chalkDim.brighter (isOver() ? 0.4f : 0.0f)); juce::TextLayout l; l.createLayout (a, (float) w); return l; }
+    void paintButton (juce::Graphics& g, bool, bool) override { layout (getWidth()).draw (g, getLocalBounds().toFloat()); }
+};
+
 struct ModsPanel::Card : public juce::Component
 {
-    Card (ModsPanel& p, const Mod& m, const Schematic& original, bool in, const juce::String& problem) : panel (p), mod (m), from (original), changes (inWords (m, original)), wrong (problem), on (in), link ("From " + utf (m.source), juce::URL (utf (m.link)))
+    Card (ModsPanel& p, const Mod& m, const Schematic& original, bool in, const juce::String& problem) : panel (p), mod (m), from (original), changes (inWords (m, original)), wrong (problem), on (in), link (m)
     {
         tick.setButtonText (utf (m.name)); tick.setToggleState (in, juce::dontSendNotification); tick.setEnabled (wrong.isEmpty()); tick.onClick = [this] { auto& to = panel; const auto& which = mod; juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<ModsPanel> (&to), &which] { if (safe) safe->toggle (which); }); };       // this card is replaced by a new one meanwhile
-        link.setFont (theme::font (13), false, juce::Justification::topLeft); link.setColour (juce::HyperlinkButton::textColourId, theme::chalkDim); link.setTooltip (utf (m.link)); addAndMakeVisible (tick); addAndMakeVisible (link); setTitle (utf (m.name)); setMouseCursor (juce::MouseCursor::PointingHandCursor);
+        link.setTooltip (utf (m.link)); addAndMakeVisible (tick); addAndMakeVisible (link); setTitle (utf (m.name)); setMouseCursor (juce::MouseCursor::PointingHandCursor);
     }
     juce::AttributedString words() const { juce::AttributedString a; a.append (utf (mod.about) + "\n", theme::font (14.5f), theme::chalk.withAlpha (0.88f)); a.append (changes, theme::font (14.5f, 600), on ? theme::amber : theme::chalkDim); if (wrong.isNotEmpty()) a.append ("\nCan't be put in: " + wrong, theme::font (14), juce::Colour (0xffff8f72)); a.setLineSpacing (1.5f); return a; }
     static int textHeight (const juce::AttributedString& a, int w) { juce::TextLayout l; l.createLayout (a, (float) w); return (int) std::ceil (l.getHeight()); }
-    int heightFor (int w) { linkHeight = 18 * juce::jmax (1, (int) std::ceil (juce::GlyphArrangement::getStringWidth (theme::font (13), link.getButtonText()) / (float) (w - 24))); return 8 + 26 + 4 + textHeight (words(), w - 24) + 5 + 18 + 7; }
-    void resized() override { auto r = getLocalBounds().reduced (12, 8); tick.setBounds (r.removeFromTop (26)); link.setBounds (r.removeFromBottom (18)); r.removeFromTop (4); text = r.toFloat(); }
+    int heightFor (int w) { linkHeight = juce::jmax (18, (int) std::ceil (link.layout (w - 24).getHeight()) + 2); return 8 + 26 + 4 + textHeight (words(), w - 24) + 5 + linkHeight + 7; }
+    void resized() override { auto r = getLocalBounds().reduced (12, 8); tick.setBounds (r.removeFromTop (26)); link.setBounds (r.removeFromBottom (linkHeight)); r.removeFromTop (4); text = r.toFloat(); }
     void paint (juce::Graphics& g) override { auto r = getLocalBounds().toFloat().reduced (0.5f); g.setColour (theme::enamelHi); g.fillRoundedRectangle (r, 4); g.setColour (on ? theme::amber.withAlpha (0.8f) : theme::line); g.drawRoundedRectangle (r, 4, 1); words().draw (g, text); }
     void mouseUp (const juce::MouseEvent& e) override { if (e.mouseWasClicked()) panel.view.showMod (mod, from); }
-    ModsPanel& panel; const Mod& mod; const Schematic& from; juce::String changes, wrong; bool on; juce::ToggleButton tick; juce::HyperlinkButton link; juce::Rectangle<float> text; int linkHeight = 18;
+    ModsPanel& panel; const Mod& mod; const Schematic& from; juce::String changes, wrong; bool on; juce::ToggleButton tick; SourceLink link; juce::Rectangle<float> text; int linkHeight = 18;
 };
 struct ModsPanel::Content : public juce::Component { std::vector<std::unique_ptr<Card>> cards; };
 
