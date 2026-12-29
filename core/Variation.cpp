@@ -83,7 +83,7 @@ Schematic applyUnit (const Schematic& in, std::vector<Change>* out, const std::s
                 Dice b (number, bottle + " bottle"); const double shared = b.bell(), age = b.uniform(); const bool power = p.type == PartType::Pentode;
                 const double emission = (1 + 0.12 * t * (0.7 * shared + 0.3 * d.bell())) * (1 - w * (power ? 0.15 + 0.40 * age : 0.10 + 0.35 * age));
                 const double mu = (1 + (power ? 0.02 : 0.05) * t * d.bell()) * (1 - (power ? 0.01 : 0.06) * w * age);
-                std::string tw = p.get ("tweak"); char buf[64]; auto add = [&] (const char* key, double v) { std::snprintf (buf, sizeof buf, " %s=%.7g", key, v); tw += buf; };
+                std::string tw = p.get ("tweak"); char buf[64]; auto add = [&] (const char* key, double v) { tw += std::string (" ") + key + "=" + writeNumber ("%.*g", 7, v); };
                 add ("kg1", m.get ("kg1") / emission); add ("mu", m.get ("mu") * mu); if (power) add ("kg2", m.get ("kg2") / emission); else add ("vct", m.get ("vct") + 0.05 * t * d.bell());
                 p.params["tweak"] = tw; std::snprintf (buf, sizeof buf, "%.0f%% current", 100 * emission); log ("Emission", p.get ("model"), buf, emission, power ? "grid control " + pc (mu) : "gain " + pc (mu));
                 break;
@@ -92,13 +92,13 @@ Schematic applyUnit (const Schematic& in, std::vector<Change>* out, const std::s
             {
                 DeviceModel m; if (auto* f = findModel (p.get ("model"), ModelKind::Rectifier)) m = *f; else break;
                 std::string err; if (m.name == "Silicon" || ! applyTweaks (m, p.get ("tweak"), err)) break;
-                const double f = (1 + 0.08 * t * d.bell()) * (1 - 0.45 * w * (0.3 + 0.7 * d.uniform())); char buf[64]; std::snprintf (buf, sizeof buf, " perv=%.7g", m.get ("perv") * f); p.params["tweak"] = p.get ("tweak") + buf;
+                const double f = (1 + 0.08 * t * d.bell()) * (1 - 0.45 * w * (0.3 + 0.7 * d.uniform())); char buf[64]; p.params["tweak"] = p.get ("tweak") + " perv=" + writeNumber ("%.*g", 7, m.get ("perv") * f);
                 std::snprintf (buf, sizeof buf, "%.0f%% current", 100 * f); log ("Emission", p.get ("model"), buf, f); break;
             }
             case PartType::BJT: case PartType::JFET:
             {
                 const bool fet = p.type == PartType::JFET; DeviceModel m; if (auto* f = findModel (p.get ("model"), fet ? ModelKind::JFET : ModelKind::BJT)) m = *f; else break; std::string err; if (! applyTweaks (m, p.get ("tweak"), err)) break;
-                const char* key = fet ? "vto" : "bf"; const double f = 1 + (fet ? 0.25 : 0.35) * t * d.bell(); char buf[64]; std::snprintf (buf, sizeof buf, " %s=%.7g", key, m.get (key) * f); p.params["tweak"] = p.get ("tweak") + buf;
+                const char* key = fet ? "vto" : "bf"; const double f = 1 + (fet ? 0.25 : 0.35) * t * d.bell(); p.params["tweak"] = p.get ("tweak") + " " + key + "=" + writeNumber ("%.*g", 7, m.get (key) * f);
                 log (fet ? "Cutoff voltage" : "Current gain", formatValue (m.get (key)), formatValue (m.get (key) * f), f); break;
             }
             case PartType::Speaker:

@@ -5,8 +5,24 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cctype>
+#include <clocale>
 
 namespace solder {
+
+// Numbers in circuits always have a decimal point. The C library follows the program's language instead: a host set to
+// Portuguese or German reads "4.7" as 4 and writes 4,7.
+inline double readNumber (std::string t)
+{
+    const auto dot = t.find ('.'); const auto* l = std::localeconv();
+    if (dot != std::string::npos && l != nullptr && l->decimal_point != nullptr && *l->decimal_point != 0) t.replace (dot, 1, l->decimal_point);
+    return std::strtod (t.c_str(), nullptr);
+}
+inline std::string writeNumber (const char* format, int digits, double v)
+{
+    char b[64]; std::snprintf (b, sizeof b, format, digits, v); std::string r (b); const auto* l = std::localeconv();
+    if (l != nullptr && l->decimal_point != nullptr) { const std::string p = l->decimal_point; const auto at = p.empty() || p == "." ? std::string::npos : r.find (p); if (at != std::string::npos) r.replace (at, p.size(), "."); }
+    return r;
+}
 
 inline bool parseValue (const std::string& text, double& out)
 {
@@ -68,24 +84,20 @@ inline bool parseValue (const std::string& text, double& out)
             while (i < s.size() && std::isdigit ((unsigned char) s[i])) num += s[i++];
         }
     }
-    out = std::strtod (num.c_str(), nullptr) * mult;
+    out = readNumber (num) * mult;
     return std::isfinite (out);
 }
 
 inline std::string formatValue (double v, int sig = 3)
 {
     if (v == 0) return "0";
-    char r[48]; std::snprintf (r, sizeof r, "%.*e", sig - 1, v); v = std::strtod (r, nullptr);      // rounded first, so 999.9 becomes 1k and not 1e+03
+    v = readNumber (writeNumber ("%.*e", sig - 1, v));      // rounded first, so 999.9 becomes 1k and not 1e+03
     static const struct { double m; const char* s; } tab[] = {
         {1e9,"G"},{1e6,"M"},{1e3,"k"},{1,""},{1e-3,"m"},{1e-6,"u"},{1e-9,"n"},{1e-12,"p"} };
     const double a = std::abs (v);
     for (auto& t : tab)
         if (a >= t.m * 0.9999999 || t.m == 1e-12)
-        {
-            char b[48];
-            std::snprintf (b, sizeof b, "%.*g%s", sig, v / t.m, t.s);
-            return b;
-        }
+            return writeNumber ("%.*g", sig, v / t.m) + t.s;
     return "0";
 }
 

@@ -179,7 +179,7 @@ void StudioReverb::process (float* left, float* right, int n, const ReverbSettin
         for (int i = 0; i < m; ++i)
         {
             to (dry, wantDry); to (wet, wantWet); to (width, s.width); to (gate, change ? 0 : 1); const float x = high.process (0, low.process (0, a[i])), y = high.process (1, low.process (1, b[i])), mid = 0.5f * (x + y), sid = 0.5f * (x - y) * (float) width, g = (float) (wet * gate), d = (float) dry;
-            quiet = std::abs (x) + std::abs (y) > 1e-5f ? 0 : quiet + 1; l[i] = l[i] * d + g * (mid + sid); r[i] = r[i] * d + g * (mid - sid);
+            quiet = std::abs (x) + std::abs (y) > 1e-5f ? 0 : std::min (quiet + 1, 1 << 30); l[i] = l[i] * d + g * (mid + sid); r[i] = r[i] * d + g * (mid - sid);
         }
         if (! std::isfinite (l[m - 1] + r[m - 1])) { forget(); ringing = on; for (int i = 0; i < m; ++i) l[i] = r[i] = 0; }
     }

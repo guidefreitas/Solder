@@ -1,6 +1,7 @@
 #include "Schematic.h"
 #include "Units.h"
 #include <sstream>
+#include <locale>
 #include <algorithm>
 #include <cmath>
 #include <functional>
@@ -193,7 +194,7 @@ static std::vector<std::string> tokens (const std::string& line)
 
 std::string Schematic::toText() const
 {
-    std::ostringstream o;
+    std::ostringstream o; o.imbue (std::locale::classic());
     o << "solder 1\ntitle " << quote (title) << "\nnotes " << quote (notes) << "\n"; if (pedal) o << "kind pedal\n"; if (cab >= 0) o << "cab " << cab << "\n"; if (unit.set()) o << "unit " << unit.number << " " << formatValue (unit.tolerance, 4) << " " << formatValue (unit.wear, 4) << (unit.on ? "" : " off") << "\n"; if (! splitSignal.empty()) o << "split " << quote (splitSignal) << " " << quote (splitSupply) << "\n"; o << "\n";
     for (auto& p : parts)
     {

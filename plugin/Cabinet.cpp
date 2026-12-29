@@ -228,6 +228,7 @@ juce::Result Cabinet::loadMemory (const juce::MemoryBlock& m, const juce::String
     const int n = (int) juce::jmin (r->lengthInSamples, (juce::int64) (r->sampleRate * 2.0));
     juce::AudioBuffer<float> x ((int) juce::jmin (2u, r->numChannels), n);
     r->read (&x, 0, n, 0, true, true);
+    for (int c = 0; c < x.getNumChannels(); ++c) for (int i = 0; i < n; ++i) if (! std::isfinite (x.getSample (c, i))) return juce::Result::fail (nm + " holds damaged samples.");
     if (x.getMagnitude (0, n) < 1.0e-6f) return juce::Result::fail (nm + " is silent.");
     // Trim leading silence (keeps the amp feeling immediate), then fade the tail
     const float th = x.getMagnitude (0, n) * 0.001f; int start = 0;

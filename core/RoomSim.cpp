@@ -84,10 +84,10 @@ std::vector<std::vector<float>> roomResponse (const RoomSpec& room, const Cabine
     const Vec3 src = cabinetInRoom (room, cs), mid = micInRoom (room); const auto& mic = micModels()[(size_t) room.mic]; const double B = mic.gradient, A = 1 - B;
     Vec3 look = src - mid; { const double d = std::max (0.01, look.length()); look = { look.x / d, look.y / d, look.z / d }; }
     struct Ear { Vec3 at, aim; }; std::vector<Ear> ears { { mid, look } };
-    if (room.stereo)       // two of the same microphone, half a metre apart and turned 25 degrees outwards
+    if (room.stereo)       // two of the same microphone, half a metre apart and turned 25 degrees outwards. Left first, as seen facing the cabinet
     {
         const double h = std::max (0.01, std::hypot (look.x, look.y)); const Vec3 side { -look.y / h, look.x / h, 0 }; ears.clear();
-        for (double s : { 1.0, -1.0 }) { Ear e { { std::clamp (mid.x + s * 0.25 * side.x, 0.05, L[0] - 0.05), std::clamp (mid.y + s * 0.25 * side.y, 0.05, L[1] - 0.05), mid.z }, {} }; const double p = std::cos (0.436), q = std::sin (0.436) * s; e.aim = { look.x * p + side.x * q, look.y * p + side.y * q, look.z }; const double n = e.aim.length(); e.aim = { e.aim.x / n, e.aim.y / n, e.aim.z / n }; ears.push_back (e); }
+        for (double s : { room.swapped ? 1.0 : -1.0, room.swapped ? -1.0 : 1.0 }) { Ear e { { std::clamp (mid.x + s * 0.25 * side.x, 0.05, L[0] - 0.05), std::clamp (mid.y + s * 0.25 * side.y, 0.05, L[1] - 0.05), mid.z }, {} }; const double p = std::cos (0.436), q = std::sin (0.436) * s; e.aim = { look.x * p + side.x * q, look.y * p + side.y * q, look.z }; const double n = e.aim.length(); e.aim = { e.aim.x / n, e.aim.y / n, e.aim.z / n }; ears.push_back (e); }
     }
 
     // How long, and a transform that holds it

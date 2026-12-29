@@ -61,6 +61,9 @@ public:
     static juce::File userFolder (bool pedals);
     juce::Result saveSlot (CircuitSlot& s, const juce::File& f) { return s.save (f, cabinetPreset()); }
     int chainLatency();
+    std::atomic<bool> swappedPair { false };                    // a sound from 1.6.1 or before, see restoreState()
+    std::atomic<int> told { 0 };                                // the delay the host knows of, for the audio thread: JUCE keeps its copy in a plain int
+    void tellLatency() { const int n = chainLatency(); told = n; setLatencySamples (n); }
 
     // --- Rigs: the whole sound under one name ---------------------------------------------------------
     /** Plays a rig, with a short silence while its circuits and cabinet are worked out. On failure nothing changes. */
@@ -133,7 +136,7 @@ public:
     std::optional<SimQuality> forced;                         // for tests: the amp's quality, whatever the mode says
 
 private:
-    void timerCallback() override { cab.update (cabSettings()); reverb.collect(); followLoad(); endHush(); }
+    void timerCallback() override { if (params.getRawParameterValue ("roomStereo")->load() < 0.5f) swappedPair = false; cab.update (cabSettings()); reverb.collect(); followLoad(); endHush(); }
     juce::ValueTree stateTree(); void restoreState (juce::ValueTree); void changeSound (juce::ValueTree); void endHush();
     /** Everything a rig holds, to tell whether it was changed. */
     struct Sound { std::vector<float> values; juce::StringArray texts; bool operator== (const Sound&) const; }; Sound sound() const;
