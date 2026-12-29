@@ -448,6 +448,37 @@ static void autoQuality()
     int down = -1; for (int i = 0; i < 100 && down != 0; ++i) { juce::Thread::sleep (30); ui ([&] { down = rig.p->stepsDown(); }); } check (down == 0, "another amp starts at its best");
 }
 
+static void tunerPitch()
+{
+    // Plucked strings with stiff, unevenly decaying overtones, from a bass's low B to a guitar's 24th fret
+    PitchFinder f; float worst = 0; int wrong = 0;
+    for (double rate : { 44100.0, 192000.0 }) for (int midi = 23; midi <= 88; ++midi) for (double off : { -37.0, 0.0, 12.0 }) for (bool weak : { false, true })
+    {
+        const double hz = Note::hzOf (midi) * std::pow (2.0, off / 1200), stiff = midi < 52 ? 1.2e-4 : 4e-5; std::vector<float> x ((size_t) PitchFinder::needed (rate));
+        for (size_t i = 0; i < x.size(); ++i) { const double t = 0.15 + (double) i / rate; double v = 0; for (int h = 1; h <= 12 && h * hz < rate * 0.45; ++h) v += (weak && h == 1 ? 0.12 : 1.0) / h * std::sin (0.4 * h) * std::exp (-t * (1 + 0.4 * h)) * std::sin (juce::MathConstants<double>::twoPi * h * hz * std::sqrt (1 + stiff * h * h) * t + h * h); x[i] = 0.1f * (float) v; }
+        const auto p = f.find (x.data(), (int) x.size(), rate); const float e = p.hz > 0 ? std::abs ((float) (1200 * std::log2 (p.hz / hz))) : 1e3f; if (e > 40) ++wrong; else worst = juce::jmax (worst, e);
+    }
+    check (wrong == 0, juce::String (wrong) + " wrong notes or octaves"); check (worst < 1.5f, "within 1.5 cents (" + juce::String (worst, 2) + ")");
+    std::vector<float> noise ((size_t) PitchFinder::needed (48000)); juce::Random rnd (3); for (auto& v : noise) v = rnd.nextFloat() - 0.5f; check (f.find (noise.data(), (int) noise.size(), 48000).clarity < 0.85, "noise has no pitch"); check (f.find (noise.data(), 100, 48000).hz == 0, "too little sound");
+    const auto n = Note::of (82.41); check (n.midi == 40 && juce::String (n.sharp()) == "E" && n.octave() == 2 && std::abs (n.cents) < 0.1, "low E is E2"); check (std::abs (Note::of (440, 432).cents - 31.77) < 0.01, "another reference pitch"); check (juce::String (Note::of (155.56).flat()) == "Eb", "flat names");
+    // The display between notes
+    TunerReading r; auto run = [&] (double hz, double level, double secs) { for (double t = 0; t < secs; t += 0.033) r.add ({ hz, hz > 0 ? 0.99 : 0.0 }, level, 0.033, 440); }; run (110, 0.1, 0.5); check (r.sounding && r.note.midi == 45 && std::abs (r.cents) < 0.01, "shows the note");
+    run (60, 0.0008, 1); check (! r.sounding && r.hz > 100, "hum doesn't replace the last note"); run (60, 0.0008, 2); check (r.hz == 0, "which goes after two seconds"); run (146.83, 0.1, 0.1); check (r.note.midi == 50, "the next string shows at once");
+}
+
+static void tunerMutes()
+{
+    Rig r; r.prepare(); r.settle(); r.open(); auto& p = *r.p; auto& page = r.e->tunerPage(); r.play (0.3); auto loud = [&] (double s = 0.1) { const auto b = r.play (s); return b.getMagnitude (0, b.getNumSamples()); }; check (loud() > 0.01f, "plays"); auto watch = [&] { for (int i = 0; i < 10; ++i) { r.play (0.03); ui ([&] { page.listen (0.03); }); } };
+    ui ([&] { r.e->showTuner (true); }); const auto turn = r.play (0.1); float jump = 0; for (int i = 1; i < turn.getNumSamples(); ++i) jump = juce::jmax (jump, std::abs (turn.getSample (0, i) - turn.getSample (0, i - 1))); const float peak = turn.getMagnitude (0, turn.getNumSamples()); check (jump < peak * 0.25f, "no click (step of " + juce::String (jump, 3) + " at " + juce::String (peak, 3) + ")"); check (loud() == 0, "silent while the tuner is open");
+    for (auto* id : { "bypass", "autoLevel" }) { ui ([&] { p.set (id, 1); }); r.play (0.1); check (loud() == 0, juce::String ("silent with ") + id); ui ([&] { p.set (id, 0); }); }
+    ui ([&] { p.set ("input", -20); }); r.play (0.3); watch(); ui ([&] { check (page.shown().sounding && page.shown().note.midi == 57 && std::abs (page.shown().cents) < 0.3, "hears the guitar itself, A3 (" + juce::String (page.shown().hz, 2) + " Hz)"); p.set ("input", 0); page.setA4 (432); });
+    watch(); ui ([&] { check (std::abs (page.shown().cents - 31.77) < 0.4, "tuned to 432 Hz"); juce::Image im (juce::Image::ARGB, 2400, 1500, true); for (auto [w, h] : { std::pair { 900, 300 }, { 2400, 1500 } }) { page.setSize (w, h); juce::Graphics g (im); page.paintEntireComponent (g, false); } });
+    ui ([&] { p.setNonRealtime (true); }); r.play (0.2); check (loud() > 0.01f, "a file is never rendered silent"); ui ([&] { p.setNonRealtime (false); }); r.play (0.2); check (loud() == 0, "silent again");
+    const auto saved = r.state(); Rig other; other.prepare(); other.restore (saved); other.settle(); const auto b = other.play (0.3); check (b.getMagnitude (0, b.getNumSamples()) > 0.01f, "a project saved with the tuner open doesn't open silent"); other.open(); ui ([&] { check (other.e->tunerPage().a4() == 432, "the reference pitch is remembered"); other.e->tunerPage().setA4 (440); });
+    ui ([&] { r.e->keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)); }); r.play (0.1); check (loud() > 0.01f, "Esc brings the sound back"); ui ([&] { r.e->keyPressed (juce::KeyPress ('t')); check (p.tuner.on, "T opens it"); r.e->showPage (SolderEditor::cabPage); check (! p.tuner.on, "choosing a page closes it"); r.e->showTuner (true); r.e = nullptr; check (! p.tuner.on, "so does closing the window"); });
+    r.play (0.1); check (loud() > 0.01f, "and the sound is back");
+}
+
 #if JUCE_MAC
 namespace juce { extern void initialiseNSApplication(); }        // an app gets this from JUCE; without it the message loop below returns at once
 #endif
@@ -460,7 +491,7 @@ int main (int argc, char** argv)
     const auto settings = juce::File::createTempFile (".settings"); QualityMode::file() = settings;        // never the ones of the person at this computer
     juce::ScopedJuceInitialiser_GUI gui; const juce::String only (argc > 1 ? argv[1] : "");
     std::thread t ([&] {
-        struct T { const char* n; void (*f)(); }; const T all[] = { { "units", units }, { "equalizerFilters", equalizerFilters }, { "equalizerInTheChain", equalizerInTheChain }, { "equalizerPage", equalizerPage }, { "undoAcrossAmps", undoAcrossAmps }, { "stereoAmp", stereoAmp }, { "undoKeepsKnobsWithinOneAmp", undoKeepsKnobsWithinOneAmp }, { "renamedKnobPart", renamedKnobPart }, { "editorFollowsProcessor", editorFollowsProcessor }, { "movingWires", movingWires }, { "fitShowsTheWholeDrawing", fitShowsTheWholeDrawing }, { "unsavedEditsSurviveReopening", unsavedEditsSurviveReopening }, { "stateRoundTrip", stateRoundTrip }, { "variac", variac }, { "removedPedalStaysSilent", removedPedalStaysSilent }, { "unbuildableAtANewRate", unbuildableAtANewRate }, { "savedFileNames", savedFileNames }, { "autoLevel", autoLevel }, { "bypassing", bypassing }, { "oversamplingChange", oversamplingChange }, { "ratesAndBlocks", ratesAndBlocks }, { "busLayouts", busLayouts }, { "changingAmpsWhilePlaying", changingAmpsWhilePlaying }, { "cabinets", cabinets }, { "longConvolution", longConvolution }, { "roomAfterRateChange", roomAfterRateChange }, { "damagedCircuits", damagedCircuits }, { "qualityModes", qualityModes }, { "rendersAtBest", rendersAtBest }, { "changingQualityWhilePlaying", changingQualityWhilePlaying }, { "speakerLoadsTheAmp", speakerLoadsTheAmp }, { "autoQuality", autoQuality } };
+        struct T { const char* n; void (*f)(); }; const T all[] = { { "units", units }, { "equalizerFilters", equalizerFilters }, { "equalizerInTheChain", equalizerInTheChain }, { "equalizerPage", equalizerPage }, { "undoAcrossAmps", undoAcrossAmps }, { "stereoAmp", stereoAmp }, { "undoKeepsKnobsWithinOneAmp", undoKeepsKnobsWithinOneAmp }, { "renamedKnobPart", renamedKnobPart }, { "editorFollowsProcessor", editorFollowsProcessor }, { "movingWires", movingWires }, { "fitShowsTheWholeDrawing", fitShowsTheWholeDrawing }, { "unsavedEditsSurviveReopening", unsavedEditsSurviveReopening }, { "stateRoundTrip", stateRoundTrip }, { "variac", variac }, { "removedPedalStaysSilent", removedPedalStaysSilent }, { "unbuildableAtANewRate", unbuildableAtANewRate }, { "savedFileNames", savedFileNames }, { "autoLevel", autoLevel }, { "bypassing", bypassing }, { "oversamplingChange", oversamplingChange }, { "ratesAndBlocks", ratesAndBlocks }, { "busLayouts", busLayouts }, { "changingAmpsWhilePlaying", changingAmpsWhilePlaying }, { "cabinets", cabinets }, { "longConvolution", longConvolution }, { "roomAfterRateChange", roomAfterRateChange }, { "damagedCircuits", damagedCircuits }, { "qualityModes", qualityModes }, { "rendersAtBest", rendersAtBest }, { "changingQualityWhilePlaying", changingQualityWhilePlaying }, { "speakerLoadsTheAmp", speakerLoadsTheAmp }, { "autoQuality", autoQuality }, { "tunerPitch", tunerPitch }, { "tunerMutes", tunerMutes } };
         for (auto& x : all) if (juce::String (x.n).containsIgnoreCase (only)) { testName = x.n; const auto t0 = juce::Time::getMillisecondCounter(); const int f = failed; x.f(); std::cout << (failed == f ? "ok    " : "      ") << x.n << " (" << (juce::Time::getMillisecondCounter() - t0) / 1000.0 << " s)" << std::endl; }
         juce::MessageManager::getInstance()->stopDispatchLoop();
     });

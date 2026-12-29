@@ -5,6 +5,7 @@
 #include "NamPlayer.h"
 #include "AutoLevel.h"
 #include "Equalizer.h"
+#include "Tuner.h"
 
 class SolderProcessor : public juce::AudioProcessor, public juce::ChangeBroadcaster, private juce::Timer
 {
@@ -84,6 +85,7 @@ public:
     std::atomic<bool> autoLearning { false };
     bool autoLevelOn() const { return pAuto->load() > 0.5f; }
     WaveTap waves;
+    Tuner tuner;
 
     // --- Quality: the project's own settings, or something lighter ---------------------------------
     int qualityMode() const noexcept { return modes->get(); }

@@ -309,6 +309,7 @@ void SolderProcessor::processBlock (juce::AudioBuffer<float>& b, juce::MidiBuffe
 
     if (autoLevelOn() != levelling) { levelling = ! levelling; if (levelling) level.start (inGain.getCurrentValue()); else { inGain.setCurrentAndTargetValue (level.gain()); inGain.setTargetValue (juce::Decibels::decibelsToGain (pIn->load())); } }      // no jump either way
 
+    tuner.listen (b, inCh, total);
     float pkIn = 0, pkOut = 0, pkRaw = 0; const auto points = eqBands();
     for (int pos = 0; pos < total;)
     {
@@ -356,6 +357,7 @@ void SolderProcessor::processBlock (juce::AudioBuffer<float>& b, juce::MidiBuffe
         if (wantBypass > 0 || bypassed > 0) for (int i = 0; i < n; ++i) { bypassed += juce::jlimit (-bypassStep, bypassStep, wantBypass - bypassed); for (int c = 0; c < outCh; ++c) { auto* o = b.getWritePointer (c, pos); o[i] += bypassed * (dry.getSample (juce::jmin (c, 1), i) - o[i]); } }
         pos += n;
     }
+    pkOut *= tuner.mute (b, outCh, total, hostRate, offline);        // after everything, bypass included
     auto hold = [] (std::atomic<float>& a, float v) { if (v > a.load (std::memory_order_relaxed)) a.store (v, std::memory_order_relaxed); };
     hold (playing, pkIn); hold (inPeak, pkIn); hold (rawPeak, pkRaw); autoGain = level.gain(); autoLearning = levelling && level.learning(); hold (outPeak, pkOut);
 }

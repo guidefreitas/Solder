@@ -11,6 +11,7 @@ A guitar amp and pedal simulator that simulates the actual circuits. Every resis
 - **Live measurements.** Click any wire for its voltage and waveform, watch tube currents and dissipation, and compare input and output on a two-channel scope.
 - **Cabinet, microphones and room, calculated from acoustics.** Choose the box size, open or closed back and one to four speakers, drag two mics around in front of it, add a room mic in a room you describe, and mix them. Your own impulse responses still work, alone or in the mix.
 - **Parametric equalizer** after the cabinet: up to ten points, drawn over live spectra of the sound before and after it.
+- **Tuner** that mutes the sound while you tune.
 - **Standalone app** with three sources: your audio interface, an audio file (a real guitar DI is built in), or a signal generator.
 - **Tolerance and wear.** Real amps of the same model differ. Give every part a value within its tolerance, age it, and see which parts matter.
 - **NAM training.** Make a Neural Amp Modeler A2 file of any amp, pedal or both, at any knob settings, from inside the app, with a report of how far it is from the circuit.
@@ -183,6 +184,18 @@ The settings are saved with the project, stay when you change amps, and can be a
 
 On the command line: `eq1type=1 eq1freq=800 eq1gain=-4 eq1q=1.5`, up to `eq10`. Types are 1 peak, 2 low shelf, 3 high shelf, 4 high pass, 5 low pass, 6 band pass, 7 notch; `eq1slope` is 0, 1 or 2.
 
+## Tuner
+
+![The tuner: an A string nine cents flat](docs/tuner.png)
+
+**Tuner** in the bottom bar, or `T`, opens the tuner over any page and mutes the sound. Close it, press `T` or `Esc`, or choose a page, and the sound comes back.
+
+- It hears the guitar as it comes in, before the Input knob, the pedals and the amp, so their settings don't matter. It covers a five-string bass's low B up to a guitar's 24th fret, in any tuning.
+- Green is within 2 cents. **A4** sets the reference pitch, 430 to 450 Hz, and is remembered for this computer.
+- The amp keeps running silently, so nothing has to warm up again. Files are never rendered muted, and a project saved with the tuner open doesn't open silent.
+
+On synthetic plucked strings, with overtones as sharp as a stiff string's, it is within 1.5 cents, and closer on all but the lowest notes.
+
 ## Tolerance and wear
 
 ![The Parts page: one particular JCM800, with its parts ranked by effect on the sound](docs/parts.png)
@@ -245,7 +258,7 @@ The 5150 has no such place, so it is cut at a resistor (`split R7 R61`) and the 
 
 ## Accuracy
 
-`tests/compare_spice.py` compares the engine with ngspice; `tests/unit_tests.cpp` checks operating points against Fender's published voltages, `tests/supply_tests.cpp` checks supply sag and the Variac, and `tests/plugin_tests.cpp` tests the plugin itself: saved sessions, undo, the drawing board, bypass, sample rates and buffer sizes, cabinets, the equalizer and damaged files. Results from the build this was shipped with:
+`tests/compare_spice.py` compares the engine with ngspice; `tests/unit_tests.cpp` checks operating points against Fender's published voltages, `tests/supply_tests.cpp` checks supply sag and the Variac, and `tests/plugin_tests.cpp` tests the plugin itself: saved sessions, undo, the drawing board, bypass, sample rates and buffer sizes, cabinets, the equalizer, the tuner and damaged files. Results from the build this was shipped with:
 
 - Against ngspice at 96 kHz: 0.004 to 0.02 % RMS error for 110 to 440 Hz tones, clean to fully driven; 1.5 % for a 3 kHz tone in heavy overdrive (0.34 % at 192 kHz).
 - JCM800, AC30, 5F8-A and S.I.R. amps against ngspice at 96 kHz: 0.001 to 0.07 % RMS error (220 or 330 Hz tones).
