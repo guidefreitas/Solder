@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rig version="1" name="Slash: Appetite lead" group="High gain" cabinet="4x12 closed, Vintage 30" level="-11.4">
+  <about>The rented, modified Marshall 1959 of Guns N' Roses' Appetite for Destruction, straight in without pedals. Knobs follow the settings Guitar World lists for Welcome to the Jungle. Producer Mike Clink remembers using SM57s on the amp.</about>
+  <standin>The exact circuit of that amp was never documented. Gain 2 and Master are Solder's own settings.</standin>
+  <standin>Guitar World lists Vintage 30 speakers, but which ones were on the album is disputed.</standin>
+  <amp name="Marshall 1959 Slash S.I.R. #34/#36" settings="Presence=8, Bass=5, Middle=8.5, Treble=7, Gain=10"/>
+  <mic strip="A" name="Shure SM57" speaker="1" off="3" distance="3"/>
+</rig>

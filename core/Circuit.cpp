@@ -858,6 +858,7 @@ Circuit::Snapshot Circuit::snapshot() const
 bool Circuit::Snapshot::take (const Snapshot& o) noexcept
 {
     if (o.devices.size() != devices.size() || o.phases.size() != phases.size() || o.springs.size() != springs.size() || o.buckets.size() != buckets.size() || o.cones.size() != cones.size()) return false;
+    mains = o.mains; heat = o.heat;
     size_t at = 0; const size_t m = o.names.size();       // both lists are in the same order but for the odd one, so the next is nearly always the right one
     for (size_t i = 0; i < names.size(); ++i) { elements[i] = {}; for (size_t n = 0; n < m; ++n) { const size_t j = (at + n) % m; if (o.names[j] == names[i]) { elements[i] = o.elements[j]; at = j + 1; break; } } }
     std::copy (o.devices.begin(), o.devices.end(), devices.begin()); std::copy (o.phases.begin(), o.phases.end(), phases.begin()); std::copy (o.springs.begin(), o.springs.end(), springs.begin()); std::copy (o.buckets.begin(), o.buckets.end(), buckets.begin());

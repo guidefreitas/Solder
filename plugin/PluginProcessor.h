@@ -5,6 +5,7 @@
 #include "NamPlayer.h"
 #include "AutoLevel.h"
 #include "Equalizer.h"
+#include "Rigs.h"
 #include "Delay.h"
 #include "Reverb.h"
 #include "Tuner.h"
@@ -60,6 +61,17 @@ public:
     juce::Result saveSlot (CircuitSlot& s, const juce::File& f) { return s.save (f, cabinetPreset()); }
     int chainLatency();
 
+    // --- Rigs: the whole sound under one name ---------------------------------------------------------
+    /** Plays a rig, with a short silence while its circuits and cabinet are worked out. On failure nothing changes. */
+    juce::Result loadRig (const RigPreset&);
+    juce::Result saveRig (const juce::File&, const juce::String& name, const juce::String& group, const juce::String& about);
+    const juce::String& rigId() const { return rig; }           // the one loaded or saved last, see RigPreset::id(), even if it was changed since. Empty: none
+    const juce::String& rigTitle() const { return rigName; }
+    bool rigChanged() const { return rig.isNotEmpty() && (rigEdited || ! (sound() == rigSound)); }
+    void rigMoved (const juce::String& id, const juce::String& name) { rig = id; rigName = name; }       // renamed or, with no id, deleted
+    bool canGoBack() const { return before.isValid(); }
+    void goBack();                                              // to the sound before the last rig; once more returns to the rig
+
     // --- Cabinet: the parameters behind the Cabinet page ---------------------------------------------
     CabSettings cabSettings() const;
     /** Changes the cabinet and keeps each microphone at the same spot in front of its speaker. */
@@ -113,7 +125,12 @@ public:
     std::optional<SimQuality> forced;                         // for tests: the amp's quality, whatever the mode says
 
 private:
-    void timerCallback() override { cab.update (cabSettings()); reverb.collect(); followLoad(); }
+    void timerCallback() override { cab.update (cabSettings()); reverb.collect(); followLoad(); endHush(); }
+    juce::ValueTree stateTree(); void restoreState (juce::ValueTree); void changeSound (juce::ValueTree); void endHush();
+    /** Everything a rig holds, to tell whether it was changed. */
+    struct Sound { std::vector<float> values; juce::StringArray texts; bool operator== (const Sound&) const; }; Sound sound() const;
+    juce::String rig, rigName; bool rigEdited = false; Sound rigSound; juce::ValueTree before;
+    std::atomic<bool> hush { false }, silent { false }; float hushGain = 1; int quiet = 0; juce::uint32 hushedAt = 0;       // the output fades out while a rig comes in
     void followLoad();
     struct Step { bool split = false; int amp = 0, pedals = 0; float cost = 1; };        // cost: relative to the step after it
     std::vector<Step> steps() const;                          // from the project's own settings down to the lightest

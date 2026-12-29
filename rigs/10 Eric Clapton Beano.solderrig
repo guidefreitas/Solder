@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rig version="1" name="Eric Clapton: Beano" group="Lead" cabinet="2x12 open back combo" level="-7.0">
+  <about>The 1966 Blues Breakers album: a Les Paul into a cranked Marshall 1962 combo, the JTM45 circuit with two 12-inch speakers. The room mic is up, for an amp recorded loud in a studio.</about>
+  <standin>Apart from full volume, the knob settings are Solder's. None were published.</standin>
+  <standin>The cabinet has the closest speaker Solder offers, a generic British 25 W.</standin>
+  <amp name="Marshall JTM45" settings="High treble=10"/>
+  <mic strip="A" name="Neumann U 87" speaker="1" off="4" distance="25"/>
+  <settings>roomon=1, roomlevel=-6</settings>
+</rig>

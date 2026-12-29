@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rig version="1" name="Keith Richards: open G crunch" group="Crunch" cabinet="2x12 open back combo" level="-3.2">
+  <about>The high-powered tweed Twin he has toured with for years, turned up until it just breaks up. Made for open G tuning and a Telecaster.</about>
+  <standin>The knob and mic settings are Solder's. None were published.</standin>
+  <amp name="Fender Twin 5F8-A" settings="Bright=7"/>
+  <mic strip="A" name="Shure SM57" speaker="1" off="4" distance="5"/>
+  <settings>roomon=1, roomlevel=-14</settings>
+</rig>

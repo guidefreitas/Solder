@@ -145,6 +145,75 @@ static void variac()
     auto old = juce::ValueTree::fromXml (*SolderProcessor::getXmlFromBinary (m.getData(), (int) m.getSize())); old.removeChild (old.getChildWithProperty ("id", "variac"), nullptr); juce::MemoryBlock before; SolderProcessor::copyXmlToBinary (*old.createXml(), before); q.restore (before); check (q.p->params.getRawParameterValue ("variac")->load() == 120, "older projects play at 120 V");
 }
 
+// ------------------------------------------------------------------------------------------- Rigs
+/** Rigs and favorites in a folder of their own, never the ones of the person at this computer. */
+struct RigFolder
+{
+    juce::File dir = juce::File::createTempFile ("rigs"), folder = RigLibrary::folder(), stars = RigLibrary::favoritesFile();
+    RigFolder() { dir.createDirectory(); RigLibrary::folder() = dir.getChildFile ("Solder Rigs"); RigLibrary::favoritesFile() = dir.getChildFile ("Favorites.txt"); }
+    ~RigFolder() { RigLibrary::folder() = folder; RigLibrary::favoritesFile() = stars; dir.deleteRecursively(); }
+};
+
+static void readyMadeRigs()
+{
+    Rig r; r.prepare(); juce::StringArray names; check (RigLibrary::readyMade().size() >= 15, "there are ready-made rigs");
+    for (auto& q : RigLibrary::readyMade()) ui ([&]
+    {
+        check (! names.contains (q.name), q.name + ": the name is taken"); names.add (q.name); check (q.about.isNotEmpty(), q.name + " says what it is");
+        const auto e = r.p->loadRig (q); check (e.wasOk(), q.name + ": " + e.getErrorMessage()); if (e.failed()) return;
+        check (r.p->rigTitle() == q.name && ! r.p->rigChanged(), q.name + ": loaded, unchanged"); check (r.p->amp().title() == q.amp, q.name + ": its amp"); check (r.p->cabinetPreset() >= 0, q.name + ": its cabinet");
+        // Every knob it mentions is where it says
+        auto knobs = [&] (const juce::XmlElement* x, CircuitSlot& s) { for (auto& item : juce::StringArray::fromTokens (x->getStringAttribute ("settings"), ",", "")) { const auto n = item.upToFirstOccurrenceOf ("=", false, false).trim(), v = item.fromFirstOccurrenceOf ("=", false, false).trim(); float at = -1; for (auto* k : s.knobs) if (k->getLabelOnly() == n) at = k->get(); check (std::abs (at - (v == "on" ? 1.0f : v == "off" ? 0.0f : v.getFloatValue() / 10)) < 0.01f, q.name + ": " + n + " is at " + juce::String (at * 10, 1) + ", not " + v); } };
+        knobs (q.xml->getChildByName ("amp"), r.p->amp()); int n = 0; for (auto* x : q.xml->getChildWithTagNameIterator ("pedal")) { check (r.p->pedal (n).loaded() && r.p->pedal (n).isOn() && r.p->pedal (n).title() == x->getStringAttribute ("name"), q.name + ": pedal " + juce::String (n + 1)); knobs (x, r.p->pedal (n++)); } for (; n < SolderProcessor::numPedals; ++n) check (! r.p->pedal (n).loaded(), q.name + ": no other pedals");
+    });
+    RigPreset bad; ui ([&] { const auto was = r.p->rigTitle(); for (auto* t : { "<rig name='x' cabinet='4x12 closed back'><amp name='Nothing'/></rig>", "<rig name='x' cabinet='4x12 closed back'><amp name='Marshall JCM800 2203' settings='Volum=3'/></rig>", "<rig name='x' cabinet='nothing'><amp name='Marshall JCM800 2203'/></rig>", "<rig name='x' cabinet='4x12 closed back'><amp name='Marshall JCM800 2203'/><settings>nonsense=1</settings></rig>", "<rig name='x'><solder amp='rubbish'/></rig>" }) { check (RigPreset::parse (t, bad).wasOk() && r.p->loadRig (bad).failed(), "refuses " + juce::String (t)); check (r.p->rigTitle() == was && ! r.p->rigChanged(), "and leaves the sound alone"); } check (RigPreset::parse ("<rig version='2'/>", bad).failed() && RigPreset::parse ("solder 1", bad).failed(), "refuses files it can't know"); });
+}
+
+static void savedRigs()
+{
+    RigFolder folder; Rig r; r.prepare(); auto& p = *r.p; RigLibrary lib; const auto f = RigLibrary::fileFor ("Mine: AC/DC?"); juce::String title; auto at = [&p] (const juce::String& id) { return p.get (id); };
+    ui ([&] { p.amp().setSchematic (factoryAmp ("AC30"), CircuitSlot::newAmp); setKnob (p, "Treble", 0.83f); for (auto& d : SolderProcessor::factoryPedals()) if (d.name.contains ("RAT")) p.pedal (1).setSchematic (d.amp, CircuitSlot::newAmp); p.pedal (1).on->setValueNotifyingHost (0); p.set ("roomon", 1); p.set ("variac", 100); p.set ("micAdist", 12); p.addEqBand (EqBand::peak, 800, -4); p.set ("input", 5); p.set ("quality", 1); p.amp().file = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("private.solder"); }); r.settle();
+    ui ([&] { check (! p.rigChanged(), "no rig, nothing to change"); check (p.saveRig (f, "Mine: AC/DC?", "Crunch", "Notes & <more>").wasOk(), "saves"); check (! p.rigChanged(), "saved, unchanged"); check (! f.loadFileAsString().contains ("private.solder"), "no paths of this computer in the file"); check (lib.refresh() && lib.saved().size() == 1 && lib.saved()[0].about == "Notes & <more>" && lib.saved()[0].name == "Mine: AC/DC?" && lib.saved()[0].amp.contains ("AC30") && lib.saved()[0].pedals == "ProCo RAT", "the library lists it"); });
+    const auto original = r.play (0.3);
+    ui ([&] { setKnob (p, "Treble", 0.4f); check (p.rigChanged(), "turning a knob counts as a change"); setKnob (p, "Treble", 0.83f); check (! p.rigChanged(), "turning it back doesn't"); p.set ("input", -3); p.set ("output", 2); p.set ("quality", 0); check (! p.rigChanged(), "the player's own levels don't either"); p.set ("roomon", 0); check (p.rigChanged(), "the room does"); check (p.loadRig (RigLibrary::readyMade().front()).wasOk(), "another rig"); }); r.settle();
+    ui ([&] { check (p.pedal (1).loaded() == false && at ("variac") == 120 && ! p.eqBands()[0].type && at ("roomon") == 0, "nothing of the first one is left"); check (at ("input") == -3 && std::abs (at ("output") - 2) < 0.01f && at ("quality") == 0, "input, output and quality stay"); check (p.loadRig (lib.saved()[0]).wasOk(), "and back"); }); r.settle();
+    ui ([&] { check (p.amp().title().contains ("AC30") && std::abs (knobAt (p, "Treble") - 0.83f) < 0.01f, "amp and knobs"); check (p.pedal (1).loaded() && ! p.pedal (1).isOn() && ! p.pedal (0).loaded(), "the pedal, switched off, in its place"); check (at ("roomon") == 1 && at ("variac") == 100 && std::abs (at ("micAdist") - 12) < 0.05f && p.eqBands()[0].type == EqBand::peak, "room, mains, mic and equalizer"); check (at ("input") == -3, "input still the player's"); check (! p.rigChanged(), "unchanged after loading"); });
+    // A session remembers the rig, and whether it was changed
+    ui ([&] { p.set ("roomon", 0); }); const auto st = r.state(); Rig other; other.prepare(); other.restore (st); ui ([&] { check (other.p->rigTitle() == "Mine: AC/DC?" && other.p->rigChanged(), "a project remembers its rig"); check (std::abs (other.p->get ("input") + 3) < 0.01f, "and its input level"); });
+    // Go back, and forth
+    ui ([&] { check (p.loadRig (RigLibrary::readyMade()[4]).wasOk() && p.canGoBack(), "a third"); title = p.amp().title(); p.goBack(); check (p.amp().title().contains ("AC30") && at ("roomon") == 0 && p.rigTitle() == "Mine: AC/DC?" && p.rigChanged(), "back to the sound before, changes included"); p.goBack(); check (p.amp().title() == title && ! p.rigChanged(), "and forth"); });
+    // Favorites live next to the rigs of this computer
+    ui ([&] { lib.setFavorite (lib.saved()[0], true); lib.setFavorite (RigLibrary::readyMade()[2], true); RigLibrary two; two.refresh(); check (two.isFavorite (lib.saved()[0]) && two.isFavorite (RigLibrary::readyMade()[2]) && ! two.isFavorite (RigLibrary::readyMade()[0]), "another window sees the favorites"); });
+}
+
+static void rigsWhilePlaying()
+{
+    // Changing rigs in the middle of a note: silent in between, and never a bang
+    Rig r; r.prepare(); auto& p = *r.p; const auto& all = RigLibrary::readyMade(); ui ([&] { p.loadRig (all[3]); }); r.settle(); juce::Thread::sleep (300); r.play (0.6); float normal = 0; std::atomic<bool> stop { false }; std::vector<float> peaks; juce::AudioBuffer<float> sound;
+    for (int k : { 1, 12, 3 })
+    {
+        const auto was = r.play (0.4); std::thread audio ([&] { stop = false; peaks.clear(); while (! stop) { const auto b = r.play (0.02); check (finite (b), "no broken samples"); peaks.push_back (b.getMagnitude (0, b.getNumSamples())); juce::Thread::sleep (4); } });
+        juce::Thread::sleep (100); ui ([&] { check (p.loadRig (all[(size_t) k]).wasOk(), "loads"); }); for (int i = 0; i < 800; ++i) { bool busy = false; ui ([&] { for (int s = 0; s <= SolderProcessor::numPedals; ++s) busy |= p.slot (s).loaded() && p.slot (s).engine.isBuilding(); busy |= p.cab.busy(); }); if (! busy) break; juce::Thread::sleep (10); }
+        juce::Thread::sleep (900); stop = true; audio.join(); const auto now = r.play (0.4); normal = juce::jmax (was.getMagnitude (0, was.getNumSamples()), now.getMagnitude (0, now.getNumSamples())); const float top = *std::max_element (peaks.begin(), peaks.end()), low = *std::min_element (peaks.begin(), peaks.end());
+        check (low < 1e-4f, all[(size_t) k].name + ": quiet in between"); check (top < normal * 2.5f, all[(size_t) k].name + ": peak " + juce::String (top) + " while changing, " + juce::String (normal) + " in normal playing"); check (now.getMagnitude (0, now.getNumSamples()) > 0.01f, "and it plays again");
+    }
+}
+
+static void rigsPage()
+{
+    RigFolder folder; Rig r; r.prepare(); r.open(); auto& p = *r.p;
+    ui ([&]
+    {
+        auto& e = *r.e; auto& g = e.rigPage(); e.showPage (SolderEditor::rigsPage); const auto all = RigLibrary::readyMade().size(); check (g.showing().size() == all, "lists everything"); g.setSearch ("gilmour hiwatt"); check (g.showing().size() == 2, "search looks at names and amps"); g.setSearch ("xyzzy"); check (g.showing().empty(), "nothing found"); g.setSearch ({});
+        size_t sum = 0; for (int f = 0; f < 4; ++f) { g.setFilter (RigsPage::group0 + f); check (! g.showing().empty(), "every group has something"); sum += g.showing().size(); } check (sum == all, "each rig in one group"); g.setFilter (RigsPage::favorites); check (g.showing().empty(), "no favorites yet"); g.library().setFavorite (RigLibrary::readyMade()[1], true); g.setFilter (RigsPage::favorites); check (g.showing().size() == 1, "one favorite"); g.setFilter (RigsPage::everything);
+        g.step (1); check (p.rigTitle() == RigLibrary::readyMade()[0].name, "the arrows start at the top"); g.step (1); check (p.rigTitle() == RigLibrary::readyMade()[1].name, "go on"); g.step (-1); g.step (-1); check (p.rigTitle() == RigLibrary::readyMade().back().name, "and wrap around");
+        check (! g.store ("  ", "Lead", {}), "needs a name"); check (g.store ("One", "Lead", "Mine"), "stores"); check (g.current() != nullptr && ! g.current()->readyMade() && g.showing().size() == all + 1, "and shows it"); check (! g.store ("One", "Lead", {}), "asks before replacing one"); check (g.store ("One", "Clean", {}), "then does"); check (g.current()->group == "Clean", "with the new settings");
+        p.set ("roomon", p.get ("roomon") > 0.5f ? 0.0f : 1.0f); check (p.rigChanged(), "changed"); g.save (false); check (! p.rigChanged(), "Save keeps the change"); const auto f = g.current()->file; e.loadRig (RigLibrary::readyMade()[0]); e.openFile (f); check (p.rigTitle() == "One", "opens a rig file");
+        // Too narrow for eight pages is no reason to lose one
+        for (int w : { 900, 1000, 1180, 1220 }) { e.setSize (w, 640); juce::Array<juce::Rectangle<int>> seen; for (auto* c : e.getChildren()) if (auto* b = dynamic_cast<juce::TextButton*> (c); b != nullptr && b->isVisible() && b->getY() < 52) { check (b->getWidth() >= 26 && b->getRight() <= w, "the top bar has room for " + b->getButtonText() + " at " + juce::String (w)); for (auto& q : seen) check (! q.intersects (b->getBounds()), "no buttons on top of each other"); seen.add (b->getBounds()); } }
+    });
+}
+
 static void bypassing()
 {
     for (bool host : { false, true })
@@ -584,6 +653,18 @@ static void tunerMutes()
 namespace juce { extern void initialiseNSApplication(); }        // an app gets this from JUCE; without it the message loop below returns at once
 #endif
 
+static void rigsKeepEffects()
+{
+    // Delay, reverb and a loaded reverb file belong to a rig, and leave with it
+    RigFolder folder; Rig r; r.prepare(); auto& p = *r.p; RigLibrary lib; juce::AudioBuffer<float> ir (2, 9600); juce::Random rnd (5); for (int c = 0; c < 2; ++c) for (int i = 0; i < 9600; ++i) ir.setSample (c, i, (rnd.nextFloat() - 0.5f) * std::exp (-(float) i / 2000)); const auto wav = wavOf (ir, 48000);
+    ui ([&]
+    {
+        check (p.reverb.loadMemory (wav, "Mine").wasOk(), "a reverb file"); p.set ("reverb", 1); p.set ("reverbType", 2); p.set ("delay", 1); p.set ("delayTime", 500); check (p.saveRig (RigLibrary::fileFor ("Echo"), "Echo", "Clean", {}).wasOk() && ! p.rigChanged(), "saves"); p.reverb.unload(); check (p.rigChanged(), "taking the file out is a change"); lib.refresh();
+        const auto& all = RigLibrary::readyMade(); check (p.loadRig (all[0]).wasOk() && ! p.delaySettings().on && ! p.reverbSettings().on && ! p.reverb.loaded(), "a rig without effects switches them off"); check (p.loadRig (all[2]).wasOk() && p.delaySettings().on && p.delaySettings().type == 1 && std::abs (p.delaySettings().seconds - 0.3) < 0.002 && ! p.reverbSettings().on, "Time has its tape echo");
+        check (p.loadRig (lib.saved()[0]).wasOk() && p.reverb.loaded() && p.reverb.name() == "Mine" && p.reverbSettings().type == 2 && p.reverbSettings().on && std::abs (p.delaySettings().seconds - 0.5) < 0.002 && ! p.rigChanged(), "and the saved rig brings its reverb file back");
+    });
+}
+
 int main (int argc, char** argv)
 {
    #if JUCE_MAC
@@ -592,7 +673,7 @@ int main (int argc, char** argv)
     const auto settings = juce::File::createTempFile (".settings"); QualityMode::file() = settings;        // never the ones of the person at this computer
     juce::ScopedJuceInitialiser_GUI gui; juce::StringArray only; for (int i = 1; i < argc; ++i) only.add (argv[i]);        // parts of test names; none: all of them
     std::thread t ([&] {
-        struct T { const char* n; void (*f)(); }; const T all[] = { { "units", units }, { "equalizerFilters", equalizerFilters }, { "equalizerInTheChain", equalizerInTheChain }, { "equalizerPage", equalizerPage }, { "delayRepeats", delayRepeats }, { "reverbDecay", reverbDecay }, { "reverbImpulse", reverbImpulse }, { "effectsUnderFire", effectsUnderFire }, { "effectsInTheChain", effectsInTheChain }, { "effectsPage", effectsPage }, { "undoAcrossAmps", undoAcrossAmps }, { "stereoAmp", stereoAmp }, { "undoKeepsKnobsWithinOneAmp", undoKeepsKnobsWithinOneAmp }, { "renamedKnobPart", renamedKnobPart }, { "editorFollowsProcessor", editorFollowsProcessor }, { "movingWires", movingWires }, { "fitShowsTheWholeDrawing", fitShowsTheWholeDrawing }, { "unsavedEditsSurviveReopening", unsavedEditsSurviveReopening }, { "stateRoundTrip", stateRoundTrip }, { "variac", variac }, { "removedPedalStaysSilent", removedPedalStaysSilent }, { "unbuildableAtANewRate", unbuildableAtANewRate }, { "savedFileNames", savedFileNames }, { "autoLevel", autoLevel }, { "bypassing", bypassing }, { "oversamplingChange", oversamplingChange }, { "ratesAndBlocks", ratesAndBlocks }, { "busLayouts", busLayouts }, { "changingAmpsWhilePlaying", changingAmpsWhilePlaying }, { "cabinets", cabinets }, { "longConvolution", longConvolution }, { "roomAfterRateChange", roomAfterRateChange }, { "damagedCircuits", damagedCircuits }, { "qualityModes", qualityModes }, { "rendersAtBest", rendersAtBest }, { "changingQualityWhilePlaying", changingQualityWhilePlaying }, { "speakerLoadsTheAmp", speakerLoadsTheAmp }, { "autoQuality", autoQuality }, { "tunerPitch", tunerPitch }, { "tunerMutes", tunerMutes } };
+        struct T { const char* n; void (*f)(); }; const T all[] = { { "units", units }, { "equalizerFilters", equalizerFilters }, { "equalizerInTheChain", equalizerInTheChain }, { "equalizerPage", equalizerPage }, { "delayRepeats", delayRepeats }, { "reverbDecay", reverbDecay }, { "reverbImpulse", reverbImpulse }, { "effectsUnderFire", effectsUnderFire }, { "effectsInTheChain", effectsInTheChain }, { "effectsPage", effectsPage }, { "undoAcrossAmps", undoAcrossAmps }, { "stereoAmp", stereoAmp }, { "undoKeepsKnobsWithinOneAmp", undoKeepsKnobsWithinOneAmp }, { "renamedKnobPart", renamedKnobPart }, { "editorFollowsProcessor", editorFollowsProcessor }, { "movingWires", movingWires }, { "fitShowsTheWholeDrawing", fitShowsTheWholeDrawing }, { "unsavedEditsSurviveReopening", unsavedEditsSurviveReopening }, { "stateRoundTrip", stateRoundTrip }, { "variac", variac }, { "removedPedalStaysSilent", removedPedalStaysSilent }, { "unbuildableAtANewRate", unbuildableAtANewRate }, { "savedFileNames", savedFileNames }, { "readyMadeRigs", readyMadeRigs }, { "savedRigs", savedRigs }, { "rigsWhilePlaying", rigsWhilePlaying }, { "rigsPage", rigsPage }, { "rigsKeepEffects", rigsKeepEffects }, { "autoLevel", autoLevel }, { "bypassing", bypassing }, { "oversamplingChange", oversamplingChange }, { "ratesAndBlocks", ratesAndBlocks }, { "busLayouts", busLayouts }, { "changingAmpsWhilePlaying", changingAmpsWhilePlaying }, { "cabinets", cabinets }, { "longConvolution", longConvolution }, { "roomAfterRateChange", roomAfterRateChange }, { "damagedCircuits", damagedCircuits }, { "qualityModes", qualityModes }, { "rendersAtBest", rendersAtBest }, { "changingQualityWhilePlaying", changingQualityWhilePlaying }, { "speakerLoadsTheAmp", speakerLoadsTheAmp }, { "autoQuality", autoQuality }, { "tunerPitch", tunerPitch }, { "tunerMutes", tunerMutes } };
         for (auto& x : all) if (only.isEmpty() || std::any_of (only.begin(), only.end(), [&] (const juce::String& o) { return juce::String (x.n).containsIgnoreCase (o); })) { testName = x.n; const auto t0 = juce::Time::getMillisecondCounter(); const int f = failed; x.f(); std::cout << (failed == f ? "ok    " : "      ") << x.n << " (" << (juce::Time::getMillisecondCounter() - t0) / 1000.0 << " s)" << std::endl; }
         juce::MessageManager::getInstance()->stopDispatchLoop();
     });

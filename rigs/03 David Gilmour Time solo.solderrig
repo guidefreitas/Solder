@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rig version="1" name="David Gilmour: Time solo" group="Lead" cabinet="4x12 closed, EVM12L Black Label" level="-6.6">
+  <about>Fuzz Face into a Hiwatt, the lead sound of The Dark Side of the Moon. The fuzz follows Gilmourish.com (fuzz full, volume at 7), the amp Guitar World's settings for Shine On You Crazy Diamond. The tape echo repeats every 300 ms, his usual time with the Binson Echorec.</about>
+  <standin>The Echorec was a magnetic drum echo with several playback heads. Solder's tape delay has one.</standin>
+  <standin>His Fuzz Face had silicon BC108 transistors. Solder's is the germanium one, softer and warmer.</standin>
+  <standin>Solder's Hiwatt is a later version of the circuit.</standin>
+  <standin>The WEM cabinets had Fane Crescendo speakers. The EVM12L, another loud and clean one, takes their place.</standin>
+  <pedal name="Fuzz Face (germanium)" settings="Fuzz=10, Volume=7"/>
+  <amp name="Hiwatt DR103" settings="Normal=6, Brilliant=4, Bass=7, Treble=7, Middle=4, Presence=6, Master=6"/>
+  <mic strip="A" name="Shure SM57" speaker="1" off="4" distance="5"/>
+  <settings>roomon=1, roomlevel=-14, delay=1, delayType=1, delayTime=300, delayFeedback=50, delayMix=25</settings>
+</rig>

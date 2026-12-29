@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rig version="1" name="The Edge: Streets" group="Clean" cabinet="2x12 open, Celestion Blue" level="-9.0">
+  <about>A chiming AC30 for Where the Streets Have No Name, with the 352 ms delay that Amnesta.net worked out for the song. At about 128 bpm that is a dotted eighth: play straight eighths and the repeats fill the gaps.</about>
+  <standin>The amp and mic settings are Solder's.</standin>
+  <standin>He plays two different delays into two amps, left and right. This is one of them.</standin>
+  <amp name="Vox AC30 Top Boost" settings="Brilliant=4"/>
+  <mic strip="A" name="Shure SM57" speaker="1" off="4" distance="4"/>
+  <settings>roomon=1, roomlevel=-14, delay=1, delayType=0, delayTime=352, delayFeedback=25, delayMix=40</settings>
+</rig>

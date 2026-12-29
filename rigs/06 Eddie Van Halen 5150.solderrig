@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rig version="1" name="Eddie Van Halen: 5150" group="Lead" cabinet="4x12 closed, G12M Greenback" level="-0.2">
+  <about>The lead channel of the amp he designed with Peavey, for the sound of the 1990s.</about>
+  <standin>No reliable list of his own knob settings turned up, so they are Solder's.</standin>
+  <standin>The speakers are a guess.</standin>
+  <amp name="Peavey 5150"/>
+  <mic strip="A" name="Shure SM57" speaker="1" off="3" distance="3"/>
+</rig>

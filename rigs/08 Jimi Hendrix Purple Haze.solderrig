@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rig version="1" name="Jimi Hendrix: Purple Haze" group="Lead" cabinet="4x12 closed, G12M Greenback" level="-7.3">
+  <about>Fuzz Face into a Plexi with both channels linked. Amp settings are Marshall's own suggestion for a Purple Haze sound. Turn down the Guitar knob on the fuzz and it cleans up.</about>
+  <standin>He used 100 W Super Leads. This is the 50 W version.</standin>
+  <standin>The Fuzz Face and speaker settings are Solder's choice.</standin>
+  <standin>The Octavia and Uni-Vibe are missing.</standin>
+  <pedal name="Fuzz Face (germanium)" settings="Fuzz=7, Volume=7"/>
+  <amp name="Marshall 1987 50 W Plexi" settings="Link channels=on, High treble=7, Normal=5, Presence=6, Bass=4, Middle=7, Treble=7"/>
+  <mic strip="A" name="Shure SM57" speaker="1" off="3" distance="5"/>
+  <settings>roomon=1, roomlevel=-12</settings>
+</rig>

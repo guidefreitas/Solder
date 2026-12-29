@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rig version="1" name="Pete Townshend: Won't Get Fooled Again" group="Crunch" cabinet="3x10 open back combo" level="-4.7">
+  <about>A tweed Fender turned up, the studio sound of Who's Next. Settings are the ones Guitar World lists, converted from Fender's 1 to 12 scale.</about>
+  <standin>He used a 1959 Bandmaster with three 10-inch speakers. The Bassman is its bigger relative, here in a 3x10 cabinet.</standin>
+  <standin>Middle is Solder's own setting, as his amp isn't listed with one.</standin>
+  <amp name="Fender Bassman 5F6-A" settings="Bright=8.3, Treble=5.8, Bass=4.2, Presence=4.2"/>
+  <mic strip="A" name="Shure SM57" speaker="1" off="3" distance="5"/>
+  <settings>roomon=1, roomlevel=-12</settings>
+</rig>

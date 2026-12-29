@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rig version="1" name="James Hetfield: Master of Puppets" group="High gain" cabinet="4x12 closed back" level="-14.6">
+  <about>Mark IIC+ into a Marshall 4x12, with an SM57 on one speaker and an omni mic on another, as in Flemming Rasmussen's session notes. Knobs follow Mixdown magazine's recreation of the album's sound.</about>
+  <standin>The equalizer in the effects loop is missing. The amp's own graphic EQ does its job, in the usual V shape.</standin>
+  <standin>Master is lower than in the recreation, and the third mic is left out.</standin>
+  <standin>Nobody noted which speakers were in the cabinet.</standin>
+  <standin>The album has several guitars on top of each other. One alone sounds thinner.</standin>
+  <amp name="Mesa Boogie Mark IIC+" settings="Volume 1=7.5, Treble=7, Bass=2, Middle=4, Lead Drive=3.75, Lead Master=4.5, Presence=4.5, Pull Deep=on"/>
+  <mic strip="A" name="Shure SM57" speaker="3" off="0" distance="3"/>
+  <mic strip="B" name="Omni condenser" speaker="4" off="0" distance="3" level="-4"/>
+</rig>

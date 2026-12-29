@@ -6,6 +6,7 @@ A guitar amp and pedal simulator that simulates the actual circuits. Every resis
 
 - **Twenty-two amps, drawn part by part** from factory schematics (five from owners' and builders' drawings), and an editor for changing them or drawing your own.
 - **Nine pedals, simulated the same way**: Tube Screamer, SD-1, RAT, Fuzz Face, Klon Centaur, Nobels ODR-Mini 2, Rangemaster, Schaffer Replica and the Boss NS-2 noise gate, plus a starter circuit for building your own.
+- **Rigs.** Seventeen ready-made ones after famous guitarists, among them Slash, Zakk Wylde and David Gilmour, and your own: amp, pedals, cabinet, mics, room, EQ, delay and reverb under one name, back with a click.
 - **Real circuit simulation in real time.** The whole amp, power supply included, is solved as one system with the methods SPICE uses, and matches ngspice closely (figures below).
 - **Variac.** Dial the mains voltage from 60 to 140 V while you play. Supplies, bias and tube heaters follow, as in the amp.
 - **Live measurements.** Click any wire for its voltage and waveform, watch tube currents and dissipation, and compare input and output on a two-channel scope.
@@ -116,7 +117,7 @@ What's different on Windows:
 
 ## Using it
 
-**Pedals** is the pedalboard. **Amp** has the panel controls of the loaded amp and live tube readings. The **Circuit** button on the amp and on each pedal opens its schematic (`Cmd-E` goes there and back). The menu at the schematic's top right switches between the amp and the pedals; the Parts page has the same menu. **Parts** and **NAM** are described below. **Cabinet** and **EQ** have their own sections.
+**Rigs** holds complete sounds. **Pedals** is the pedalboard. **Amp** has the panel controls of the loaded amp and live tube readings. The **Circuit** button on the amp and on each pedal opens its schematic (`Cmd-E` goes there and back). The menu at the schematic's top right switches between the amp and the pedals; the Parts page has the same menu. **Parts** and **NAM** are described below. **Rigs**, **Cabinet** and **EQ** have their own sections.
 
 Editing a circuit:
 
@@ -136,7 +137,19 @@ The standalone adds, along the top: Guitar in, Audio file or Generator as the so
 
 Input level: at 0 dB trim, a signal peaking at 0 dBFS reaches the amp as 2 V. If the amp breaks up too early or late compared with the real thing, adjust Input.
 
-Command line: `Solder --render in.wav out.wav "AA964" Volume=7 pedal="Tube Screamer" Drive=3 ir=cab.wav`, or cabinet settings such as `micBon=1 roomon=1 roomWalls=2` in place of `ir`. `cabout=`, `roomout=` and `irout=` export the impulse responses at the input file's sample rate. Knobs belong to the amp, or to the last pedal named before them.
+Command line: `Solder --render in.wav out.wav "AA964" Volume=7 pedal="Tube Screamer" Drive=3 ir=cab.wav`, a whole rig with `rig="Zakk Wylde: Ozzy rhythm"` or `rig=file.solderrig`, or cabinet settings such as `micBon=1 roomon=1 roomWalls=2` in place of `ir`. `cabout=`, `roomout=` and `irout=` export the impulse responses at the input file's sample rate. Knobs belong to the amp, or to the last pedal named before them.
+
+## Rigs
+
+![The Rigs page: the list, and what is in the Slash rig](docs/rigs.png)
+
+A rig is everything between the guitar and the output: pedals, amp with its Variac, cabinet, mics, room, EQ, delay and reverb, and a NAM model if one is loaded. Click one and it loads, with a short fade in between. The input and output levels, the oversampling and the quality stay as they are, because they belong to your guitar and your computer.
+
+- Search looks at names, players, amps, pedals and notes. The buttons below it show your favorites, one group (Clean, Crunch, High gain, Lead) or only your own rigs. `<` and `>` at the top step through what the list shows.
+- **Save as new rig** keeps the sound you hear. **Save** updates a rig of your own, and **Go back** returns to the sound from before the last rig, unsaved changes included. `Cmd-R` opens the page, and `Cmd-S` saves the rig while you're on it.
+- Your rigs are files in `Documents/Solder Rigs`. Each holds everything it needs, impulse responses and edited circuits too, so you can pass it on: drop it on the window to open it.
+
+The ready-made rigs follow published gear lists and settings where there are any. Each one says what it is based on, and **Where this differs from the real rig** lists what Solder replaces, leaves out or guesses. They are all set to the same loudness with the built-in riff. They were not matched to the recordings, and the players and makers named have nothing to do with Solder.
 
 ## Processor load and quality
 
@@ -317,7 +330,7 @@ Known limits:
 
 ## Files
 
-`core/` simulation engine (no dependencies) | `plugin/` plugin and UI | `app/` standalone and signal generator | `presets/` amps | `pedals/` pedals | `nam/` NAM trainer | `tools/` scripts that made the presets and pedals, tube fits and demo riff | `tests/`
+`core/` simulation engine (no dependencies) | `plugin/` plugin and UI | `app/` standalone and signal generator | `presets/` amps | `pedals/` pedals | `rigs/` ready-made rigs | `nam/` NAM trainer | `tools/` scripts that made the presets and pedals, tube fits and demo riff | `tests/`
 
 ## Licences
 

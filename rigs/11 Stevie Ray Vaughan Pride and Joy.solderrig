@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rig version="1" name="Stevie Ray Vaughan: Pride and Joy" group="Crunch" cabinet="1x12 closed, EVM12L Black Label" level="-4.8">
+  <about>A blackface Fender with a Tube Screamer as solo boost. Amp and pedal settings are the ones Guitar World lists for Pride and Joy. Switch the pedal off for the rhythm part.</about>
+  <standin>He used a 40 W Vibroverb with a 15-inch JBL. The Twin has the same kind of preamp, but stays clean longer.</standin>
+  <standin>The EVM12L was in his Dumble cabinet, not in the Vibroverb.</standin>
+  <standin>He used a TS9. Solder's Tube Screamer is the TS-808.</standin>
+  <pedal name="Tube Screamer TS-808" settings="Drive=2.5, Tone=4, Level=9.5"/>
+  <amp name="Fender Twin Reverb AB763" settings="Volume=6, Treble=5.5, Middle=3, Bass=4, Reverb=0"/>
+  <mic strip="A" name="Shure SM57" speaker="1" off="3" distance="3"/>
+</rig>

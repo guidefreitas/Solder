@@ -41,7 +41,7 @@ elseif (CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     target_compile_options (solder_core PRIVATE $<$<NOT:$<CONFIG:Debug>>:/clang:-O3>)
 endif()
 
-file (GLOB SOLDER_ASSETS CONFIGURE_DEPENDS presets/*.solder pedals/*.solder assets/*.ttf assets/*.flac nam/train_nam.py nam/run_trainer.sh)
+file (GLOB SOLDER_ASSETS CONFIGURE_DEPENDS presets/*.solder pedals/*.solder rigs/*.solderrig assets/*.ttf assets/*.flac nam/train_nam.py nam/run_trainer.sh)
 juce_add_binary_data (solder_assets SOURCES ${SOLDER_ASSETS})
 set_target_properties (solder_assets PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
@@ -74,7 +74,7 @@ else()
 endif()
 set_target_properties (solder_nam PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_VISIBILITY_PRESET hidden)
 
-set (SOLDER_PLUGIN_SOURCES plugin/Quality.cpp $<$<PLATFORM_ID:Darwin>:plugin/PowerMode.mm> plugin/Engine.cpp plugin/Cabinet.cpp plugin/PluginProcessor.cpp plugin/PluginEditor.cpp plugin/SchematicView.cpp plugin/Panels.cpp plugin/WaveScope.cpp plugin/WearPage.cpp plugin/CircuitSlot.cpp plugin/PedalsPage.cpp plugin/CabPage.cpp plugin/EqPage.cpp plugin/Reverb.cpp plugin/EffectsPage.cpp plugin/TunerPage.cpp plugin/NamPlayer.cpp plugin/NamPage.cpp $<TARGET_OBJECTS:solder_nam>)
+set (SOLDER_PLUGIN_SOURCES plugin/Quality.cpp $<$<PLATFORM_ID:Darwin>:plugin/PowerMode.mm> plugin/Engine.cpp plugin/Cabinet.cpp plugin/PluginProcessor.cpp plugin/PluginEditor.cpp plugin/SchematicView.cpp plugin/Panels.cpp plugin/WaveScope.cpp plugin/WearPage.cpp plugin/CircuitSlot.cpp plugin/PedalsPage.cpp plugin/CabPage.cpp plugin/EqPage.cpp plugin/Reverb.cpp plugin/EffectsPage.cpp plugin/TunerPage.cpp plugin/NamPlayer.cpp plugin/NamPage.cpp plugin/Rigs.cpp plugin/RigsPage.cpp $<TARGET_OBJECTS:solder_nam>)
 set (SOLDER_DEFS JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_MODAL_LOOPS_PERMITTED=0 SOLDER_VERSION="${PROJECT_VERSION}")
 
 set (SOLDER_FORMATS VST3)
@@ -95,7 +95,7 @@ target_link_libraries (SolderPlugin PRIVATE solder_core solder_assets juce::juce
 juce_add_gui_app (SolderApp
     PRODUCT_NAME "Solder" COMPANY_NAME "Solder" BUNDLE_ID "app.solder.standalone"
     MICROPHONE_PERMISSION_ENABLED TRUE MICROPHONE_PERMISSION_TEXT "Solder needs the audio input to play your guitar through the amp."
-    DOCUMENT_EXTENSIONS solder)
+    DOCUMENT_EXTENSIONS solder solderrig)
 target_include_directories (SolderApp SYSTEM PRIVATE ${SOLDER_NAM_INCLUDES})
 target_compile_features (SolderApp PRIVATE cxx_std_20)
 target_sources (SolderApp PRIVATE app/Main.cpp ${SOLDER_PLUGIN_SOURCES})

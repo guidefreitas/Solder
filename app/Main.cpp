@@ -172,7 +172,7 @@ public:
         else if (host.source == Source::generator) { genOn.setBounds (r.removeFromLeft (64)); r.removeFromLeft (8); wave.setBounds (r.removeFromLeft (124)); const int w = r.getWidth() / 2; auto a = r.removeFromLeft (w); freqL.setBounds (a.removeFromLeft (84)); freq.setBounds (a); ampL.setBounds (r.removeFromLeft (84)); amp.setBounds (r); }
         else { channel.setBounds (r.removeFromLeft (150)); r.removeFromLeft (12); mute.setBounds (r.removeFromLeft (100)); r.removeFromLeft (8); noteArea = r; }
     }
-    bool isInterestedInFileDrag (const juce::StringArray& f) override { return f.size() == 1 && ! f[0].endsWithIgnoreCase (".solder") && ! f[0].endsWithIgnoreCase (".nam"); }
+    bool isInterestedInFileDrag (const juce::StringArray& f) override { return f.size() == 1 && ! f[0].endsWithIgnoreCase (".solder") && ! f[0].endsWithIgnoreCase (".solderrig") && ! f[0].endsWithIgnoreCase (".nam"); }
     void fileDragEnter (const juce::StringArray&, int, int) override { over = true; repaint(); } void fileDragExit (const juce::StringArray&) override { over = false; repaint(); } void filesDropped (const juce::StringArray& f, int, int) override { over = false; loadFile (juce::File (f[0])); }
 private:
     void load (std::unique_ptr<juce::AudioFormatReader> r, const juce::String& n, const juce::File& f) { const auto res = host.openFile (std::move (r), n, f); if (res.failed()) juce::AlertWindow::showAsync (juce::MessageBoxOptions().withTitle ("Can't open that file").withMessage (res.getErrorMessage()).withButton ("OK", 0).withAssociatedComponent (this), nullptr); update(); }
@@ -243,13 +243,13 @@ private:
         explicit Window (AudioHost& h) : DocumentWindow ("Solder", theme::enamel, DocumentWindow::allButtons) { setUsingNativeTitleBar (true); setContentOwned (new MainComponent (h), true); setResizable (true, true); setResizeLimits (940, 620, 3000, 2000); centreWithSize (getWidth(), getHeight()); setVisible (true); }
         void closeButtonPressed() override { juce::JUCEApplication::getInstance()->systemRequestedQuit(); }
     };
-    void open (const juce::File& f) { auto* m = dynamic_cast<MainComponent*> (window->getContentComponent()); if (f.hasFileExtension ("solder")) m->editor.openFile (f); else if (f.hasFileExtension ("nam")) { m->editor.namPage().load (f); m->editor.showPage (SolderEditor::namPageIndex); } else m->bar.loadFile (f); }
+    void open (const juce::File& f) { auto* m = dynamic_cast<MainComponent*> (window->getContentComponent()); if (f.hasFileExtension ("solder;solderrig")) m->editor.openFile (f); else if (f.hasFileExtension ("nam")) { m->editor.namPage().load (f); m->editor.showPage (SolderEditor::namPageIndex); } else m->bar.loadFile (f); }
 
     // Solder --render in.wav out.wav [amp.solder | amp title] [Volume=7 Reverb=3 input=0 ir=cab.wav ...]
     int commandLineRender()
     {
         auto a = getCommandLineParameterArray(); a.remove (a.indexOf ("--render")); auto say = [] (const juce::String& t) { std::cout << t << std::endl; return 1; };
-        if (a.size() < 2) return say ("usage: Solder --render in.wav out.wav [amp.solder or amp title] [Knob=0-10] [pedal=name or file.solder, then its knobs] [capture=amp/amp_cab/pedals/pedals_amp/all] [input=dB] [output=dB] [cab=0/1] [ir=file.wav] [cabout=file.wav, roomout=file.wav, irout=file.wav: export the cabinet, the room or both as impulse responses] [reverbir=file.wav] [any cabinet, mic, room, EQ, delay or reverb setting=value, such as roomon=1] [state=app-state] [tail=seconds] [exact=1] [nam=model.nam] [listen=0/1/2] [lite=1]");
+        if (a.size() < 2) return say ("usage: Solder --render in.wav out.wav [amp.solder or amp title] [Knob=0-10] [rig=name or file.solderrig] [pedal=name or file.solder, then its knobs] [capture=amp/amp_cab/pedals/pedals_amp/all] [input=dB] [output=dB] [cab=0/1] [ir=file.wav] [cabout=file.wav, roomout=file.wav, irout=file.wav: export the cabinet, the room or both as impulse responses] [reverbir=file.wav] [any cabinet, mic, room, EQ, delay or reverb setting=value, such as roomon=1] [state=app-state] [tail=seconds] [exact=1] [nam=model.nam] [listen=0/1/2] [lite=1]");
         auto path = [] (const juce::String& t) { return juce::File::getCurrentWorkingDirectory().getChildFile (t); };
         std::unique_ptr<juce::AudioFormatReader> r (a[0] == "demo" ? host->formats.createReaderFor (std::make_unique<juce::MemoryInputStream> (BinaryData::demo_riff_flac, (size_t) BinaryData::demo_riff_flacSize, false)) : host->formats.createReaderFor (path (a[0]))); if (r == nullptr) return say ("Can't read " + a[0]);
         auto& p = host->processor; std::vector<std::pair<Cabinet::Export, juce::String>> exports; double tail = 1; bool exact = false; int current = 0, used = 0; juce::String capture;      // current: the circuit that knob settings go to, the amp until a pedal is added
@@ -258,6 +258,11 @@ private:
             const auto k = a[i].upToFirstOccurrenceOf ("=", false, false), v = a[i].fromFirstOccurrenceOf ("=", false, false);
             if (! a[i].contains ("=")) { bool ok = false; for (auto& f : SolderProcessor::factoryAmps()) if (f.name.containsIgnoreCase (a[i])) { p.amp().setSchematic (f.amp, CircuitSlot::newAmp); ok = true; break; } if (! ok) { const auto res = p.amp().load (path (a[i])); if (res.failed()) return say (res.getErrorMessage()); } }
             else if (k == "state") { juce::MemoryBlock mb; if (! path (v).loadFileAsData (mb)) return say ("Can't read " + v); p.setStateInformation (mb.getData(), (int) mb.getSize()); }      // everything the app had set
+            else if (k == "rig")                                // a ready-made one by part of its name, or a file. Settings after it change it
+            {
+                bool ok = false; for (auto& g : RigLibrary::readyMade()) if (! ok && g.name.containsIgnoreCase (v)) { const auto res = p.loadRig (g); if (res.failed()) return say (res.getErrorMessage()); ok = true; } if (! ok) { RigPreset g; auto res = RigPreset::read (path (v), g); if (res.wasOk()) res = p.loadRig (g); if (res.failed()) return say (res.getErrorMessage()); }
+                used = 0; while (used < SolderProcessor::numPedals && p.pedal (used).loaded()) ++used; current = 0;
+            }
             else if (k == "pedal")
             {
                 if (used >= SolderProcessor::numPedals) return say ("There's room for three pedals."); auto& d = p.pedal (used++); current = used; bool ok = false; d.on->setValueNotifyingHost (1.0f);
@@ -303,7 +308,11 @@ private:
             auto& e = main->editor; auto& v = e.schematicView(); auto& p = host->processor; const int s = (*step)++;
             auto load = [&] (size_t i) { host->processor.amp().setSchematic (SolderProcessor::factoryAmps()[i].amp, CircuitSlot::newAmp); host->processor.amp().modified = false; v.schematicChanged (true); };
             if (s == 0) feed();
-            else if (s == 1) { shot ("1-amp"); e.showTuner (true); for (int i = 0; i < 4; ++i) { feed (109.4f); e.tunerPage().listen (0.1); } shot ("1-tuner"); for (int i = 0; i < 4; ++i) { feed (311.2f); e.tunerPage().listen (0.1); } shot ("1-tuner-in-tune"); e.showTuner (false); }
+            else if (s == 1)
+            {
+                shot ("1-amp"); e.showTuner (true); for (int i = 0; i < 4; ++i) { feed (109.4f); e.tunerPage().listen (0.1); } shot ("1-tuner"); for (int i = 0; i < 4; ++i) { feed (311.2f); e.tunerPage().listen (0.1); } shot ("1-tuner-in-tune"); e.showTuner (false);
+                e.showPage (SolderEditor::rigsPage); shot ("1-rigs-none"); e.loadRig (RigLibrary::readyMade().front()); shot ("1-rigs"); e.loadRig (RigLibrary::readyMade()[3]); main->setSize (940, 620); shot ("1-rigs-small"); main->setSize (1220, 940); e.rigPage().setSearch ("marshall"); e.rigPage().save (true); shot ("1-rigs-save"); e.rigPage().setSearch ({}); load (0); p.set ("micBon", 0); p.set ("roomon", 0); e.showPage (SolderEditor::ampPage);
+            }
             else if (s == 2) { e.showPage (SolderEditor::circuitPage); v.zoomToFit(); feed(); }
             else if (s == 3) { shot ("2-circuit"); const auto& q = host->processor.amp().schematic(); v.selectNet (v.netlist().pinNet[(size_t) q.findPart ("V2B")][0]); v.zoomBy (2.0f, { 560, 150 }); feed(); feed(); }
             else if (s == 4) { shot ("3-scope"); v.zoomToFit(); v.selectPart (host->processor.amp().schematic().findPart ("V3"), true); feed(); shot ("3-part"); e.showPage (SolderEditor::cabPage); }

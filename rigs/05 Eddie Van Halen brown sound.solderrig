@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rig version="1" name="Eddie Van Halen: brown sound" group="High gain" cabinet="4x12 closed, G12M Greenback" level="-9.5">
+  <about>A Plexi with every knob on 10, run from a Variac at about 90 volts, as Legendary Tones describes for the first Van Halen albums. One SM57 straight on, one at an angle.</about>
+  <standin>His amp was a 100 W 1959 Super Lead. This is its 50 W sister, which breaks up a little earlier.</standin>
+  <standin>The MXR Phase 90 is missing.</standin>
+  <standin>The tape delay stands in for his Echoplex. Its settings and the plate reverb are Solder's.</standin>
+  <amp name="Marshall 1987 50 W Plexi" settings="High treble=10, Normal=10, Bass=10, Middle=10, Treble=10, Presence=10"/>
+  <mic strip="A" name="Shure SM57" speaker="1" off="1" distance="3"/>
+  <mic strip="B" name="Shure SM57" speaker="1" off="6" distance="4" angle="-40" level="-3"/>
+  <settings>variac=90, delay=1, delayType=1, delayTime=280, delayFeedback=20, delayMix=10, reverb=1, reverbType=0, reverbDecay=1.8, reverbPre=20, reverbMix=14</settings>
+</rig>
