@@ -1,6 +1,6 @@
 solder 1
 title "Soldano SLO-100"
-notes "The Super Lead Overdrive, 100 W head: Normal and Overdrive channels that share the first stage, the last preamp stages and the tone controls, each with its own gain and master. Four 6L6GCs.\n\nOverdrive on is the lead channel: four gain stages, the third biased very cold (39k at R9). Off is the Normal channel, where Crunch takes out the extra attenuator and Bright adds C7. Bright and Crunch do nothing in Overdrive, except for a little of the Normal channel leaking through as it does in the amp.\n\nEvery component value is from Rob Robinette's SLO-100/50 schematic V1.6 (robrobinette.com), using its 100 W values. It is a redrawing by an amp builder, not a Soldano factory drawing. The live readings should land near its voltages: plates 497 V, screens 495 V, B+3 378 V, B+4 350 V, B+5 359 V. B+4 and B+5 come out about 10 V the other way round.\n\nDepth is the later addition that the drawing marks optional; at 0 it is out of the circuit. The drawing also notes production changes: R20 was 2.2k at first, and C14 was added later.\n\nSimplified: the four optocouplers that switch channels are plain switches (LDR1 to LDR4), the effects loop has nothing plugged in, and the pairs of rectifier diodes are drawn as one.\n\nNot on the drawing, so estimated: transformer, choke and speaker internals (T1's winding resistance is set to give the 497 V), and the setting of the bias trimmer RV1, which gives -57 V. The part numbers are this file's own. The feedback comes off the 4 ohm tap, so the 16 ohm 4x12 is drawn at its 4 ohm equivalent, which loads the tubes identically."
+notes "The Super Lead Overdrive, 100 W head: Normal and Overdrive channels that share the first stage, the last preamp stages and the tone controls, each with its own gain and master. Four 6L6GCs.\n\nOverdrive on is the lead channel: four gain stages, the third biased very cold (39k at R9). Off is the Normal channel, where Crunch takes out the extra attenuator and Bright adds C7. Bright and Crunch do nothing in Overdrive, except for a little of the Normal channel leaking through as it does in the amp.\n\nEvery component value is from Rob Robinette's SLO-100/50 schematic V1.6 (robrobinette.com), using its 100 W values. It is a redrawing by an amp builder, not a Soldano factory drawing. The live readings should land near its voltages: plates 497 V, screens 495 V, B+3 378 V, B+4 350 V, B+5 359 V. B+4 and B+5 come out about 10 V the other way round.\n\nDepth is the later addition that the drawing marks optional; at 0 it is out of the circuit. The drawing also notes production changes: R20 was 2.2k at first, and C14 was added later.\n\nSimplified: the four optocouplers that switch channels are plain switches (LDR1 to LDR4), the effects loop has nothing plugged in, and the pairs of rectifier diodes are drawn as one.\n\nNot on the drawing, so estimated: transformer, choke and speaker internals (T1's voltage is set to give the 497 V), and the setting of the bias trimmer RV1, which gives -57 V. The part numbers are this file's own. The feedback comes off the 4 ohm tap, so the 16 ohm 4x12 is drawn at its 4 ohm equivalent, which loads the tubes identically."
 cab 2
 
 part IN J1 4 20 r0 rs=1k
@@ -155,7 +155,7 @@ part NET NET 108 108 r3 value=HT1
 part SPK LS1 126 108 r2m re=3.23 le=0.3m fs=110 qms=6 qes=1.1 load="cabinet page" coil=lossy
 part GND GND 121 103 r0
 part OUT OUT1 126 118 r0 fs=45
-part PT T1 10 168 r0 value=360 rs=8 freq=60
+part PT T1 10 168 r0 value=368 rs=12.5 freq=60 rp=0.8
 part GND GND 14 168 r0
 part RECT D1 22 166 r0 model=Silicon
 part NET NET 32 161 r0 value=HT1
@@ -184,7 +184,7 @@ part GND GND 87 174 r0
 part NET NET 107 161 r0 value=B+5
 part C C34 107 170 r1 value=10u
 part GND GND 107 174 r0
-part VAC V21 118 168 r0 value=50 rs=4 freq=60
+part VAC V21 118 168 r0 value=50.8 rs=4 freq=60 on=T1
 part GND GND 118 172 r0
 part D D2 124 164 r2 model=1N4007
 part C C35 130 168 r1 value=10u

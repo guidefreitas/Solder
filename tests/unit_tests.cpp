@@ -93,8 +93,8 @@ int main()
         // Torture: 20 V white noise at the full internal rate. No real signal looks like this; it must stay bounded and all but solve.
         const long before = c->failedSamples(); pk = 0;
         for (int i = 0; i < 96000 * 4; ++i) { thrash (i); const double y = c->process (20 * (2 * u (r) - 1)); finite = finite && std::isfinite (y); pk = std::max (pk, std::abs (y)); }
-        // A 16 ohm tap swings further, and a real coil pushes back harder at high notes than the plain one did: 203 V on the Mark IIC+, and 239 V on the 2203ZW with its high-inductance EVM12Ls (226 V if the plain 2203 gets them)
-        const double most = std::max (250.0, 4 * std::atof (s.parts[(size_t) s.findPart ("OUT1")].get ("fs").c_str())); CHECK (finite && pk < most, "%s torture peak %f", f, pk);
+        // A 16 ohm tap swings further, and a real coil pushes back harder at high notes than the plain one did: 203 V on the Mark IIC+, 321 V on the Hiwatt with its 16 ohm load, and 239 V on the 2203ZW with its high-inductance EVM12Ls (226 V if the plain 2203 gets them)
+        const double most = std::max (std::string (f).rfind ("16 ", 0) == 0 ? 350.0 : 250.0, 4 * std::atof (s.parts[(size_t) s.findPart ("OUT1")].get ("fs").c_str())); CHECK (finite && pk < most, "%s torture peak %f", f, pk);
         CHECK (c->failedSamples() - before < 400, "%s: %ld unsolved torture samples", f, c->failedSamples() - before);
         std::printf ("%-46s hot input: peak %5.1f V, %.2f Newton steps/sample | torture: peak %5.1f V, %ld of 384000 samples unsolved\n", f, hot, hotIt, pk, c->failedSamples() - before);
     }
@@ -272,7 +272,7 @@ int main()
     }
     {   // The 2203ZW: 6550s that idle at a sane power and hit the data sheet's currents, on negative feedback, with everything but the listed parts as in the 2203
         auto stock = load ("04 Marshall JCM800 2203.solder"), s = load ("23 Marshall JCM800 2203 Zakk Wylde.solder"); std::string changed; CHECK (s.parts.size() == stock.parts.size() && s.wires.size() == stock.wires.size(), "2203ZW and 2203 drawings differ");
-        for (size_t i = 0; i < std::min (s.parts.size(), stock.parts.size()); ++i) { auto a = s.parts[i].params, b = stock.parts[i].params; a.erase ("set"); b.erase ("set"); if (a != b) changed += s.parts[i].name + " "; } CHECK (changed == "R24 R25 V4 V5 V6 V7 LS1 R30 ", "2203ZW changes %s", changed.c_str());
+        for (size_t i = 0; i < std::min (s.parts.size(), stock.parts.size()); ++i) { auto a = s.parts[i].params, b = stock.parts[i].params; a.erase ("set"); b.erase ("set"); if (a != b) changed += s.parts[i].name + " "; } CHECK (changed == "R24 R25 V4 V5 V6 V7 LS1 OUT1 R30 ", "2203ZW changes %s", changed.c_str());
         std::vector<Diagnostic> d; double level[2]; int k = 0;
         for (auto* value : { "", "100M" })
         {

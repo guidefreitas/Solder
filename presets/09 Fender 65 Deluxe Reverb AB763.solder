@@ -170,7 +170,7 @@ part NET NET 108 96 r3 value=HT1
 part SPK LS1 126 96 r2m re=6.4 le=0.6m fs=95 qms=8 qes=1.1 load="cabinet page" coil=lossy
 part GND GND 121 91 r0
 part OUT OUT1 126 106 r0 fs=28
-part PT T1 8 152 r0 value=330 rs=75 freq=60
+part PT T1 8 152 r0 value=332 rs=61 freq=60 rp=3.26
 part GND GND 12 152 r0
 part RECT V9 20 150 r0 model=GZ34
 part C C60 27 160 r1 value=16u
@@ -199,7 +199,7 @@ part R R82 82 166 r1 value=10k
 part GND GND 82 170 r0
 part D D1 96 156 r0 model=1N4007
 part R R83 102 156 r0 value=470
-part VAC V20 108 160 r0 value=44 rs=30 freq=60
+part VAC V20 108 160 r0 value=44.4 rs=30 freq=60 on=T1
 part GND GND 108 164 r0
 
 wire 6 4 9 4
