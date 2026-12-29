@@ -35,6 +35,8 @@ const std::vector<DeviceModel>& modelLibrary()
         triode ("5751",  "Lower-gain 12AX7 substitute, mu 70",            69.20,  1.064, 1333.2, 535.8, 0.0,  1.4e-12, 1.4e-12, 0.46e-12),
         triode ("6SL7",  "Octal high-mu twin triode, mu 70",              69.35,  1.380, 1823.7, 322.2, 0.0,  3.0e-12, 2.8e-12, 3.8e-12),
         triode ("6SN7",  "Octal medium-mu twin triode, mu 20",            20.92,  1.366, 1522.4, 141.2, 0.0,  2.4e-12, 4.0e-12, 0.7e-12),
+        // Fitted to the plate curves and ratings on Ei's data sheet (tools/fit_12bh7.py)
+        [] { auto m = triode ("12BH7", "Medium-mu driver, 3.5 W plate", 24.189, 1.323, 535.3, 73.6, 0.0, 3.2e-12, 2.6e-12, 0.5e-12); m.p["pmax"] = 3.5; return m; }(),
         // Power tubes
         pentode ("6V6GT", "Beam power tube, 12 W plate (small Fenders)",   9.783, 1.365, 2460.1, 133.77, 12, 3.60e-4, 22406,  9.0e-12, 0.7e-12, 14.0),
         pentode ("6L6GC", "Beam power tube, 30 W plate (big Fenders)",     8.405, 1.351, 1997.3,  49.29, 16, 5.44e-4, 23433, 10.0e-12, 0.6e-12, 30.0),

@@ -41,10 +41,13 @@ A guitar amp and pedal simulator that simulates the actual circuits. Every resis
 | Matchless DC-30 | Owner's hand-drawn schematic of an early amp, with voltages |
 | Mesa/Boogie Dual Rectifier (four 6L6s) | Owner's schematic traced from an RF-1F board, June 1993, with voltages |
 | Fender Bassman 5F6-A | Fender schematic |
+| Fender Tweed Deluxe 5E3 | Fender schematic, with the voltages Rob Robinette publishes as typical |
+| Fender Blues Junior | Fender schematic 049301 revision D, 1998, with voltages |
 | Marshall JTM45 | Marshall "JTM 45 basic schematic for trem amps", without the tremolo |
 | Marshall 1987 50 W Plexi | Unicord/Marshall drawing 70-19-11, July 1970 |
 | Hiwatt DR103 | Drawing in the Hiwatt owner's manual |
 | Orange OR120 (Graphic, MkII) | 1972 circuit as redrawn by B. Hickmott, 2004 |
+| Ampeg SVT (Channel One, six 6550s), a bass amp | Joe Piazza's redrawings of the 1972 preamp and the 6550 power amp on drtube.com; no voltages, so the supplies follow what technicians report |
 | Roland JC-120 Jazz Chorus (channel 2, stereo) | S. Nagata's traced schematic of a JC-120U, revision b, at juggbox.blog.jp |
 
 Each amp's notes list what isn't on the drawings and had to be estimated.
@@ -272,7 +275,9 @@ It also runs without the app window:
 
 The whole amp is one system of equations, solved with the methods SPICE uses: modified nodal analysis, trapezoidal-family integration, Newton-Raphson at every sample (about 96 kHz by default). To make that real time, the linear part of the circuit is reduced in advance to a small matrix seen from the nonlinear devices, and only the devices that are conducting take part in each solve. Turning a knob is a low-rank update of that matrix. Because nothing is split into blocks, effects such as supply sag, grid blocking, feedback, speaker loading and bias-shift tremolo come out of the circuit itself.
 
-**Split simulation** is a switch on the amp panel, off by default, for amps that can be cut in two. So far those are the Mark IIC+ and the Peavey 5150. The preamp and the power amp are then solved as two smaller systems, which takes about a third less processor time (36 % of a core instead of 58 % on an M5 Max, driven hard) and adds no delay. In the Mark IIC+ the cut is where the parts hardly load each other: the coupling capacitor after the EQ's op-amp, and the 5.6k resistor feeding the preamp's supply. The preamp still sags with the power amp, one sample late. The difference from the full simulation is 60 dB or more below the signal with parts as drawn, and 54 dB or more for a worn amp. A line in the amp's file, `split C66 R85`, names the two parts. If you change the circuit so that the halves are joined some other way, the full simulation plays instead.
+**Split simulation** is a switch on the amp panel, off by default, for amps that can be cut in two. So far those are the Mark IIC+, the Peavey 5150 and the Ampeg SVT. The preamp and the power amp are then solved as two smaller systems, which takes about a third less processor time (36 % of a core instead of 58 % on an M5 Max, driven hard) and adds no delay. In the Mark IIC+ the cut is where the parts hardly load each other: the coupling capacitor after the EQ's op-amp, and the 5.6k resistor feeding the preamp's supply. The preamp still sags with the power amp, one sample late. The difference from the full simulation is 60 dB or more below the signal with parts as drawn, and 54 dB or more for a worn amp. A line in the amp's file, `split C66 R85`, names the two parts. If you change the circuit so that the halves are joined some other way, the full simulation plays instead.
+
+In the SVT the cut is at the capacitor after the last preamp tube, a cathode follower, and saves about half.
 
 The 5150 has no such place, so it is cut at a resistor (`split R7 R61`) and the current the power amp draws is passed back to the preamp, extrapolated by one sample. That saves about a quarter. The difference from the full simulation is 48 dB below the signal at 96 kHz, less than a 1 % change of that resistor makes, and 35 dB below at 48 kHz. The other heavy amps, the Dual Rectifier among them, have no cut that saves enough to be worth it.
 
