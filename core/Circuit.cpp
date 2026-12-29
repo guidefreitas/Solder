@@ -518,18 +518,18 @@ std::unique_ptr<Circuit> Circuit::build (const Schematic& sch, std::vector<Diagn
                 if (bad) break;
                 const int a = c.node(), b = c.node();
                 R (nt[0], a, re);
-                const double count = val ("count", 1, 64), mms = val ("mms", 0.1, 1000) * 1e-3, travel = val ("travel", 0, 100) * 1e-3, air = val ("air", 0, 10000) * 0.01, vent = val ("vent", 0, 10000) * 0.01, ventq = val ("ventq", 0.1, 100), watts = val ("watts", 0, 1e4); if (bad) break;
-                const double w = 2 * pi * fs; const bool lossy = p.get ("coil") == "lossy" || travel > 0 || watts > 0; const LossyCoil q (le);
+                const double count = val ("count", 1, 64), mms = val ("mms", 0.1, 1000) * 1e-3, travel = val ("travel", 0, 100) * 1e-3, air = val ("air", 0, 10000) * 0.01, vent = val ("vent", 0, 10000) * 0.01, ventq = val ("ventq", 0.1, 100), watts = val ("watts", 0, 1e4), rough = val ("rough", 0, 1000) * 0.01, bends = val ("bends", 10, 1000) * 0.01; if (bad) break;
+                const double w = 2 * pi * fs; const bool lossy = p.get ("coil") == "lossy" || travel > 0 || watts > 0 || rough > 0; const LossyCoil q (le);
                 if (! lossy) { L (a, b, le, p.name + ".le"); R (a, b, 2 * pi * 6000 * le); }        // eddy losses flatten the inductive rise
                 else
                 {
                     const int m = c.node(), n = c.node();
                     L (a, m, q.l0, p.name + ".le"); L (m, n, q.l1, p.name + ".le1"); R (m, n, q.r1); L (n, b, q.l2, p.name + ".le2"); R (n, b, q.r2);
                 }
-                if (travel > 0 || watts > 0)
+                if (travel > 0 || watts > 0 || rough > 0)
                 {
                     Cone k; k.part = p.name; k.coil = q; k.re = re; k.ls = re / (w * qes); k.bl = std::sqrt (w * mms * re / qes) * std::sqrt (count); k.travel = travel;
-                    k.kelvinPerWatt = watts > 0 ? 120 / (watts * count) : 0; k.coilState = (int) c.states.size() - 3; k.plus = nt[0]; k.minus = nt[1];
+                    k.breakup.push = rough * k.bl / (count * mms * Breakup::reference); k.breakup.pitch = bends; k.kelvinPerWatt = watts > 0 ? 120 / (watts * count) : 0; k.coilState = (int) c.states.size() - 3; k.plus = nt[0]; k.minus = nt[1];
                     const int i = (int) c.cones.size(); c.sources.push_back ({ nt[0], a, Src::Cone, 1 / re, 0, 2 * i, p.name }); c.sources.push_back ({ b, nt[1], Src::Cone, -1.0, 0, 2 * i + 1, p.name });
                     k.springState = k.coilState + 3; c.cones.push_back (k);
                 }

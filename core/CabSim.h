@@ -30,6 +30,7 @@ struct SpeakerModel
     double joint, jointQ;                                  // mass of the coil against the give of the cone neck: the top-end roll-off
     double core;                                           // share of the moving mass that always follows the coil
     double travel, watts;                                  // cone travel before it strains, mm one way (estimated); rated power
+    double rough;                                          // how easily it breaks up under the same push, against a Vintage 30 (estimated)
     std::vector<CurvePoint> voicing;                       // what the above leaves out, against the usual shape of the maker's far-field curve
 };
 const std::vector<SpeakerModel>& speakerModels();

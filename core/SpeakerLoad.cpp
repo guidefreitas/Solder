@@ -54,7 +54,7 @@ Schematic applyCabinet (const Schematic& in, const CabinetSpec& c)
     {
         double re = 0; if (! parseValue (p.get ("re"), re)) continue;
         auto put = [&] (const char* key, double v) { p.params[key] = formatValue (v, 6); };
-        put ("le", m.le * re / m.re); const double heavier = std::sqrt (air.load); put ("fs", m.fs / heavier); put ("qms", std::min (90.0, m.qms * heavier / air.damping)); put ("qes", m.qes * heavier); put ("air", 100 * air.stiffness); put ("vent", 100 * air.mass / air.load); put ("ventq", air.q); put ("mms", 1000 * m.mms * air.load); put ("travel", m.travel); put ("watts", m.watts);
+        put ("le", m.le * re / m.re); const double heavier = std::sqrt (air.load); put ("fs", m.fs / heavier); put ("qms", std::min (90.0, m.qms * heavier / air.damping)); put ("qes", m.qes * heavier); put ("air", 100 * air.stiffness); put ("vent", 100 * air.mass / air.load); put ("ventq", air.q); put ("mms", 1000 * m.mms * air.load); put ("travel", m.travel); put ("watts", m.watts); put ("rough", 100 * m.rough); put ("bends", 100 * (12 / m.inches) * m.joint / 4000);
         put ("count", std::max (1.0, (double) cab.count / (double) parts)); p.params["coil"] = "lossy"; p.params["load"] = "as drawn";
     }
     return s;

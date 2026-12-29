@@ -149,11 +149,11 @@ std::string exportSpice (const Schematic& s, const SpiceOptions& opt)
             case PartType::Speaker:
             {
                 const auto a = fresh(), b = fresh(); const double re = val ("re"), le = val ("le"), w = 2 * pi * val ("fs");
-                R (p.name + "_re", n[0], a, re); if (p.get ("coil") == "lossy" || val ("travel") > 0 || val ("watts") > 0)
+                R (p.name + "_re", n[0], a, re); if (p.get ("coil") == "lossy" || val ("travel") > 0 || val ("watts") > 0 || val ("rough") > 0)
                 {
                     const auto m = fresh(), q = fresh(); const LossyCoil k (le);
                     L (p.name + ".le", a, m, k.l0); L (p.name + ".le1", m, q, k.l1); R (p.name + "_e1", m, q, k.r1); L (p.name + ".le2", q, b, k.l2); R (p.name + "_e2", q, b, k.r2);
-                    if (val ("travel") > 0 || val ("watts") > 0) o << "* cone strain and coil heating are left out here: this is the speaker played quietly\n";
+                    if (val ("travel") > 0 || val ("watts") > 0 || val ("rough") > 0) o << "* cone strain, coil heating and break-up are left out here: this is the speaker played quietly\n";
                 }
                 else { L (p.name + ".le", a, b, le); R (p.name + "_ed", a, b, 2 * pi * 6000 * le); }
                 R (p.name + "_ms", b, n[1], re * val ("qms") / val ("qes")); L (p.name + ".ls", b, n[1], re / (w * val ("qes"))); C (p.name + ".cs", b, n[1], val ("qes") / (w * re));

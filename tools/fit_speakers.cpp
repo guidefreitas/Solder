@@ -34,14 +34,14 @@ int main()
         SpeakerModel best; double least = 1e9; std::vector<double> at; for (int i = 0; i <= 32; ++i) at.push_back (252 * std::pow (2, i / 6.0));
         for (double joint = 3000; joint <= 6000; joint += 250) for (double q : { 1.4, 1.8, 2.2, 2.6 })
         {
-            SpeakerModel s { m.name, 12, m.fs, m.qms, qes, m.mms, m.re, m.le, m.radius, m.coil, m.depth, 700, m.wave, 2.9, 0.10, joint, q, 0.05, m.travel, m.watts, {} };
+            SpeakerModel s { m.name, 12, m.fs, m.qms, qes, m.mms, m.re, m.le, m.radius, m.coil, m.depth, 700, m.wave, 2.9, 0.10, joint, q, 0.05, m.travel, m.watts, 1, {} };
             const int size = 4096; const CabinetModel c ({ 0, 1, 1.65, 1.35, 0.6, 0 }, 48000, size, &s); const auto h = c.at ({ 0, 0, 1 }, nullptr, {}, c.arrival ({ 0, 0, 1 }), false);
             auto model = [&] (double f) { double e = 0; int n = 0; for (int k = (int) (f * 0.944 / c.binHz()); k <= (int) (f * 1.059 / c.binHz()) + 1; ++k) { e += std::norm (h[(size_t) k]); ++n; } return 10 * std::log10 (e / n); };
             const double off = level - (model (225) + model (252) + model (283)) / 3; double cost = 0; for (double f : at) { double d = curveAt (chart, f) - model (f) - off; s.voicing.push_back ({ f, d }); if (f < 7000) cost += d * d; }
             if (cost < least) { least = cost; best = s; }
         }
         double most = 0; for (auto& p : best.voicing) if (p.hz < 7000) most = std::max (most, std::abs (p.db));
-        std::printf ("        { \"%s\", 12, %g, %.2f, %.2f, %.4f, %g, %.2fe-3, %g, %g, %g, 700, %g, 2.90, 0.10, %g, %g, 0.05, %g, %g, { ", m.name, m.fs, m.qms, qes, m.mms, m.re, m.le * 1e3, m.radius, m.coil, m.depth, m.wave, best.joint, best.jointQ, m.travel, m.watts);
+        std::printf ("        { \"%s\", 12, %g, %.2f, %.2f, %.4f, %g, %.2fe-3, %g, %g, %g, 700, %g, 2.90, 0.10, %g, %g, 0.05, %g, %g, %g, { ", m.name, m.fs, m.qms, qes, m.mms, m.re, m.le * 1e3, m.radius, m.coil, m.depth, m.wave, best.joint, best.jointQ, m.travel, m.watts, std::string (m.name).starts_with ("EV") ? 0.6 : 1.0);
         for (size_t i = 0; i < best.voicing.size(); ++i) std::printf ("%s{%.0f,%.1f}", i ? "," : "", best.voicing[i].hz, best.voicing[i].db); std::printf (" } },\n");
         std::fprintf (stderr, "%-36s level %.1f Qes %.2f Bl %.1f  largest correction below 7 kHz %.1f dB, rms %.1f\n", m.name, level, qes, std::sqrt (2 * pi * m.fs * m.mms * m.re / qes), most, std::sqrt (least / 29));
     }
