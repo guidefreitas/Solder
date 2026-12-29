@@ -75,7 +75,9 @@ const std::vector<CabinetPreset>& cabinetPresets()
         { "1x12 open, Celestion Blue",     { 11, 1, 0.60, 0.54, 0.26, 0.40 } },
         { "1x15 open, Jensen C15N",        { 18, 1, 0.61, 0.51, 0.25, 0.45 } },
         { "4x12 closed, G12H Anniversary", { 8, 4, 0.76, 0.75, 0.36, 0.0 } },
-        { "4x12 closed, Jensen C12N",      { 17, 4, 0.76, 0.75, 0.36, 0.0 } } };
+        { "4x12 closed, Jensen C12N",      { 17, 4, 0.76, 0.75, 0.36, 0.0 } },
+        // Two-Rock's upright 2x12, 21.5 x 29 x 12 inches. How big the port in its back is, is a guess
+        { "2x12 ported, Celestion G12-65", { 10, 2, 0.546, 0.737, 0.305, 0.12 } } };
     return p;
 }
 

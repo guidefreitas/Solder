@@ -4,7 +4,7 @@ A guitar amp and pedal simulator that simulates the actual circuits. Every resis
 
 ![The amp page with panel controls, live tube readings and the input/output scope](docs/amp.png)
 
-- **Thirty-six amps, drawn part by part** from factory schematics, or owners' and builders' drawings where there is none, and an editor for changing them or drawing your own.
+- **Thirty-seven amps, drawn part by part** from factory schematics, or owners' and builders' drawings where there is none, and an editor for changing them or drawing your own.
 - **Nine pedals, simulated the same way**: Tube Screamer, SD-1, RAT, Fuzz Face, Klon Centaur, Nobels ODR-Mini 2, Rangemaster, Schaffer Replica and the Boss NS-2 noise gate, plus a starter circuit for building your own.
 - **Rigs.** Seventeen ready-made ones after famous guitarists, among them Slash, Zakk Wylde and David Gilmour, and your own: amp, pedals, cabinet, mics, room, EQ, delay and reverb under one name, back with a click.
 - **Real circuit simulation in real time.** The whole amp, power supply included, is solved as one system with the methods SPICE uses, and matches ngspice closely (figures below).
@@ -60,6 +60,7 @@ A guitar amp and pedal simulator that simulates the actual circuits. Every resis
 | Vox AC15 (EF86 Normal channel and Vib/Trem channel) | JMI drawing OA/031, April 1960, as modified in February 1961 |
 | Friedman BE-100 | An amp builders' drawing of the "BE-100 v2" (Equinox and Patrice Frey, revision 1.5, 2014). Friedman publishes no schematic |
 | Supro Thunderbolt S6420 (1966) | C. J. Poulos's tracing of a real amp, 2004, with voltages, checked against two later redrawings |
+| Two-Rock Signature '83 (John Mayer's 50 W Custom Reverb) | [The Tone Geek's](https://www.thetonegeek.com/single-post/inside-john-mayer-s-two-rock-signature-83-decrypting-the-censored-2004-gut-shots-with-physics-for) netlist, revision 3.1: owners' tracings of sister amps plus values deduced from photos and a commercial plugin |
 
 Each amp's notes list what isn't on the drawings and had to be estimated.
 
@@ -321,6 +322,7 @@ The 5150 has no such place, so it is cut at a resistor (`split R7 R61`) and the 
 - Super Reverb, AC15, BE-100 and Thunderbolt against ngspice at 96 kHz: 0.006 to 0.034 % RMS error on every channel, except 0.2 % on the Super Reverb's Vibrato channel.
 - Silver Jubilee, Supergroup and Model T against ngspice at 96 kHz: 0.005 to 0.05 % RMS error. Model T: within 5.4 % of Sunn's printed voltages at all 15 points.
 - Super Reverb: supplies and bias within 2 % of Fender's printed voltages, preamp and phase inverter plates within 10 %. AC15: supplies within 4 %, the other stages checked within 18 %. Thunderbolt: supplies within 2 %, except the first stage's, 14 % high. The BE-100's drawing has no voltages, so its supply and bias are set to what owners report (about 470 V and 35 mA per output tube).
+- Two-Rock Signature '83 against ngspice at 96 kHz: 0.005 to 0.033 % RMS error, clean, lead and 35 W. The main supplies are within 2 % of those an owner measured in a sister amp, the mixer's within 8 %, and the plates within 5 % of the netlist it is drawn after. Its tone controls and switches follow that netlist within 0.4 dB from 50 Hz to 6.4 kHz, after taking out a constant 1 dB.
 - Pedals against ngspice at 96 kHz: 0.05 to 0.2 % RMS error, and 0.6 to 0.7 % for the RAT and Fuzz Face at full distortion. The Klon, ODR-Mini 2, Rangemaster and Schaffer: 0.004 to 0.3 %, and 1.5 % for the Schaffer with its limiter working hard. The NS-2: 0.3 % open, and 0.9 % while it is only partly open.
 - Rangemaster bias: collector at -6.8 V, where the published target is about -7 V.
 - Fuzz Face bias: Q1 at -0.6 V and Q2 at -4.9 V, where the published targets are -0.5 to -0.7 V and about -4.5 V.
@@ -337,6 +339,7 @@ Known limits:
 - The factory drawings don't give transformer internals. Those values are estimates (usually parts T1, T2, T3), and so are the reverb tank, the Deluxe Reverb's optocoupler, bias tap and speaker, the Champ's HT voltage and speaker, the AC4's speaker and winding voltage, and the 1987's and OR120's high voltage and bias. In the pedals, the ODR-Mini 2's bass parts, the Rangemaster's transistor gain and the Schaffer's optocoupler and output chip are estimates too; the optocoupler reacts faster than its data sheet says.
 - The NS-2 is drawn without its Send and Return loop, Mute mode and lights. How sharply its zener diode limits the listening circuit is an estimate.
 - The Express is one of several circuits in circulation, and Trainwreck changed values from amp to amp. The Ecstasy joins two owners' drawings. The VH4 has one set of tone controls instead of four identical ones, EL34s instead of KT77s, and one larger supply capacitor (C40), without which it howls with channel 4's Gain and Volume on 10. The Dumble's internal trimmer settings are a guess.
+- The Two-Rock follows one author's reconstruction. No measurements of number 83 itself are published, and the author checked only the clean 50 W channel, against a commercial plugin. That netlist's 6L6GC has about twice the data sheet's transconductance (11 mS at 47 mA); Solder keeps its own 6L6GC, so its power amp has less gain and less feedback than the author's simulation.
 - The JC-120's power amps are simplified and how far their rails sag is an estimate. How its delay chip's clock follows the control voltage is calculated from the clock chip's timing parts, not measured.
 - Published winding resistances were found for the 50 W Marshalls, the JTM45, the Deluxe Reverb and the Twin Reverb's high-voltage winding. The other amps' are scaled from those by the current they deliver, so how much they sag is an estimate. The heaters' response to the Variac follows textbook figures for oxide cathodes; its time constant (6 s) and the power tubes' emission limit are estimates.
 - Pedals don't load each other or see the amp's input impedance, except where a drawing includes the load.

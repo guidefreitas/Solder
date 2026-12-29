@@ -103,7 +103,7 @@ int main()
     }
 
     const char* files[] = { "01 Fender Princeton AA964.solder", "02 Fender Princeton Reverb AA1164.solder", "03 Fender Champ 5F1.solder", "08 Starter - one gain stage.solder", "04 Marshall JCM800 2203.solder", "05 Vox AC30 Top Boost.solder", "06 Fender Twin 5F8-A.solder", "07 Marshall 1959 Slash SIR 34-36.solder", "09 Fender 65 Deluxe Reverb AB763.solder", "10 Vox AC4.solder", "11 Mesa Boogie Mark IIC+.solder", "12 Soldano SLO-100.solder", "13 Fender Bassman 5F6-A.solder", "14 Marshall JTM45.solder", "15 Marshall 1987 50 W Plexi.solder", "16 Hiwatt DR103.solder", "17 Orange OR120.solder", "18 Peavey 5150.solder", "19 Fender Twin Reverb AB763.solder", "20 Matchless DC-30.solder", "21 Mesa Boogie Dual Rectifier.solder", "22 Roland JC-120.solder", "23 Marshall JCM800 2203 Zakk Wylde.solder", "24 Fender Tweed Deluxe 5E3.solder", "25 Fender Blues Junior.solder", "26 Ampeg SVT.solder", "27 Marshall Silver Jubilee 2555.solder", "28 Laney Supergroup LA100BL.solder", "29 Sunn Model T.solder",
-        "30 Dumble Overdrive Special.solder", "31 Trainwreck Express.solder", "32 Bogner Ecstasy.solder", "33 Diezel VH4.solder", "34 Fender Super Reverb AB763.solder", "35 Vox AC15.solder", "36 Friedman BE-100.solder", "37 Supro Thunderbolt S6420.solder" };
+        "30 Dumble Overdrive Special.solder", "31 Trainwreck Express.solder", "32 Bogner Ecstasy.solder", "33 Diezel VH4.solder", "34 Fender Super Reverb AB763.solder", "35 Vox AC15.solder", "36 Friedman BE-100.solder", "37 Supro Thunderbolt S6420.solder", "38 Two-Rock Signature 83.solder" };
     for (auto* f : files)
     {
         auto s = load (f); Schematic t; std::string e; CHECK (Schematic::fromText (s.toText(), t, e) && t.toText() == s.toText(), "round trip %s", f);
@@ -352,7 +352,8 @@ int main()
             { "34 Fender Super Reverb AB763.solder", "Super", "R67", 0.2, { {"C60",0,460},{"C61",0,460},{"C62",0,450},{"C63",0,410},{"V7",1,-52},{"V6A",0,230},{"V6B",0,230},{"V6A",2,106},{"V1A",0,270} } },
             { "35 Vox AC15.solder", "AC15", nullptr, 0.2, { {"C40",0,325},{"C41",0,315},{"C20",0,210},{"V1",0,90},{"V2A",0,220},{"V5B",0,190},{"V5B",2,22},{"V6A",0,80},{"V7B",0,200} } },
             { "36 Friedman BE-100.solder", "BE-100", "R50", 0.05, { {"C37",0,470},{"V5",1,-43} } },    // as owners measure them: the drawing has none
-            { "37 Supro Thunderbolt S6420.solder", "Supro", nullptr, 0.15, { {"C10",0,380},{"C11",0,370},{"C12",0,330},{"C13",0,230} } } };
+            { "37 Supro Thunderbolt S6420.solder", "Supro", nullptr, 0.15, { {"C10",0,380},{"C11",0,370},{"C12",0,330},{"C13",0,230} } },
+            { "38 Two-Rock Signature 83.solder", "Two-Rock", "R52", 0.08, { {"C40",0,449},{"C41",0,449},{"C42",0,437},{"C43",0,369},{"C44",0,364},{"C46",0,330},{"V1A",0,228.8},{"V1B",0,262},{"V2A",0,230.8},{"V2B",0,236.7},{"V4B",0,235.6},{"V5A",0,305.7},{"V5B",0,301.5},{"V6",1,-46.5} } } };    // supplies as an owner measured a sister amp, the rest from the netlist it's drawn after
         for (auto& a : amps)
         {
             const std::string amp = a.what; auto s = load (a.file); std::vector<Diagnostic> d; auto c = Circuit::build (s, d); auto pin = [&] (const char* p, int i) { return c->netlist().pinNet[(size_t) s.findPart (p)][(size_t) i]; };
@@ -404,6 +405,14 @@ int main()
                 std::printf ("  BE-100: HBE %+.0f dB, C45 %+.1f dB, bass with Fat %+.1f dB\n", hbe - be, c45 - be, fat - flat); CHECK (hbe - be > 6 && c45 > be + 2 && fat > flat + 3, "BE-100 switches");
                 set ("Clean channel", 1); const double clean = level (750, -1); set ("Gain", 0); set ("Master", 0); const double same = level (750, -1); CHECK (clean < be - 6 && std::abs (clean - same) < 0.5, "BE-100 clean %g dB under BE, %g dB with the other channel down", be - clean, same - clean);
                 set ("Clean Volume", 0.3); double last = -1e9; for (double x : { 0.5, 1.0, 0.0 }) { set ("Clean Bright", x); const double top = level (5000, -1) - level (400, -1); CHECK (top > last + 1, "BE-100 clean bright at %g: %g dB after %g dB", x, top, last); last = top; }     // off, 100p, 220p
+            }
+            if (amp == "Two-Rock")
+            {   // the lead channel adds gain and its trimmer path is dead in clean, every tone switch does its job, and 35 W is really a lower supply
+                const double clean = level (750, -1); set ("Lead gain", 0); CHECK (std::abs (level (750, -1) - clean) < 0.2, "Two-Rock: Lead gain works while Lead is off"); set ("Lead gain", 0.6); set ("Lead", 1); const double lead = level (750, -1); set ("Lead", 0); CHECK (lead - clean > 10, "Two-Rock lead adds %g dB", lead - clean);
+                auto adds = [&] (const char* n, double hz) { const double a = level (hz, -1); set (n, 1); const double b = level (hz, -1); set (n, 0); return b - a; };
+                const double bright = adds ("Bright", 4000), mid = adds ("Mid boost", 400), deep = adds ("Deep", 100), eq = adds ("EQ 2", 400); std::printf ("  Two-Rock: lead %+.0f dB, bright %+.1f at 4 kHz, mid boost %+.1f and EQ 2 %+.1f at 400 Hz, deep %+.1f at 100 Hz\n", lead - clean, bright, mid, eq, deep);
+                CHECK (bright > 1 && mid > 1 && std::abs (eq) > 1 && std::abs (deep) > 0.5, "Two-Rock switches: %g %g %g %g dB", bright, mid, eq, deep);
+                set ("35 W", 1); c->warmUp(); auto low = dc (*c); const double ht = low[std::to_string (pin ("C41", 0))], bias = low[std::to_string (pin ("V6", 1))]; std::printf ("  Two-Rock at 35 W: %.0f V, bias %.1f V\n", ht, bias); CHECK (std::abs (ht / 390 - 1) < 0.05 && std::abs (bias / -41 - 1) < 0.05, "Two-Rock at 35 W: %g V and %g V", ht, bias);
             }
             if (amp == "Supro") { auto at = [&] (double hz) { set ("Tone", 0); const double dark = level (hz, -1); set ("Tone", 1); return level (hz, -1) - dark; }; const double low = at (80), high = at (3000); std::printf ("  Supro: Tone %+.0f dB at 80 Hz, %+.0f dB at 3 kHz\n", low, high); CHECK (low < -6 && high > 10, "Supro tone control"); }
             if (amp == "DC-30")

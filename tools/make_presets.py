@@ -1390,3 +1390,64 @@ s.dy=0
 x=rectifier(s,8,60,'297','28/2.6',(('D1','Silicon',None,None),)); x=rail(s,x,66,(None,'C10','20u','HT1'),(('R','R18','1k'),'C11','30u','HT2'),(('R','R19','27k'),'C12','10u','C'),(('R','R20','100k'),'C13','4u','D'))
 s.net(68,62,'K'); s.wire((68,62),(68,66)); shunt(s,68,66,('R','R17','200'))
 s.save('37 Supro Thunderbolt S6420.solder',OUT)
+
+# ---------------------------------------------------------------- Two-Rock Signature '83
+s=S('Two-Rock Signature 83','John Mayer\'s 50 W Two-Rock from 2004 or 2005, a Custom Reverb Signature numbered 83. High-voltage clean stages, "skyline" tone controls, a lead channel with two more stages, a reverb that a mixer stage blends in, and two 6L6GCs. The 35 W switch runs the output tubes from the transformer\'s second, lower winding.\n\nThe circuit is "Two-Rock Signature \'83, verified master netlist", revision 3.1, by The Tone Geek. Nobody has published measurements of number 83 itself. Most values come from owners\' tracings of other Custom Reverbs of the same version (Amp Garage scans SCAN0001 to 0008), and one owner measured the supplies: 449 V at HT1, 437 V at P, 369 V at B2, 364 V at B1.\n\nThe author deduced these from photos, a sister amp and a commercial plugin of number 83: slope resistor R6 100k (150k in the tracing), feedback 12k from the 4 ohm tap (4.7k in the tracing; drawn as R52, 17k from the 8 ohm tap, which is the same), bias resistors R53 and R54 200k, V1B cathode R12 3.3k (2.2k in the tracing), and the divider R43 and R44, which the author calls the leading candidate for a blurred part of the photo. The reverb driver\'s cathode R32 is 2.2k in the netlist and 3.9k in the tracing.\n\nThe author checked only the clean 50 W sound against that plugin. Lead, reverb, Deep, Mid boost and 35 W follow the tracings.\n\nEstimated here: transformer and choke internals, winding voltages, the springs, trimmer settings (TR1 to TR3) and the speaker. The opening knob positions follow a stage photo. On the drawing only: S8 lifts the tone controls off ground, S9 grounds the feedback around V1B, S10 brightens Level. Left out: the effects loop jacks and the footswitch relays, which are plain switches here.',22)
+def sw(s,n,x,y,k,turn=0): s.part('SW',n,x,y,turn,**k)
+clean=dict(knob='Lead',order=9,set='closed',on='open'); lead=dict(knob='Lead',order=9,set='open'); eq1=dict(knob='EQ 2',order=6,set='closed',on='open'); eq2=dict(knob='EQ 2',order=6,set='open'); deep=dict(knob='Deep',order=7,set='open'); full=dict(knob='35 W',order=16,set='closed',on='open'); low=dict(knob='35 W',order=16,set='open')
+s.part('IN','J1',4,20,rs='1k'); s.wire((6,20),(11,20)); shunt(s,8,20,('R','R1','1M')); s.R('R2',13,20,'22k'); s.wire((15,20),(19,20)); stage(s,22,20,'V1A','B1',('R3','220k'),(('R','R4','3.3k'),('C','C1','4.7u')))
+# tone controls: two capacitors in series ahead of Treble, the smaller one shorted by Mid boost
+s.wire((22,16),(32,16),(32,18)); s.wire((32,16),(32,12),(36,12)); s.C('C2',38,12,'0.0022u'); s.wire((40,12),(44,12)); shunt(s,42,12,('R','R5','4.7M')); s.C('C3',46,12,'390p'); s.wire((48,12),(52,12),(52,14)); s.wire((44,12),(44,8)); sw(s,'S1',46,8,dict(knob='Mid boost',order=5,set='open')); s.wire((48,8),(48,12))
+s.part('POT','P2',52,16,3,True,value='250k',taper='audio',mid='15',knob='Treble',order=2,set=7); s.wire((52,18),(52,20)); s.net(52,20,'TB',2)
+s.R('R6',32,20,'100k',1); s.wire((32,22),(32,24)); s.wire((32,24),(36,24)); s.C('C4',38,24,'0.1u'); s.wire((40,24),(52,24),(52,26)); s.wire((46,24),(46,22)); s.net(46,22,'BT')
+s.part('POT','P4',52,28,3,True,value='500k',taper='audio',mid='15',knob='Bass',order=4,set=4); s.wire((54,28),(60,28)); s.net(60,28,'BW',1); s.wire((57,28),(57,30)); s.C('C5',57,32,'0.001u',1); s.wire((57,34),(52,34)); s.wire((52,30),(52,34)); s.wire((57,34),(61,34)); s.R('R7',63,34,'10k'); s.wire((65,34),(67,34)); s.net(67,34,'TG',1)
+s.wire((32,24),(32,39),(36,39)); s.C('C6',38,39,'0.01u'); s.wire((40,39),(52,39),(52,41)); rheostat(s,'P3',52,43,'250k','audio',knob='Middle',order=3,set='6.7')
+s.wire((52,45),(52,48)); s.wire((52,47),(48,47)); s.net(48,47,'TG',3); sw(s,'S8',52,50,dict(set='closed'),1); s.wire((52,52),(52,53)); s.gnd(52,53); s.wire((52,47),(57,47),(57,48)); s.R('R8',57,50,'22M',1); s.wire((57,52),(57,53)); s.gnd(57,53)
+# gain, bright, second stage
+s.wire((54,16),(68,16),(68,18)); s.wire((58,16),(58,13)); s.net(58,13,'TO'); shunt(s,62,16,('R','R9','22M')); volume(s,'P1',68,20,knob='Gain',order=1,set='6.3')
+s.wire((68,16),(68,10),(70,10)); s.C('C7',72,10,'180p'); s.wire((74,10),(75,10)); sw(s,'S2',77,10,dict(knob='Bright',order='1.5',set='open')); s.wire((79,10),(80,10),(80,20)); s.wire((70,20),(84,20)); s.wire((74,20),(74,23)); s.net(74,23,'GW',2)
+par(s,88,20,-4,('R','R10','220k'),('C','C8','470p')); s.wire((92,20),(99,20)); s.wire((95,20),(95,23)); s.net(95,23,'G1',2); stage(s,102,20,'V1B','B1',('R11','150k'),(('R','R12','3.3k'),('C','C9','4.7u')))
+s.wire((102,16),(108,16)); s.wire((105,16),(105,13)); s.net(105,13,'P1'); s.C('C10',110,16,'0.022u'); s.wire((112,16),(118,16)); shunt(s,115,16,('R','R13','1M')); s.net(118,16,'CL',1)
+# EQ 1/2, Deep, and the small feedback around V1B, which S9 grounds
+s.dy=54
+s.net(4,10,'TB',3); s.wire((4,10),(10,10)); sw(s,'K1A',12,10,eq1); s.wire((14,10),(16,10)); s.C('C11',18,10,'0.0047u'); s.wire((20,10),(22,10)); s.net(22,10,'TG',1); s.wire((7,10),(7,16),(10,16)); sw(s,'K1B',12,16,eq2); s.wire((14,16),(22,16)); s.net(22,16,'BT',1)
+s.net(30,10,'BW',3); s.wire((30,10),(36,10)); sw(s,'K1C',38,10,eq1); s.wire((40,10),(42,10)); s.R('R14',44,10,'100k'); s.wire((46,10),(48,10)); s.net(48,10,'TO',1); s.wire((33,10),(33,16),(36,16)); sw(s,'K1D',38,16,eq2); s.wire((40,16),(48,16)); s.net(48,16,'BT',1)
+for y,n,r,k in ((10,'GW','R15','S3A'),(16,'BT','R16','S3B')): s.net(56,y,n,3); s.wire((56,y),(58,y)); s.R(r,60,y,'270k'); s.wire((62,y),(64,y)); sw(s,k,66,y,deep)
+s.wire((68,10),(74,10)); s.wire((68,16),(72,16),(72,10)); par(s,78,10,4,('C','C12','0.01u'),('R','R17','1M')); s.wire((82,10),(85,10)); shunt(s,85,10,('R','R18','10k'))
+s.net(94,10,'G1',3); s.wire((94,10),(96,10)); s.R('R19',98,10,'22M'); s.wire((100,10),(106,10)); series(s,103,10,('SW','S9',dict(set='open'))); s.C('C13',108,10,'0.047u'); s.wire((110,10),(112,10)); s.R('R20',114,10,'22M'); s.wire((116,10),(118,10)); s.net(118,10,'P1',1)
+# lead channel
+s.dy=76
+s.net(3,20,'CL',3); s.wire((3,20),(5,20)); sw(s,'K2A',7,20,lead); s.wire((9,20),(13,20)); series(s,11,20,('SW','K2B',clean)); s.R('R21',15,20,'220k'); s.wire((17,20),(20,20),(20,22)); s.part('POT','TR1',20,24,3,True,value='25k',taper='linear',set=5); s.wire((20,26),(20,28)); s.R('R22',20,30,'22k',1); s.wire((20,32),(20,33)); s.gnd(20,33); s.wire((22,24),(26,24)); s.R('R23',28,24,'68k'); s.wire((30,24),(33,24))
+def lead_stage(x,v,rp,rk,c,cs,co,ro,pot,k):
+    """a stage with a capacitor from plate to cathode, then coupling capacitor, resistor and level control"""
+    stage(s,x,24,v,'B2',rp,(rk,c)); s.wire((x,20),(x+14,20)); s.wire((x+8,20),(x+8,23)); s.C(cs,x+8,25,'470p',1); s.wire((x+8,27),(x+8,29),(x+4,29)); s.C(co[0],x+16,20,co[1]); s.wire((x+18,20),(x+20,20)); s.R(ro[0],x+22,20,ro[1]); s.wire((x+24,20),(x+28,20),(x+28,22)); volume(s,pot,x+28,24,'100k',**k)
+lead_stage(36,'V2A',('R24','220k'),('R','R25','3.3k'),('C','C14','4.7u'),'C15',('C16','0.01u'),('R26','100k'),'P6',dict(knob='Lead gain',order=10,set=6)); s.wire((66,24),(70,24)); s.R('R27',72,24,'180k'); s.wire((74,24),(79,24))
+lead_stage(82,'V2B',('R28','150k'),('R','R29','2.2k'),('C','C17','4.7u'),'C18',('C19','0.0047u'),('R30','180k'),'P7',dict(knob='Lead level',order=11,set=8)); s.wire((112,24),(116,24)); sw(s,'K2C',118,24,lead); s.wire((120,24),(122,24)); s.net(122,24,'MA',1); s.net(114,12,'CL',3); s.wire((114,12),(116,12)); sw(s,'K2D',118,12,clean); s.wire((120,12),(122,12)); s.net(122,12,'MA',1)
+# master, reverb driver, springs and recovery
+s.dy=112
+s.net(3,20,'MA',3); s.wire((3,20),(8,20)); volume(s,'P5',8,22,knob='Master',order=8,set='3.5'); s.wire((10,22),(15,22)); shunt(s,13,22,('C','C20','20p')); s.net(15,22,'MW',1)
+s.net(20,20,'MW',3); s.wire((20,20),(22,20)); s.C('C21',24,20,'470p'); s.wire((26,20),(35,20)); shunt(s,30,20,('R','R31','1M')); s.part('TRIODE','V3',38,20,model='12AT7'); s.wire((38,23),(38,25),(42,25)); shunt(s,38,25,('R','R32','2.2k'),('C','C22','4.7u'))
+s.part('XFMR','T3',48,14,zp='22.8k',zs='8',lp='20',ll='100m',rp='1.2k',rs='0.8',cp='100p',watts='3.5',fsat='120'); s.wire((38,17),(38,16),(46,16)); s.wire((46,12),(43,12),(43,10)); s.net(43,10,'RD'); s.wire((50,12),(54,12),(54,13),(59,13)); s.wire((50,16),(54,16),(54,15),(59,15)); s.wire((54,16),(54,18)); s.gnd(54,18)
+s.part('SPRING','RV1',62,14,zin='8',zout='2250',decay='2.2',gain='0.15'); s.wire((65,15),(67,15),(67,18)); s.gnd(67,18); s.wire((65,13),(70,13),(70,20),(77,20)); shunt(s,73,20,('R','R33','220k')); stage(s,80,20,'V4A','B4',('R34','100k'),(('R','R35','1.5k'),('C','C23','4.7u')))
+s.wire((80,16),(84,16)); s.C('C24',86,16,'0.0022u'); s.wire((88,16),(94,16),(94,18)); volume(s,'P8',94,20,'100k',taper='linear',mid='50',knob='Reverb',order=12,set=2); s.wire((96,20),(100,20)); s.R('R36',102,20,'180k'); s.wire((104,20),(106,20)); s.net(106,20,'MX',1)
+# mixer stage with its small feedback, Level, and the divider thought to sit under the second blurred square
+s.dy=140
+s.net(3,20,'MW',3); s.wire((3,20),(6,20)); s.R('R37',8,20,'470k'); s.wire((10,20),(24,20)); s.wire((12,20),(12,17)); s.net(12,17,'MX'); shunt(s,15,20,('R','R38','220k'),('C','C25','40p')); par(s,28,20,-4,('R','R39','220k'),('C','C26','470p')); s.wire((32,20),(41,20)); stage(s,44,20,'V4B','B4',('R40','100k'),(('R','R41','1.5k'),('C','C27','4.7u')))
+s.net(4,36,'MX',3); s.wire((4,36),(6,36)); s.R('R42',8,36,'44M'); s.wire((10,36),(12,36)); s.C('C28',14,36,'0.047u'); s.wire((16,36),(18,36)); s.net(18,36,'P4',1)
+s.wire((44,16),(52,16)); s.wire((48,16),(48,13)); s.net(48,13,'P4'); s.C('C29',54,16,'0.047u'); s.wire((56,16),(64,16),(64,18)); volume(s,'P9',64,20,'250k',taper='linear',mid='50',knob='Level',order=15,set='4.8')
+s.wire((60,16),(60,10),(62,10)); s.C('C30',64,10,'470p'); s.wire((66,10),(68,10)); sw(s,'S10',70,10,dict(set='open')); s.wire((72,10),(74,10),(74,20)); s.wire((66,20),(76,20)); s.R('R43',78,20,'470k'); s.wire((80,20),(88,20)); shunt(s,84,20,('R','R44','470k')); s.net(88,20,'PI',1)
+# power amp; the real feedback comes from the 4 ohm tap through 12k, which is 17k from the 8 ohm one
+s.dy=142
+ltp(s,'PI','P',('V5A','V5B'),'0.022u','110k','120k','820',('C31','R45','R46','R47','R48','R49')); s.R('R50',31,75,'24k',1); s.wire((31,77),(31,80)); s.R('R51',31,82,'390',1); s.wire((31,84),(31,86)); s.gnd(31,86); s.C('C32',52,70,'0.1u',1); s.wire((52,72),(52,78)); s.wire((31,78),(56,78)); s.R('R52',58,78,'17k')
+presence_shunt(s,40,78,'P10','2k',(('C','C33','1u'),),order=13,setting=6)
+grids(s,'0.1u',('C34','C35'),('R53','R54'),'BIAS',leak='200k')
+duo(s,(('V6','R55','R57'),('V7','R56','R58')),'6L6GC','3.3k','470',dict(zp='4k',zs='8',lp='72',ll='40m',rp='95',rs='0.15',cp='120p',watts='50',fsat='50'),dict(re='6.9',le='0.7m',fs='85',qms='7',qes='0.95'),'42',fb=78)
+# supplies: one winding for 50 W, another for 35 W that always feeds the mixer and reverb recovery
+s.dy=170
+x=rectifier(s,8,68,'340','25/1.6',(('D1','Silicon',None,None),)); rail(s,x,74,(None,'C40','107u','HV1')); s.wire((x,74),(40,74)); shunt(s,x+4,74,('R','R60','440k')); sw(s,'S4A',42,74,full); s.wire((44,74),(51,74)); s.wire((48,74),(48,72)); s.net(48,72,'HT1'); s.part('L','L1',53,74,value='4',r='65'); s.wire((55,74),(58,74))
+rail(s,58,74,(None,'C41','20u','HT2'),(('R','R61','2k'),'C42','20u','P'),(('R','R62','22k'),'C43','20u','B2'),(('R','R63','2.2k'),'C44','22u','B1'))
+s.net(98,74,'HT2',3); s.wire((98,74),(105,74)); shunt(s,101,74,('R','R64','150k')); s.R('R65',107,74,'10k'); s.wire((109,74),(111,74)); s.net(111,74,'RD',1)
+both_halves(s,120,74,('V20','V21'),'296','40',('D2','D3'),0); s.wire((134,74),(146,74)); shunt(s,137,74,('C','C45','50u')); s.R('R66',148,74,'22k'); s.wire((150,74),(156,74)); shunt(s,153,74,('C','C46','45u')); s.net(156,74,'B4',1); s.wire((141,74),(141,68),(143,68)); sw(s,'S4B',145,68,low); s.wire((147,68),(149,68)); s.net(149,68,'HT1',1)
+s.wire((8,100),(36,100)); shunt(s,32,100,('C','C47','100u')); s.part('D','D4',38,100,model='1N4007'); s.wire((40,100),(42,100)); s.R('R67',44,100,'100'); s.wire((46,100),(50,100),(50,102)); s.part('VAC','V22',50,104,value='50',rs='20',freq='60'); s.wire((50,106),(50,108)); s.gnd(50,108)
+for x,p,v,f,k,n in ((8,'TR2','3.5','R68',full,'S4C'),(20,'TR3','1.45','R69',low,'S4D')): s.wire((x,100),(x,102)); s.part('POT',p,x,104,3,True,value='10k',taper='linear',set=v); s.wire((x,106),(x,108)); s.R(f,x,110,'15k',1); s.wire((x,112),(x,113)); s.gnd(x,113); s.wire((x+2,104),(x+3,104)); sw(s,n,x+5,104,k); s.wire((x+7,104),(x+8,104)); s.net(x+8,104,'BIAS',1)
+s.save("38 Two-Rock Signature 83.solder",OUT)

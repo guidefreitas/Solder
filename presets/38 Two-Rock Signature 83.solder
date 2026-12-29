@@ -1,0 +1,696 @@
+solder 1
+title "Two-Rock Signature 83"
+notes "John Mayer's 50 W Two-Rock from 2004 or 2005, a Custom Reverb Signature numbered 83. High-voltage clean stages, \"skyline\" tone controls, a lead channel with two more stages, a reverb that a mixer stage blends in, and two 6L6GCs. The 35 W switch runs the output tubes from the transformer's second, lower winding.\n\nThe circuit is \"Two-Rock Signature '83, verified master netlist\", revision 3.1, by The Tone Geek. Nobody has published measurements of number 83 itself. Most values come from owners' tracings of other Custom Reverbs of the same version (Amp Garage scans SCAN0001 to 0008), and one owner measured the supplies: 449 V at HT1, 437 V at P, 369 V at B2, 364 V at B1.\n\nThe author deduced these from photos, a sister amp and a commercial plugin of number 83: slope resistor R6 100k (150k in the tracing), feedback 12k from the 4 ohm tap (4.7k in the tracing; drawn as R52, 17k from the 8 ohm tap, which is the same), bias resistors R53 and R54 200k, V1B cathode R12 3.3k (2.2k in the tracing), and the divider R43 and R44, which the author calls the leading candidate for a blurred part of the photo. The reverb driver's cathode R32 is 2.2k in the netlist and 3.9k in the tracing.\n\nThe author checked only the clean 50 W sound against that plugin. Lead, reverb, Deep, Mid boost and 35 W follow the tracings.\n\nEstimated here: transformer and choke internals, winding voltages, the springs, trimmer settings (TR1 to TR3) and the speaker. The opening knob positions follow a stage photo. On the drawing only: S8 lifts the tone controls off ground, S9 grounds the feedback around V1B, S10 brightens Level. Left out: the effects loop jacks and the footswitch relays, which are plain switches here."
+cab 22
+
+part IN J1 4 20 r0 rs=1k
+part R R1 8 24 r1 value=1M
+part GND GND 8 27 r0
+part R R2 13 20 r0 value=22k
+part TRIODE V1A 22 20 r0 model=12AX7
+part R R3 22 12 r1 value=220k
+part NET NET 22 8 r0 value=B1
+part R R4 22 29 r1 value=3.3k
+part C C1 26 29 r1 value=4.7u
+part GND GND 22 32 r0
+part C C2 38 12 r0 value=0.0022u
+part R R5 42 16 r1 value=4.7M
+part GND GND 42 19 r0
+part C C3 46 12 r0 value=390p
+part SW S1 46 8 r0 knob="Mid boost" order=5 set=open
+part POT P2 52 16 r3m value=250k taper=audio mid=15 knob=Treble order=2 set=7
+part NET NET 52 20 r2 value=TB
+part R R6 32 20 r1 value=100k
+part C C4 38 24 r0 value=0.1u
+part NET NET 46 22 r0 value=BT
+part POT P4 52 28 r3m value=500k taper=audio mid=15 knob=Bass order=4 set=4
+part NET NET 60 28 r1 value=BW
+part C C5 57 32 r1 value=0.001u
+part R R7 63 34 r0 value=10k
+part NET NET 67 34 r1 value=TG
+part C C6 38 39 r0 value=0.01u
+part POT P3 52 43 r3m value=250k taper=audio mid=15 knob=Middle order=3 set=6.7
+part NET NET 48 47 r3 value=TG
+part SW S8 52 50 r1 set=closed
+part GND GND 52 53 r0
+part R R8 57 50 r1 value=22M
+part GND GND 57 53 r0
+part NET NET 58 13 r0 value=TO
+part R R9 62 20 r1 value=22M
+part GND GND 62 23 r0
+part POT P1 68 20 r3m value=1M taper=audio mid=15 knob=Gain order=1 set=6.3
+part GND GND 68 25 r0
+part C C7 72 10 r0 value=180p
+part SW S2 77 10 r0 knob=Bright order=1.5 set=open
+part NET NET 74 23 r2 value=GW
+part R R10 88 20 r0 value=220k
+part C C8 88 16 r0 value=470p
+part NET NET 95 23 r2 value=G1
+part TRIODE V1B 102 20 r0 model=12AX7
+part R R11 102 12 r1 value=150k
+part NET NET 102 8 r0 value=B1
+part R R12 102 29 r1 value=3.3k
+part C C9 106 29 r1 value=4.7u
+part GND GND 102 32 r0
+part NET NET 105 13 r0 value=P1
+part C C10 110 16 r0 value=0.022u
+part R R13 115 20 r1 value=1M
+part GND GND 115 23 r0
+part NET NET 118 16 r1 value=CL
+part NET NET 4 64 r3 value=TB
+part SW K1A 12 64 r0 knob="EQ 2" order=6 set=closed on=open
+part C C11 18 64 r0 value=0.0047u
+part NET NET 22 64 r1 value=TG
+part SW K1B 12 70 r0 knob="EQ 2" order=6 set=open
+part NET NET 22 70 r1 value=BT
+part NET NET 30 64 r3 value=BW
+part SW K1C 38 64 r0 knob="EQ 2" order=6 set=closed on=open
+part R R14 44 64 r0 value=100k
+part NET NET 48 64 r1 value=TO
+part SW K1D 38 70 r0 knob="EQ 2" order=6 set=open
+part NET NET 48 70 r1 value=BT
+part NET NET 56 64 r3 value=GW
+part R R15 60 64 r0 value=270k
+part SW S3A 66 64 r0 knob=Deep order=7 set=open
+part NET NET 56 70 r3 value=BT
+part R R16 60 70 r0 value=270k
+part SW S3B 66 70 r0 knob=Deep order=7 set=open
+part C C12 78 64 r0 value=0.01u
+part R R17 78 68 r0 value=1M
+part R R18 85 68 r1 value=10k
+part GND GND 85 71 r0
+part NET NET 94 64 r3 value=G1
+part R R19 98 64 r0 value=22M
+part SW S9 103 67 r1 set=open
+part GND GND 103 70 r0
+part C C13 108 64 r0 value=0.047u
+part R R20 114 64 r0 value=22M
+part NET NET 118 64 r1 value=P1
+part NET NET 3 96 r3 value=CL
+part SW K2A 7 96 r0 knob=Lead order=9 set=open
+part SW K2B 11 99 r1 knob=Lead order=9 set=closed on=open
+part GND GND 11 102 r0
+part R R21 15 96 r0 value=220k
+part POT TR1 20 100 r3m value=25k taper=linear set=5
+part R R22 20 106 r1 value=22k
+part GND GND 20 109 r0
+part R R23 28 100 r0 value=68k
+part TRIODE V2A 36 100 r0 model=12AX7
+part R R24 36 92 r1 value=220k
+part NET NET 36 88 r0 value=B2
+part R R25 36 109 r1 value=3.3k
+part C C14 40 109 r1 value=4.7u
+part GND GND 36 112 r0
+part C C15 44 101 r1 value=470p
+part C C16 52 96 r0 value=0.01u
+part R R26 58 96 r0 value=100k
+part POT P6 64 100 r3m value=100k taper=audio mid=15 knob="Lead gain" order=10 set=6
+part GND GND 64 105 r0
+part R R27 72 100 r0 value=180k
+part TRIODE V2B 82 100 r0 model=12AX7
+part R R28 82 92 r1 value=150k
+part NET NET 82 88 r0 value=B2
+part R R29 82 109 r1 value=2.2k
+part C C17 86 109 r1 value=4.7u
+part GND GND 82 112 r0
+part C C18 90 101 r1 value=470p
+part C C19 98 96 r0 value=0.0047u
+part R R30 104 96 r0 value=180k
+part POT P7 110 100 r3m value=100k taper=audio mid=15 knob="Lead level" order=11 set=8
+part GND GND 110 105 r0
+part SW K2C 118 100 r0 knob=Lead order=9 set=open
+part NET NET 122 100 r1 value=MA
+part NET NET 114 88 r3 value=CL
+part SW K2D 118 88 r0 knob=Lead order=9 set=closed on=open
+part NET NET 122 88 r1 value=MA
+part NET NET 3 132 r3 value=MA
+part POT P5 8 134 r3m value=1M taper=audio mid=15 knob=Master order=8 set=3.5
+part GND GND 8 139 r0
+part C C20 13 138 r1 value=20p
+part GND GND 13 141 r0
+part NET NET 15 134 r1 value=MW
+part NET NET 20 132 r3 value=MW
+part C C21 24 132 r0 value=470p
+part R R31 30 136 r1 value=1M
+part GND GND 30 139 r0
+part TRIODE V3 38 132 r0 model=12AT7
+part R R32 38 141 r1 value=2.2k
+part C C22 42 141 r1 value=4.7u
+part GND GND 38 144 r0
+part XFMR T3 48 126 r0 zp=22.8k zs=8 lp=20 ll=100m rp=1.2k rs=0.8 cp=100p watts=3.5 fsat=120
+part NET NET 43 122 r0 value=RD
+part GND GND 54 130 r0
+part SPRING RV1 62 126 r0 zin=8 zout=2250 decay=2.2 gain=0.15
+part GND GND 67 130 r0
+part R R33 73 136 r1 value=220k
+part GND GND 73 139 r0
+part TRIODE V4A 80 132 r0 model=12AX7
+part R R34 80 124 r1 value=100k
+part NET NET 80 120 r0 value=B4
+part R R35 80 141 r1 value=1.5k
+part C C23 84 141 r1 value=4.7u
+part GND GND 80 144 r0
+part C C24 86 128 r0 value=0.0022u
+part POT P8 94 132 r3m value=100k taper=linear mid=50 knob=Reverb order=12 set=2
+part GND GND 94 137 r0
+part R R36 102 132 r0 value=180k
+part NET NET 106 132 r1 value=MX
+part NET NET 3 160 r3 value=MW
+part R R37 8 160 r0 value=470k
+part NET NET 12 157 r0 value=MX
+part R R38 15 164 r1 value=220k
+part C C25 19 164 r1 value=40p
+part GND GND 15 167 r0
+part R R39 28 160 r0 value=220k
+part C C26 28 156 r0 value=470p
+part TRIODE V4B 44 160 r0 model=12AX7
+part R R40 44 152 r1 value=100k
+part NET NET 44 148 r0 value=B4
+part R R41 44 169 r1 value=1.5k
+part C C27 48 169 r1 value=4.7u
+part GND GND 44 172 r0
+part NET NET 4 176 r3 value=MX
+part R R42 8 176 r0 value=44M
+part C C28 14 176 r0 value=0.047u
+part NET NET 18 176 r1 value=P4
+part NET NET 48 153 r0 value=P4
+part C C29 54 156 r0 value=0.047u
+part POT P9 64 160 r3m value=250k taper=linear mid=50 knob=Level order=15 set=4.8
+part GND GND 64 165 r0
+part C C30 64 150 r0 value=470p
+part SW S10 70 150 r0 set=open
+part R R43 78 160 r0 value=470k
+part R R44 84 164 r1 value=470k
+part GND GND 84 167 r0
+part NET NET 88 160 r1 value=PI
+part NET NET 8 202 r3 value=PI
+part C C31 12 202 r0 value=0.022u
+part TRIODE V5A 22 202 r0 model=12AX7
+part TRIODE V5B 40 202 r0m model=12AX7
+part R R45 22 194 r1 value=110k
+part R R46 40 194 r1 value=120k
+part NET NET 27 190 r0 value=P
+part R R47 31 210 r1 value=820
+part R R48 17 208 r1 value=1M
+part R R49 46 208 r1 value=1M
+part R R50 31 217 r1 value=24k
+part R R51 31 224 r1 value=390
+part GND GND 31 228 r0
+part C C32 52 212 r1 value=0.1u
+part R R52 58 220 r0 value=17k
+part POT P10 40 224 r3m value=2k taper=linear knob=Presence order=13 set=6
+part C C33 40 230 r1 value=1u
+part GND GND 40 233 r0
+part C C34 58 186 r0 value=0.1u
+part C C35 58 198 r0 value=0.1u
+part R R53 67 189 r1 value=200k
+part R R54 67 195 r1 value=200k
+part NET NET 71 192 r1 value=BIAS
+part R R55 80 184 r0 value=3.3k
+part PENTODE V6 90 184 r0 model=6L6GC
+part GND GND 90 188 r0
+part R R57 97 184 r0 value=470
+part R R56 80 202 r0 value=3.3k
+part PENTODE V7 90 202 r0 model=6L6GC
+part GND GND 90 206 r0
+part R R58 97 202 r0 value=470
+part NET NET 102 205 r2 value=HT2
+part OT T2 112 190 r2m zp=4k zs=8 lp=72 ll=40m rp=95 rs=0.15 cp=120p watts=50 fsat=50
+part NET NET 108 190 r3 value=HT1
+part SPK LS1 126 190 r2m re=6.9 le=0.7m fs=85 qms=7 qes=0.95 load="cabinet page" coil=lossy
+part GND GND 121 185 r0
+part OUT OUT1 126 200 r0 fs=42
+part PT T1 8 238 r0 value=340 rs=25 freq=60 rp=1.6
+part GND GND 12 238 r0
+part RECT D1 22 237 r0 model=Silicon
+part C C40 30 248 r1 value=107u
+part GND GND 30 252 r0
+part NET NET 30 242 r0 value=HV1
+part R R60 34 248 r1 value=440k
+part GND GND 34 251 r0
+part SW S4A 42 244 r0 knob="35 W" order=16 set=closed on=open
+part NET NET 48 242 r0 value=HT1
+part L L1 53 244 r0 value=4 r=65
+part C C41 58 248 r1 value=20u
+part GND GND 58 252 r0
+part NET NET 58 242 r0 value=HT2
+part R R61 63 244 r0 value=2k
+part C C42 68 248 r1 value=20u
+part GND GND 68 252 r0
+part NET NET 68 242 r0 value=P
+part R R62 73 244 r0 value=22k
+part C C43 78 248 r1 value=20u
+part GND GND 78 252 r0
+part NET NET 78 242 r0 value=B2
+part R R63 83 244 r0 value=2.2k
+part C C44 88 248 r1 value=22u
+part GND GND 88 252 r0
+part NET NET 88 242 r0 value=B1
+part NET NET 98 244 r3 value=HT2
+part R R64 101 248 r1 value=150k
+part GND GND 101 251 r0
+part R R65 107 244 r0 value=10k
+part NET NET 111 244 r1 value=RD
+part VAC V20 124 248 r0 value=296 rs=40 freq=60 on=T1
+part GND GND 124 251 r0
+part D D2 128 244 r0 model=1N4007
+part VAC V21 120 260 r2 value=296 rs=40 freq=60 on=T1
+part GND GND 120 263 r0
+part D D3 128 256 r0 model=1N4007
+part C C45 137 248 r1 value=50u
+part GND GND 137 251 r0
+part R R66 148 244 r0 value=22k
+part C C46 153 248 r1 value=45u
+part GND GND 153 251 r0
+part NET NET 156 244 r1 value=B4
+part SW S4B 145 238 r0 knob="35 W" order=16 set=open
+part NET NET 149 238 r1 value=HT1
+part C C47 32 274 r1 value=100u
+part GND GND 32 277 r0
+part D D4 38 270 r0 model=1N4007
+part R R67 44 270 r0 value=100
+part VAC V22 50 274 r0 value=50 rs=20 freq=60 on=T1
+part GND GND 50 278 r0
+part POT TR2 8 274 r3m value=10k taper=linear set=3.5
+part R R68 8 280 r1 value=15k
+part GND GND 8 283 r0
+part SW S4C 13 274 r0 knob="35 W" order=16 set=closed on=open
+part NET NET 16 274 r1 value=BIAS
+part POT TR3 20 274 r3m value=10k taper=linear set=1.45
+part R R69 20 280 r1 value=15k
+part GND GND 20 283 r0
+part SW S4D 25 274 r0 knob="35 W" order=16 set=open
+part NET NET 28 274 r1 value=BIAS
+
+wire 6 20 11 20
+wire 8 20 8 22
+wire 8 26 8 27
+wire 15 20 19 20
+wire 22 8 22 10
+wire 22 14 22 17
+wire 22 23 22 25
+wire 22 25 26 25
+wire 22 25 22 27
+wire 22 31 22 32
+wire 26 25 26 27
+wire 26 31 26 32
+wire 22 32 26 32
+wire 22 16 32 16
+wire 32 16 32 18
+wire 32 16 32 12
+wire 32 12 36 12
+wire 40 12 44 12
+wire 42 12 42 14
+wire 42 18 42 19
+wire 48 12 52 12
+wire 52 12 52 14
+wire 44 12 44 8
+wire 48 8 48 12
+wire 52 18 52 20
+wire 32 22 32 24
+wire 32 24 36 24
+wire 40 24 52 24
+wire 52 24 52 26
+wire 46 24 46 22
+wire 54 28 60 28
+wire 57 28 57 30
+wire 57 34 52 34
+wire 52 30 52 34
+wire 57 34 61 34
+wire 65 34 67 34
+wire 32 24 32 39
+wire 32 39 36 39
+wire 40 39 52 39
+wire 52 39 52 41
+wire 54 43 54 40
+wire 54 40 52 40
+wire 52 40 52 41
+wire 52 45 52 48
+wire 52 47 48 47
+wire 52 52 52 53
+wire 52 47 57 47
+wire 57 47 57 48
+wire 57 52 57 53
+wire 54 16 68 16
+wire 68 16 68 18
+wire 58 16 58 13
+wire 62 16 62 18
+wire 62 22 62 23
+wire 68 22 68 25
+wire 68 16 68 10
+wire 68 10 70 10
+wire 74 10 75 10
+wire 79 10 80 10
+wire 80 10 80 20
+wire 70 20 84 20
+wire 74 20 74 23
+wire 84 20 86 20
+wire 90 20 92 20
+wire 84 16 86 16
+wire 90 16 92 16
+wire 84 20 84 16
+wire 92 20 92 16
+wire 92 20 99 20
+wire 95 20 95 23
+wire 102 8 102 10
+wire 102 14 102 17
+wire 102 23 102 25
+wire 102 25 106 25
+wire 102 25 102 27
+wire 102 31 102 32
+wire 106 25 106 27
+wire 106 31 106 32
+wire 102 32 106 32
+wire 102 16 108 16
+wire 105 16 105 13
+wire 112 16 118 16
+wire 115 16 115 18
+wire 115 22 115 23
+wire 4 64 10 64
+wire 14 64 16 64
+wire 20 64 22 64
+wire 7 64 7 70
+wire 7 70 10 70
+wire 14 70 22 70
+wire 30 64 36 64
+wire 40 64 42 64
+wire 46 64 48 64
+wire 33 64 33 70
+wire 33 70 36 70
+wire 40 70 48 70
+wire 56 64 58 64
+wire 62 64 64 64
+wire 56 70 58 70
+wire 62 70 64 70
+wire 68 64 74 64
+wire 68 70 72 70
+wire 72 70 72 64
+wire 74 64 76 64
+wire 80 64 82 64
+wire 74 68 76 68
+wire 80 68 82 68
+wire 74 64 74 68
+wire 82 64 82 68
+wire 82 64 85 64
+wire 85 64 85 66
+wire 85 70 85 71
+wire 94 64 96 64
+wire 100 64 106 64
+wire 103 64 103 65
+wire 103 69 103 70
+wire 110 64 112 64
+wire 116 64 118 64
+wire 3 96 5 96
+wire 9 96 13 96
+wire 11 96 11 97
+wire 11 101 11 102
+wire 17 96 20 96
+wire 20 96 20 98
+wire 20 102 20 104
+wire 20 108 20 109
+wire 22 100 26 100
+wire 30 100 33 100
+wire 36 88 36 90
+wire 36 94 36 97
+wire 36 103 36 105
+wire 36 105 40 105
+wire 36 105 36 107
+wire 36 111 36 112
+wire 40 105 40 107
+wire 40 111 40 112
+wire 36 112 40 112
+wire 36 96 50 96
+wire 44 96 44 99
+wire 44 103 44 105
+wire 44 105 40 105
+wire 54 96 56 96
+wire 60 96 64 96
+wire 64 96 64 98
+wire 64 102 64 105
+wire 66 100 70 100
+wire 74 100 79 100
+wire 82 88 82 90
+wire 82 94 82 97
+wire 82 103 82 105
+wire 82 105 86 105
+wire 82 105 82 107
+wire 82 111 82 112
+wire 86 105 86 107
+wire 86 111 86 112
+wire 82 112 86 112
+wire 82 96 96 96
+wire 90 96 90 99
+wire 90 103 90 105
+wire 90 105 86 105
+wire 100 96 102 96
+wire 106 96 110 96
+wire 110 96 110 98
+wire 110 102 110 105
+wire 112 100 116 100
+wire 120 100 122 100
+wire 114 88 116 88
+wire 120 88 122 88
+wire 3 132 8 132
+wire 8 136 8 139
+wire 10 134 15 134
+wire 13 134 13 136
+wire 13 140 13 141
+wire 20 132 22 132
+wire 26 132 35 132
+wire 30 132 30 134
+wire 30 138 30 139
+wire 38 135 38 137
+wire 38 137 42 137
+wire 38 137 38 139
+wire 38 143 38 144
+wire 42 137 42 139
+wire 42 143 42 144
+wire 38 144 42 144
+wire 38 129 38 128
+wire 38 128 46 128
+wire 46 124 43 124
+wire 43 124 43 122
+wire 50 124 54 124
+wire 54 124 54 125
+wire 54 125 59 125
+wire 50 128 54 128
+wire 54 128 54 127
+wire 54 127 59 127
+wire 54 128 54 130
+wire 65 127 67 127
+wire 67 127 67 130
+wire 65 125 70 125
+wire 70 125 70 132
+wire 70 132 77 132
+wire 73 132 73 134
+wire 73 138 73 139
+wire 80 120 80 122
+wire 80 126 80 129
+wire 80 135 80 137
+wire 80 137 84 137
+wire 80 137 80 139
+wire 80 143 80 144
+wire 84 137 84 139
+wire 84 143 84 144
+wire 80 144 84 144
+wire 80 128 84 128
+wire 88 128 94 128
+wire 94 128 94 130
+wire 94 134 94 137
+wire 96 132 100 132
+wire 104 132 106 132
+wire 3 160 6 160
+wire 10 160 24 160
+wire 12 160 12 157
+wire 15 160 15 162
+wire 15 166 15 167
+wire 19 160 19 162
+wire 19 166 19 167
+wire 15 167 19 167
+wire 24 160 26 160
+wire 30 160 32 160
+wire 24 156 26 156
+wire 30 156 32 156
+wire 24 160 24 156
+wire 32 160 32 156
+wire 32 160 41 160
+wire 44 148 44 150
+wire 44 154 44 157
+wire 44 163 44 165
+wire 44 165 48 165
+wire 44 165 44 167
+wire 44 171 44 172
+wire 48 165 48 167
+wire 48 171 48 172
+wire 44 172 48 172
+wire 4 176 6 176
+wire 10 176 12 176
+wire 16 176 18 176
+wire 44 156 52 156
+wire 48 156 48 153
+wire 56 156 64 156
+wire 64 156 64 158
+wire 64 162 64 165
+wire 60 156 60 150
+wire 60 150 62 150
+wire 66 150 68 150
+wire 72 150 74 150
+wire 74 150 74 160
+wire 66 160 76 160
+wire 80 160 88 160
+wire 84 160 84 162
+wire 84 166 84 167
+wire 8 202 10 202
+wire 14 202 19 202
+wire 22 192 22 190
+wire 22 190 40 190
+wire 40 190 40 192
+wire 22 196 22 199
+wire 40 196 40 199
+wire 22 205 22 207
+wire 22 207 40 207
+wire 40 207 40 205
+wire 31 207 31 208
+wire 31 212 31 213
+wire 31 213 31 215
+wire 17 202 17 206
+wire 17 210 17 213
+wire 17 213 46 213
+wire 46 213 46 210
+wire 43 202 52 202
+wire 52 202 52 210
+wire 46 202 46 206
+wire 22 198 33 198
+wire 33 198 33 186
+wire 33 186 56 186
+wire 40 198 56 198
+wire 31 219 31 222
+wire 31 226 31 228
+wire 52 214 52 220
+wire 31 220 56 220
+wire 40 220 40 222
+wire 42 224 42 227
+wire 42 227 40 227
+wire 40 226 40 227
+wire 40 227 40 228
+wire 40 232 40 233
+wire 60 186 76 186
+wire 60 198 76 198
+wire 67 186 67 187
+wire 67 191 67 193
+wire 67 197 67 198
+wire 67 192 71 192
+wire 76 184 76 186
+wire 76 198 76 202
+wire 76 184 78 184
+wire 82 184 87 184
+wire 90 187 90 188
+wire 93 184 95 184
+wire 99 184 102 184
+wire 76 202 78 202
+wire 82 202 87 202
+wire 90 205 90 206
+wire 93 202 95 202
+wire 99 202 102 202
+wire 102 184 102 205
+wire 90 181 90 180
+wire 90 180 106 180
+wire 106 180 106 187
+wire 106 187 110 187
+wire 90 199 90 197
+wire 90 197 106 197
+wire 106 197 106 193
+wire 106 193 110 193
+wire 108 190 110 190
+wire 114 192 120 192
+wire 120 192 120 191
+wire 120 191 124 191
+wire 114 188 118 188
+wire 118 188 118 189
+wire 118 189 124 189
+wire 118 188 118 184
+wire 118 184 121 184
+wire 121 184 121 185
+wire 120 192 120 200
+wire 120 200 124 200
+wire 120 200 120 220
+wire 120 220 60 220
+wire 10 238 12 238
+wire 10 235 12 235
+wire 12 235 12 230
+wire 12 230 21 230
+wire 10 241 14 241
+wire 14 241 14 232
+wire 14 232 23 232
+wire 21 230 21 234
+wire 23 232 23 234
+wire 22 240 22 246
+wire 22 246 30 246
+wire 30 246 30 244
+wire 30 244 30 246
+wire 30 250 30 252
+wire 30 242 30 244
+wire 30 244 40 244
+wire 34 244 34 246
+wire 34 250 34 251
+wire 44 244 51 244
+wire 48 244 48 242
+wire 55 244 58 244
+wire 58 244 58 246
+wire 58 250 58 252
+wire 58 242 58 244
+wire 58 244 61 244
+wire 65 244 68 244
+wire 68 244 68 246
+wire 68 250 68 252
+wire 68 242 68 244
+wire 68 244 71 244
+wire 75 244 78 244
+wire 78 244 78 246
+wire 78 250 78 252
+wire 78 242 78 244
+wire 78 244 81 244
+wire 85 244 88 244
+wire 88 244 88 246
+wire 88 250 88 252
+wire 88 242 88 244
+wire 98 244 105 244
+wire 101 244 101 246
+wire 101 250 101 251
+wire 109 244 111 244
+wire 124 250 124 251
+wire 124 246 124 244
+wire 124 244 126 244
+wire 130 244 132 244
+wire 120 262 120 263
+wire 120 258 120 256
+wire 120 256 126 256
+wire 130 256 132 256
+wire 132 256 132 244
+wire 132 244 134 244
+wire 134 244 146 244
+wire 137 244 137 246
+wire 137 250 137 251
+wire 150 244 156 244
+wire 153 244 153 246
+wire 153 250 153 251
+wire 141 244 141 238
+wire 141 238 143 238
+wire 147 238 149 238
+wire 8 270 36 270
+wire 32 270 32 272
+wire 32 276 32 277
+wire 40 270 42 270
+wire 46 270 50 270
+wire 50 270 50 272
+wire 50 276 50 278
+wire 8 270 8 272
+wire 8 276 8 278
+wire 8 282 8 283
+wire 10 274 11 274
+wire 15 274 16 274
+wire 20 270 20 272
+wire 20 276 20 278
+wire 20 282 20 283
+wire 22 274 23 274
+wire 27 274 28 274
