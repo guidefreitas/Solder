@@ -4,7 +4,7 @@ A guitar amp and pedal simulator that simulates the actual circuits. Every resis
 
 ![The amp page with panel controls, live tube readings and the input/output scope](docs/amp.png)
 
-- **Thirty-three amps, drawn part by part** from factory schematics, or owners' and builders' drawings where there is none, and an editor for changing them or drawing your own.
+- **Thirty-six amps, drawn part by part** from factory schematics, or owners' and builders' drawings where there is none, and an editor for changing them or drawing your own.
 - **Nine pedals, simulated the same way**: Tube Screamer, SD-1, RAT, Fuzz Face, Klon Centaur, Nobels ODR-Mini 2, Rangemaster, Schaffer Replica and the Boss NS-2 noise gate, plus a starter circuit for building your own.
 - **Rigs.** Seventeen ready-made ones after famous guitarists, among them Slash, Zakk Wylde and David Gilmour, and your own: amp, pedals, cabinet, mics, room, EQ, delay and reverb under one name, back with a click.
 - **Real circuit simulation in real time.** The whole amp, power supply included, is solved as one system with the methods SPICE uses, and matches ngspice closely (figures below).
@@ -48,6 +48,9 @@ A guitar amp and pedal simulator that simulates the actual circuits. Every resis
 | Hiwatt DR103 | Drawing in the Hiwatt owner's manual |
 | Orange OR120 (Graphic, MkII) | 1972 circuit as redrawn by B. Hickmott, 2004 |
 | Ampeg SVT (Channel One, six 6550s), a bass amp | Joe Piazza's redrawings of the 1972 preamp and the 6550 power amp on drtube.com; no voltages, so the supplies follow what technicians report |
+| Marshall Silver Jubilee 2555 (100 W) | Marshall drawings 2555 STD, amp issue 3 and power supply issue 2, June 1988 |
+| Laney Supergroup LA100BL (Mk1, 1969) | Owner's schematic of a 1969 amp, published at [drtube.com](https://www.drtube.com/laney); no Laney drawing was found |
+| Sunn Model T (first version, 150 W) | Sunn drawing D-1029, September 1973, with voltages |
 | Roland JC-120 Jazz Chorus (channel 2, stereo) | S. Nagata's traced schematic of a JC-120U, revision b, at juggbox.blog.jp |
 | Dumble Overdrive Special (one 100 W amp, late 1997) | An owner's drawing with measured values and voltages, ["1997 Humble Overdraft Specimen"](https://www.schematicheaven.net/dumbleamps/97fullschem.pdf), and that person's notes |
 | Trainwreck Express (EL34s) | [Version A1a](https://www.schematicheaven.net/newamps/trainwreck_express.pdf) of the circuits collected in the 1990s, from someone who had been inside a real one; not a measured drawing |
@@ -316,6 +319,7 @@ The 5150 has no such place, so it is cut at a resistor (`split R7 R61`) and the 
 - Hiwatt DR103: second stage plate 19 % and first stage plates 38 % above the drawing's figures. The bias is set to -42 V on purpose, not the drawing's -38 V, at which the modelled output tubes idle above their rating. The 1987 and OR120 drawings give no voltages to check.
 - JC-120 against ngspice at 96 kHz, chorus and reverb off: 0.03 % RMS error clean, 0.06 % with its distortion on. The delay chip and the reverb springs aren't SPICE parts, so those two are checked on their own.
 - Super Reverb, AC15, BE-100 and Thunderbolt against ngspice at 96 kHz: 0.006 to 0.034 % RMS error on every channel, except 0.2 % on the Super Reverb's Vibrato channel.
+- Silver Jubilee, Supergroup and Model T against ngspice at 96 kHz: 0.005 to 0.05 % RMS error. Model T: within 5.4 % of Sunn's printed voltages at all 15 points.
 - Super Reverb: supplies and bias within 2 % of Fender's printed voltages, preamp and phase inverter plates within 10 %. AC15: supplies within 4 %, the other stages checked within 18 %. Thunderbolt: supplies within 2 %, except the first stage's, 14 % high. The BE-100's drawing has no voltages, so its supply and bias are set to what owners report (about 470 V and 35 mA per output tube).
 - Pedals against ngspice at 96 kHz: 0.05 to 0.2 % RMS error, and 0.6 to 0.7 % for the RAT and Fuzz Face at full distortion. The Klon, ODR-Mini 2, Rangemaster and Schaffer: 0.004 to 0.3 %, and 1.5 % for the Schaffer with its limiter working hard. The NS-2: 0.3 % open, and 0.9 % while it is only partly open.
 - Rangemaster bias: collector at -6.8 V, where the published target is about -7 V.

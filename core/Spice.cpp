@@ -144,7 +144,7 @@ std::string exportSpice (const Schematic& s, const SpiceOptions& opt)
                   << " + 0.0025*(" << plus ("((V(" + n[2] + ")-" + num (val ("vcc") - val ("drop")) + ")/0.05)") << "-" << plus ("((" + num (val ("vee") + val ("drop")) + "-V(" + n[2] + "))/0.05)") << ")\n";
                 R (p.name + "_in", n[0], n[3], val ("rin")); R (p.name + "_c", n[1], n[3], 1e7); R (p.name + "_o", n[2], n[3], 1e7); break;
             }
-            case PartType::OutputTransformer: case PartType::Transformer:
+            case PartType::OutputTransformer: case PartType::Transformer: case PartType::UltralinearTransformer:
             {
                 const bool pp = p.type == PartType::OutputTransformer;
                 const std::string core = "core_" + id, vs = "Vm" + id;
@@ -156,7 +156,13 @@ std::string exportSpice (const Schematic& s, const SpiceOptions& opt)
                     R (tag, a, x, r); o << "Vs" << tag << " " << x << " " << z << " 0\nE" << tag << " " << z << " " << b << " " << core << " 0 " << turns << "\nF" << tag << " 0 " << core << " Vs" << tag << " " << turns << "\n";
                 };
                 auto leak = [&] (const std::string& a, double l, const char* key) { if (l <= 0) return a; const auto x = fresh(); L (p.name + key, a, x, l); R (p.name + key + "_d", a, x, 2 * pi * 40000 * l); return x; };
-                if (pp) { winding (leak (n[0], ll / 2, ".l1"), n[1], 0.5, rp / 2); winding (n[1], leak (n[2], ll / 2, ".l2"), 0.5, rp / 2); winding (n[4], n[3], std::sqrt (val ("zs") / zp), val ("rs")); C (p.name + ".cw", n[0], n[2], val ("cp")); }
+                if (p.type == PartType::UltralinearTransformer)
+                {
+                    const double inner = val ("tap") / 200, outer = 0.5 - inner;
+                    winding (leak (n[0], ll / 2, ".l1"), n[1], outer, rp * outer); winding (n[1], n[2], inner, rp * inner); winding (n[2], n[3], inner, rp * inner); winding (n[3], leak (n[4], ll / 2, ".l2"), outer, rp * outer);
+                    winding (n[6], n[5], std::sqrt (val ("zs") / zp), val ("rs")); C (p.name + ".cw", n[0], n[4], val ("cp"));
+                }
+                else if (pp) { winding (leak (n[0], ll / 2, ".l1"), n[1], 0.5, rp / 2); winding (n[1], leak (n[2], ll / 2, ".l2"), 0.5, rp / 2); winding (n[4], n[3], std::sqrt (val ("zs") / zp), val ("rs")); C (p.name + ".cw", n[0], n[2], val ("cp")); }
                 else    { winding (leak (n[0], ll, ".l1"), n[1], 1.0, rp); winding (n[2], n[3], std::sqrt (val ("zs") / zp), val ("rs")); C (p.name + ".cw", n[0], n[1], val ("cp")); }
                 const auto m = fresh();
                 o << vs << " " << core << " " << m << " 0\n"; L (p.name + ".lm", m, "0", lp);

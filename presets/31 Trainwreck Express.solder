@@ -1,7 +1,7 @@
 solder 1
 title "Trainwreck Express"
 notes "Ken Fischer's head of the 1980s: a simple three-stage amp with no master volume, whose power amp does much of the distorting. It goes from clean to roaring with the guitar's volume knob.\n\nComponent values are from a circuit that a person who had been inside a real one posted in the 1990s, collected at schematicheaven.net as version A1a and thought there to be the most accurate. It is not a measured drawing, and Fischer changed values from amp to amp, so treat this as one plausible Express with EL34s.\n\nBright is the three-way switch across the volume control: 1 off, 2 with 100 pF, 3 with 500 pF.\n\nThe supply is set for about 410 V at the plates (HT1) and the bias for -30 V, the figure given in the Trainwreck Pages. Not on the drawing, so estimated: transformer internals (the notes suggest a Hammond 1650H), winding voltage (T1), the bias trimmer and the speakers."
-cab 9
+cab 20
 
 part IN J1 4 20 r0 rs=1k
 part R R1 10 24 r1 value=1M
