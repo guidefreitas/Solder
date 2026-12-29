@@ -19,7 +19,7 @@
 namespace solder
 {
 constexpr double airSpeed = 343.2, airDensity = 1.204;     // 20 C
-struct Vec3 { double x = 0, y = 0, z = 0; Vec3 operator- (const Vec3& o) const { return { x - o.x, y - o.y, z - o.z }; } double dot (const Vec3& o) const { return x * o.x + y * o.y + z * o.z; } double length() const { return std::sqrt (dot (*this)); } };
+struct Vec3 { double x = 0, y = 0, z = 0; Vec3 operator+ (const Vec3& o) const { return { x + o.x, y + o.y, z + o.z }; } Vec3 operator- (const Vec3& o) const { return { x - o.x, y - o.y, z - o.z }; } double dot (const Vec3& o) const { return x * o.x + y * o.y + z * o.z; } double length() const { return std::sqrt (dot (*this)); } };
 
 struct SpeakerModel
 {

@@ -38,6 +38,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout SolderProcessor::layout()
         l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID ("myPickup", 1), "Your pickup", kinds, 0)); l.add (std::make_unique<F> (juce::ParameterID ("myCable", 1), "Your cable", R (0.5f, 20, 0.1f), 5.0f, metres)); l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID ("myInput", 1), "Your interface's input", inputs, 0));
     }
     l.add (std::make_unique<F> (juce::ParameterID ("variac", 1), "Variac", R (60, 140, 1), (float) AmpEngine::nominalMains, juce::AudioParameterFloatAttributes().withLabel ("V").withStringFromValueFunction ([] (float v, int) { return juce::String (juce::roundToInt (v)); })));
+    addListenerParameters (l);
     l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID ("ampFeedback", 1), "Amp feedback", false));
     l.add (std::make_unique<F> (juce::ParameterID ("ampFeedbackDistance", 1), "Distance to the amp", R ((float) AmpFeedback::nearest, (float) AmpFeedback::furthest, 0.01f, 0.5f), 1.5f, juce::AudioParameterFloatAttributes().withLabel ("m").withStringFromValueFunction ([] (float v, int) { return juce::String (v, 2); })));
     l.add (std::make_unique<F> (juce::ParameterID ("ampFeedbackAmount", 1), "Amp feedback amount", R (0, 100, 1), 50.0f, juce::AudioParameterFloatAttributes().withLabel ("%").withStringFromValueFunction ([] (float v, int) { return juce::String (juce::roundToInt (v)); })));
@@ -67,6 +68,14 @@ void SolderProcessor::addCabinetParameters (juce::AudioProcessorValueTreeState::
     num ("roomPanels", "Absorbing panels", R (0, 80, 1), (float) r.panels * 100, "%", 0); pick ("roomThickness", "Panel thickness", thick, 1); flag ("roomTraps", "Corner bass traps", r.traps); num ("roomDiffusers", "Diffusers", R (0, 80, 1), 0, "%", 0);
     num ("roomCabX", "Cabinet across room", R (0, 100, 0.1f), (float) r.cabX * 100, "%", 1); num ("roomCabY", "Cabinet along room", R (0, 100, 0.1f), (float) r.cabY * 100, "%", 1); num ("roomMicX", "Room mic across", R (0, 100, 0.1f), (float) r.micX * 100, "%", 1); num ("roomMicY", "Room mic along", R (0, 100, 0.1f), (float) r.micY * 100, "%", 1); num ("roomMicHeight", "Room mic height", R (0.1f, 8, 0.01f, 0.6f), (float) r.micHeight, "m", 2);
     pick ("roomMicType", "Room mic type", names (micModels()), r.mic); flag ("roomStereo", "Room mic stereo pair", r.stereo);
+}
+
+// Someone in the room with the amp, for headphones. Added after the rest of the page, so the order of the older parameters stays
+void SolderProcessor::addListenerParameters (juce::AudioProcessorValueTreeState::ParameterLayout& l)
+{
+    using R = juce::NormalisableRange<float>; const Listener y; l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID ("inRoom", 1), "Listen in the room", false));
+    auto num = [&l] (const char* id, const char* name, R r, double def, const char* unit, int places) { l.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID (id, 1), name, r, (float) def, juce::AudioParameterFloatAttributes().withLabel (unit).withStringFromValueFunction ([places] (float v, int) { return places == 0 ? juce::String (juce::roundToInt (v)) : juce::String (v, places); }))); };
+    num ("youX", "You across room", R (0, 100, 0.1f), y.x * 100, "%", 1); num ("youY", "You along room", R (0, 100, 0.1f), y.y * 100, "%", 1); num ("youHeight", "Your ear height", R (0.3f, 2.2f, 0.01f), y.height, "m", 2); num ("youTurn", "You turned", R (-180, 180, 1), y.turn, "deg", 0);
 }
 
 void SolderProcessor::addEqParameters (juce::AudioProcessorValueTreeState::ParameterLayout& l)
@@ -129,7 +138,7 @@ CabSettings SolderProcessor::cabSettings() const
     s.cab = CabinetSpec { i (pc.speaker), i (pc.count), cm (pc.width), cm (pc.height), cm (pc.depth), cm (pc.open) }.fitted();
     for (size_t m = 0; m < 2; ++m) { auto& p = pc.mic[m]; s.mics[m] = { b (pc.strip[m].on), { i (p.type), { cm (p.x), cm (p.y), cm (p.dist) }, (double) p.angle->load() } }; } s.align = b (pc.align); s.roomOn = b (pc.strip[Cabinet::room].on);
     s.stereo = slots[0]->schematic().stereo(); auto& r = s.room; r.width = pc.rw->load(); r.length = pc.rl->load(); r.height = pc.rh->load(); r.floor = i (pc.floor); r.walls = i (pc.walls); r.ceiling = i (pc.ceiling); r.panels = cm (pc.panels); r.thickness = panelThickness[juce::jlimit (0, 3, i (pc.thickness))]; r.traps = b (pc.traps); r.diffusers = cm (pc.diffusers);
-    r.cabX = cm (pc.cabX); r.cabY = cm (pc.cabY); r.micX = cm (pc.micX); r.micY = cm (pc.micY); r.micHeight = pc.micH->load(); r.mic = i (pc.mic3); r.stereo = b (pc.stereo); r.swapped = r.stereo && swappedPair.load(); return s;
+    r.cabX = cm (pc.cabX); r.cabY = cm (pc.cabY); r.micX = cm (pc.micX); r.micY = cm (pc.micY); r.micHeight = pc.micH->load(); r.mic = i (pc.mic3); r.stereo = b (pc.stereo); r.swapped = r.stereo && swappedPair.load(); s.inRoom = b (pc.inRoom); s.you = { cm (pc.youX), cm (pc.youY), pc.youH->load(), pc.youTurn->load() }; return s;
 }
 
 Cabinet::Mix SolderProcessor::mix() const noexcept
@@ -197,7 +206,7 @@ SolderProcessor::SolderProcessor()
     for (int i = 0; i < 2; ++i) { const juce::String d (stripId[i]); pc.mic[i] = { raw (d + "type"), raw (d + "x"), raw (d + "y"), raw (d + "dist"), raw (d + "angle") }; }
     for (int i = 0; i < Cabinet::numStrips; ++i) { const juce::String d (stripId[i]); pc.strip[i] = { raw (d + "on"), raw (d + "level"), raw (d + "pan"), raw (d + "solo"), raw (d + "invert") }; }
     pc.rw = raw ("roomWidth"); pc.rl = raw ("roomLength"); pc.rh = raw ("roomHeight"); pc.floor = raw ("roomFloor"); pc.walls = raw ("roomWalls"); pc.ceiling = raw ("roomCeiling"); pc.panels = raw ("roomPanels"); pc.thickness = raw ("roomThickness"); pc.traps = raw ("roomTraps"); pc.diffusers = raw ("roomDiffusers");
-    pc.cabX = raw ("roomCabX"); pc.cabY = raw ("roomCabY"); pc.micX = raw ("roomMicX"); pc.micY = raw ("roomMicY"); pc.micH = raw ("roomMicHeight"); pc.mic3 = raw ("roomMicType"); pc.stereo = raw ("roomStereo");
+    pc.cabX = raw ("roomCabX"); pc.cabY = raw ("roomCabY"); pc.micX = raw ("roomMicX"); pc.micY = raw ("roomMicY"); pc.micH = raw ("roomMicHeight"); pc.mic3 = raw ("roomMicType"); pc.stereo = raw ("roomStereo"); pc.inRoom = raw ("inRoom"); pc.youX = raw ("youX"); pc.youY = raw ("youY"); pc.youH = raw ("youHeight"); pc.youTurn = raw ("youTurn");
     pEq = raw ("eq"); pEqLevel = raw ("eqLevel"); for (int i = 0; i < Equalizer::numBands; ++i) pe[(size_t) i] = { raw (eqId (i, "type")), raw (eqId (i, "on")), raw (eqId (i, "freq")), raw (eqId (i, "gain")), raw (eqId (i, "q")), raw (eqId (i, "slope")) };
     pd = { raw ("delay"), raw ("delayType"), raw ("delaySync"), raw ("delayNote"), raw ("delayTime"), raw ("delayBpm"), raw ("delayFeedback"), raw ("delayMix"), raw ("delayPing"), raw ("delayWow"), raw ("delayLow"), raw ("delayHigh") };
     pv = { raw ("reverb"), raw ("reverbType"), raw ("reverbDecay"), raw ("reverbPre"), raw ("reverbDamp"), raw ("reverbLow"), raw ("reverbHigh"), raw ("reverbWidth"), raw ("reverbMix") };
@@ -403,7 +412,7 @@ void SolderProcessor::processBlock (juce::AudioBuffer<float>& b, juce::MidiBuffe
         if (! two) work.copyFrom (1, 0, work, 0, 0, n);
         if (pCab->load() > 0.5f)
         {
-            juce::FloatVectorOperations::copy (ampIn, m, n); juce::FloatVectorOperations::copy (guitar, r, n); cab.process (ampIn, two ? guitar : nullptr, work, n, mix(), pLow->load(), pHigh->load());
+            juce::FloatVectorOperations::copy (ampIn, m, n); juce::FloatVectorOperations::copy (guitar, r, n); cab.process (ampIn, two ? guitar : nullptr, work, n, mix(), pLow->load(), pHigh->load(), pc.inRoom->load() > 0.5f);
             work.applyGain (0, n, juce::Decibels::decibelsToGain (pCabLevel->load()));
         }
         if (ownCab)                      // the model already has a cabinet in it: matched and mixed after ours

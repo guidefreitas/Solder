@@ -151,7 +151,7 @@ private:
     struct Step { bool split = false; int amp = 0, pedals = 0; float cost = 1; };        // cost: relative to the step after it
     std::vector<Step> steps() const;                          // from the project's own settings down to the lightest
     juce::SharedResourcePointer<QualityMode> modes; AutoQuality autoQuality; Dropouts drops; std::array<float, 90> recent {}; size_t recentPos = 0; int lastDevice = -1, playedWith = 0; juce::uint32 lastTick = 0; std::atomic<juce::uint32> preparedAt { 0 }; std::atomic<float> playing { 0 }; bool offline = false;
-    juce::AudioProcessorValueTreeState::ParameterLayout layout(); static void addCabinetParameters (juce::AudioProcessorValueTreeState::ParameterLayout&); static void addEqParameters (juce::AudioProcessorValueTreeState::ParameterLayout&); static void addEffectParameters (juce::AudioProcessorValueTreeState::ParameterLayout&);
+    juce::AudioProcessorValueTreeState::ParameterLayout layout(); static void addCabinetParameters (juce::AudioProcessorValueTreeState::ParameterLayout&); static void addListenerParameters (juce::AudioProcessorValueTreeState::ParameterLayout&); static void addEqParameters (juce::AudioProcessorValueTreeState::ParameterLayout&); static void addEffectParameters (juce::AudioProcessorValueTreeState::ParameterLayout&);
     static const std::vector<Factory>& library (bool pedals);
     /** Mixes a NAM model with the part of the chain it stands in for. */
     bool compare (const float* in, float* circuit, float* scratch, int n, int delay) noexcept;
@@ -163,7 +163,7 @@ private:
     struct DelayPointers { std::atomic<float> *on, *type, *sync, *note, *time, *bpm, *feedback, *mix, *ping, *wow, *low, *high; } pd {}; struct ReverbPointers { std::atomic<float> *on, *type, *decay, *pre, *damp, *low, *high, *width, *mix; } pv {}; StereoDelay delay; std::atomic<double> hostTempo { 0 };
     struct FeedbackPointers { std::atomic<float> *on, *distance, *amount; } pf {}; solder::AmpFeedback feedback; int rang = 0;       // rang: the drawing of the amp it last heard
     struct CabPointers { std::atomic<float> *speaker, *count, *width, *height, *depth, *open, *align; struct Mic { std::atomic<float> *type, *x, *y, *dist, *angle; } mic[2]; struct Strip { std::atomic<float> *on, *level, *pan, *solo, *invert; } strip[Cabinet::numStrips];
-        std::atomic<float> *rw, *rl, *rh, *floor, *walls, *ceiling, *panels, *thickness, *traps, *diffusers, *cabX, *cabY, *micX, *micY, *micH, *mic3, *stereo; } pc {}; Cabinet::Mix mix() const noexcept;
+        std::atomic<float> *rw, *rl, *rh, *floor, *walls, *ceiling, *panels, *thickness, *traps, *diffusers, *cabX, *cabY, *micX, *micY, *micH, *mic3, *stereo, *inRoom, *youX, *youY, *youH, *youTurn; } pc {}; Cabinet::Mix mix() const noexcept;
     juce::AudioBuffer<float> work, side; double hostRate = 0; int hostBlock = 0; float mixC = 1, mixN = 0;
     std::array<std::array<float, 512>, 2> past {}; int pastPos = 0; float bypassed = 0; juce::AudioBuffer<float> dry;       // the untouched input, as late as the chain
     juce::SmoothedValue<float> inGain, outGain; AutoLevel level; bool levelling = false;
