@@ -49,6 +49,8 @@ public:
     bool stereo() const { return main->stereo(); }
     double right() const noexcept { return main->right(); }      // after process(): the second output
     void setControl (int index, double value01) noexcept { const auto& w = where[(size_t) index]; w.circuit->setControl (w.index, value01); }
+    void setSourceOhms (double ohms) noexcept { (pre ? pre : main)->setSourceOhms (ohms); }      // see Circuit
+    double inputAmps (double inputVolts) const noexcept { return (pre ? pre : main)->inputAmps (inputVolts); }
     void applyControls() noexcept { if (pre) pre->applyControls(); main->applyControls(); }
     const std::vector<ControlInfo>& controls() const { return infos; }
 

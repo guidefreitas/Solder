@@ -4,6 +4,7 @@
 #include "Cabinet.h"
 #include "NamPlayer.h"
 #include "AutoLevel.h"
+#include "GuitarStage.h"
 #include "Equalizer.h"
 #include "Rigs.h"
 #include "Delay.h"
@@ -110,6 +111,13 @@ public:
     WaveTap waves;
     Tuner tuner;
 
+    // --- The guitar: pickup, cable, volume and tone, in front of whatever it's plugged into ------------------
+    bool guitarOn() const noexcept { return pg.on->load() > 0.5f; }
+    solder::GuitarSpec guitarSpec() const noexcept;
+    int pluggedInto() const;                                  // the slot: the first pedal that's on, or the amp
+    void rememberSetup();                                     // the player's own guitar, cable and interface: how new projects on this computer start
+    void recallSetup();
+
     // --- Quality: the project's own settings, or something lighter ---------------------------------
     int qualityMode() const noexcept { return modes->get(); }
     void setQualityMode (int);                                // for this computer
@@ -143,6 +151,7 @@ private:
     void splitMics(); void joinMics(); solder::CabinetSpec lastBox; std::vector<float> beforeSplit;       // the close microphones as they were before a stereo amp got one per side
     std::array<std::unique_ptr<CircuitSlot>, (size_t) numPedals + 1> slots; int focus = 0;
     std::atomic<float>*pIn, *pOut, *pCab, *pCabLevel, *pLow, *pHigh, *pQuality, *pBypass, *pSplit, *pAuto, *pEq, *pEqLevel; struct EqPointers { std::atomic<float> *type, *on, *freq, *gain, *q, *slope; }; std::array<EqPointers, Equalizer::numBands> pe {}; Equalizer eq;
+    struct { std::atomic<float> *on, *pickup, *volume, *tone, *cable, *mine, *myCable, *input; } pg {}; GuitarStage guitarStage;
     struct DelayPointers { std::atomic<float> *on, *type, *sync, *note, *time, *bpm, *feedback, *mix, *ping, *wow, *low, *high; } pd {}; struct ReverbPointers { std::atomic<float> *on, *type, *decay, *pre, *damp, *low, *high, *width, *mix; } pv {}; StereoDelay delay; std::atomic<double> hostTempo { 0 };
     struct CabPointers { std::atomic<float> *speaker, *count, *width, *height, *depth, *open, *align; struct Mic { std::atomic<float> *type, *x, *y, *dist, *angle; } mic[2]; struct Strip { std::atomic<float> *on, *level, *pan, *solo, *invert; } strip[Cabinet::numStrips];
         std::atomic<float> *rw, *rl, *rh, *floor, *walls, *ceiling, *panels, *thickness, *traps, *diffusers, *cabX, *cabY, *micX, *micY, *micH, *mic3, *stereo; } pc {}; Cabinet::Mix mix() const noexcept;

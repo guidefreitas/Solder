@@ -6,6 +6,7 @@ A guitar amp and pedal simulator that simulates the actual circuits. Every resis
 
 - **Thirty-six amps, drawn part by part** from factory schematics, or owners' and builders' drawings where there is none, and an editor for changing them or drawing your own.
 - **Nine pedals, simulated the same way**: Tube Screamer, SD-1, RAT, Fuzz Face, Klon Centaur, Nobels ODR-Mini 2, Rangemaster, Schaffer Replica and the Boss NS-2 noise gate, plus a starter circuit for building your own.
+- **Guitar and cable.** Pickup, volume, tone and cable are simulated together with the first pedal or amp they're plugged into, so a Fuzz Face cleans up when you turn the guitar down.
 - **Rigs.** Seventeen ready-made ones after famous guitarists, among them Slash, Zakk Wylde and David Gilmour, and your own: amp, pedals, cabinet, mics, room, EQ, delay and reverb under one name, back with a click.
 - **Real circuit simulation in real time.** The whole amp, power supply included, is solved as one system with the methods SPICE uses, and matches ngspice closely (figures below).
 - **Variac.** Dial the mains voltage from 60 to 140 V while you play. Supplies, bias and tube heaters follow, as in the amp.
@@ -90,7 +91,7 @@ The pedals start at about the same loudness as with them switched off, except th
 
 **The noise gate** goes first, before any distortion. Turn Threshold up until the noise between notes just disappears; further up it cuts off the ends of notes. Decay is how slowly it closes. At full Threshold it opens for about 50 mV, and at 8, where it starts, for about 2 mV. It takes about half as much processor time as the Mark IIC+, more than any other pedal.
 
-The electronic bypass switches of the TS-808, SD-1 and NS-2 aren't drawn; the footswitch switches the whole pedal out, like true bypass. The Fuzz Face and Rangemaster drawings include a pickup and the guitar's volume knob, because the way they load the guitar is part of their sound.
+The electronic bypass switches of the TS-808, SD-1 and NS-2 aren't drawn; the footswitch switches the whole pedal out, like true bypass. The Fuzz Face and Rangemaster drawings include a pickup and the guitar's volume knob, because the way they load the guitar is part of their sound. With **Guitar and cable** on (see below), that guitar takes the drawn one's place and the pedal's own Guitar knob is out of use.
 
 ## Install on a Mac
 
@@ -131,7 +132,7 @@ What's different on Windows:
 
 ## Using it
 
-**Rigs** holds complete sounds. **Pedals** is the pedalboard. **Amp** has the panel controls of the loaded amp and live tube readings. The **Circuit** button on the amp and on each pedal opens its schematic (`Cmd-E` goes there and back). The menu at the schematic's top right switches between the amp and the pedals; the Parts page has the same menu. **Parts** and **NAM** are described below. **Rigs**, **Cabinet** and **EQ** have their own sections.
+**Rigs** holds complete sounds. **Guitar** is the pickup, its knobs and the cable. **Pedals** is the pedalboard. **Amp** has the panel controls of the loaded amp and live tube readings. The **Circuit** button on the amp and on each pedal opens its schematic (`Cmd-E` goes there and back). The menu at the schematic's top right switches between the amp and the pedals; the Parts page has the same menu. **Parts** and **NAM** are described below. **Rigs**, **Cabinet** and **EQ** have their own sections.
 
 Editing a circuit:
 
@@ -157,13 +158,29 @@ Command line: `Solder --render in.wav out.wav "AA964" Volume=7 pedal="Tube Screa
 
 ![The Rigs page: the list, and what is in the Slash rig](docs/rigs.png)
 
-A rig is everything between the guitar and the output: pedals, amp with its Variac, cabinet, mics, room, EQ, delay and reverb, and a NAM model if one is loaded. Click one and it loads, with a short fade in between. The input and output levels, the oversampling and the quality stay as they are, because they belong to your guitar and your computer.
+A rig is everything between the guitar and the output: pedals, amp with its Variac, cabinet, mics, room, EQ, delay and reverb, and a NAM model if one is loaded. Click one and it loads, with a short fade in between. The input and output levels, the oversampling and the quality stay as they are, because they belong to your guitar and your computer. So do the switch on the Guitar page and what it knows about your own guitar.
 
 - Search looks at names, players, amps, pedals and notes. The buttons below it show your favorites, one group (Clean, Crunch, High gain, Lead) or only your own rigs. `<` and `>` at the top step through what the list shows.
 - **Save as new rig** keeps the sound you hear. **Save** updates a rig of your own, and **Go back** returns to the sound from before the last rig, unsaved changes included. `Cmd-R` opens the page, and `Cmd-S` saves the rig while you're on it.
 - Your rigs are files in `Documents/Solder Rigs`. Each holds everything it needs, impulse responses and edited circuits too, so you can pass it on: drop it on the window to open it.
 
 The ready-made rigs follow published gear lists and settings where there are any. Each one says what it is based on, and **Where this differs from the real rig** lists what Solder replaces, leaves out or guesses. They are all set to the same loudness with the built-in riff. They were not matched to the recordings, and the players and makers named have nothing to do with Solder.
+
+## Guitar and cable
+
+![The Guitar page: a single coil played as a humbucker on a longer cable](docs/guitar.png)
+
+A pickup is a coil that resonates with the cable's capacitance, and the volume and tone knobs, the cable and whatever it's plugged into all change that. The Guitar page puts this in front of the first pedal that's on, or of the amp. It is off until you switch it on, and older projects sound as they did.
+
+- **The guitar in your hands:** choose your pickup, the length of your cable and the interface's input. They have colored the signal once already, and Solder takes that out first. With the same guitar and cable on both sides the signal passes unchanged. **Use this for new projects** remembers it on this computer.
+- **The guitar you hear:** pickup (single coil, P-90, vintage or high output humbucker), cable from 0.5 to 20 m, **Volume** and **Tone**. All can be automated, and are saved in projects and rigs.
+- Leave your own guitar's knobs all the way up and use the ones here. Solder can't tell where your own volume knob is, and calculates as if it were at 10. Turning it down still works as it always did, but the Fuzz Face, for instance, won't feel it the way it feels the knob on the page.
+
+The guitar and the circuit are solved together at every step. With the same guitar drawn into the Fuzz Face's schematic as ordinary parts, the output differs by about -60 dB. Only the first pedal or amp loads the guitar; the pedals after it still don't load each other. The plot shows the guitar into a 1 megohm input.
+
+Resistance and inductance are typical published values. The pickups' losses and how loud they are next to each other are estimates. It changes the electrical part of the sound only: where a pickup sits under the strings, and how many strings' width it covers, stays that of your guitar. A setup that brings back a lot of treble, such as a line input, also raises the hiss.
+
+NAM training leaves it out. On the command line: `guitar=1 guitarPickup=3 guitarVolume=7 guitarTone=8 guitarCable=6 myPickup=0 myCable=5 myInput=0`. `myPickup` counts from 0: single coil, P-90, vintage humbucker, high output humbucker, active. `guitarPickup` is 0 for the same as yours, then 1 to 4 in that order.
 
 ## Processor load and quality
 

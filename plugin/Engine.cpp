@@ -2,14 +2,15 @@
 
 using namespace solder;
 
-std::shared_ptr<Runner> Runner::create (const Schematic& s, double hostRate, const SimQuality& q, std::vector<Diagnostic>& d, double mains)
+std::shared_ptr<Runner> Runner::create (const Schematic& drawing, double hostRate, const SimQuality& q, std::vector<Diagnostic>& d, double mains)
 {
+    const Schematic s = q.guitar ? plugIn (drawing) : drawing;
     const int full = AmpEngine::factorFor (q.oversampling, hostRate); int factor = full, reduce = 0;
     for (int i = 0; i < juce::jmin (q.halvings, AmpEngine::maxHalvings (q.oversampling, hostRate)); ++i) { if (factor > 1) factor /= 2; else ++reduce; }
     auto c = SplitCircuit::build (s, q.split, d);
     if (c == nullptr) return nullptr;
     auto r = std::make_shared<Runner>();
-    r->factor = factor;
+    r->factor = factor; r->guitar = q.guitar;
     r->hostRate = hostRate; r->rate = hostRate * factor / (1 << reduce);
     r->fullScale = c->outputFullScale(); r->stereo = c->stereo(); const int channels = r->stereo ? 2 : 1;
     c->prepare (r->rate); c->setMains (mains);
@@ -65,12 +66,13 @@ void Runner::takeOver (Runner& o) noexcept
 {
     if (o.slots.size() != slots.size() || o.nodeVolts.size() != nodeVolts.size() || o.tubes.size() != tubes.size()) return;
     smooth = o.smooth; for (size_t i = 0; i < slots.size(); ++i) setSlot (i);
+    if (guitar && o.guitar) { pickup.takeOver (o.pickup); pickupVersion = -1; plugged = o.plugged; circuit->setSourceOhms (plugged * pickup.ohms()); }
     circuit->applyControls(); circuit->takeOver (*o.circuit);
     for (size_t i = 0; i < nodeVolts.size(); ++i) nodeVolts[i].store (o.nodeVolts[i].load (std::memory_order_relaxed), std::memory_order_relaxed);
     for (size_t i = 0; i < tubes.size(); ++i) { auto &t = *tubes[i], &q = *o.tubes[i]; t.volts = q.volts.load(); t.amps = q.amps.load(); t.screen = q.screen.load(); t.watts = q.watts.load(); }
 }
 
-void Runner::process (const float* in, float* out, float* right, int n, const std::array<std::atomic<float>, 16>& knobs, double volts, ScopeBuffer* scope, int probe) noexcept
+void Runner::process (const float* in, float* out, float* right, int n, const std::array<std::atomic<float>, 16>& knobs, double volts, ScopeBuffer* scope, int probe, const GuitarPlug& plug) noexcept
 {
     const float maxStep = (float) (64.0 / (hostRate * 0.05));          // full sweep in 50 ms
     while (n > 0)
@@ -83,13 +85,26 @@ void Runner::process (const float* in, float* out, float* right, int n, const st
             smooth[i] = slots[i].isSwitch ? target : smooth[i] + juce::jlimit (-maxStep, maxStep, target - smooth[i]);
             setSlot (i);
         }
+        if (guitar)
+        {
+            if (plugged == 0 && plug.here) { pickup.reset(); pickupVersion = -1; }
+            plugged = juce::jlimit (0.0, 1.0, plugged + (plug.here ? m : -m) / (hostRate * 0.006)); if (pickupVersion != plug.version) { pickupVersion = plug.version; pickup.set (plug.spec, rate); }
+            circuit->setSourceOhms (plugged * pickup.ohms());
+        }
         circuit->applyControls();
 
         const size_t channels = stereo ? 2 : 1; double* x = buf.getWritePointer (0); double* y = stereo ? buf.getWritePointer (1) : nullptr;
         const double k = 1.0 / fullScale; int steps = 0;
         auto step = [&] (double volt, double* o)
         {
-            o[0] = circuit->process (volt) * k; if (stereo) o[1] = circuit->right() * k;
+            if (plugged > 0)
+            {
+                // The circuit and the guitar in one step: the guitar's resistance is part of the circuit's matrix, and what the circuit draws goes back into the guitar
+                const double usual = volt / pickupLoad, e = volt + plugged * (pickup.open (0) + pickup.ohms() * usual);
+                o[0] = circuit->process (e) * k; const double amps = circuit->inputAmps (e); pickup.close (juce::jlimit (-0.1, 0.1, std::isfinite (amps) ? amps : 0.0) - usual);
+            }
+            else o[0] = circuit->process (volt) * k;
+            if (stereo) o[1] = circuit->right() * k;
             if (scope != nullptr && probe > 0 && steps++ % factor == 0) for (int q = juce::roundToInt (hostRate * factor / rate); --q >= 0;) scope->push ((float) circuit->probe (probe));       // the scope runs at the host's rate
             if (++tapCount >= 41)                                            // node meters: averaged over about 0.35 s
             {
@@ -189,7 +204,7 @@ void AmpEngine::setQuality (const SimQuality& q)
 {
     const juce::ScopedLock sl (lock);
     if (q == wanted) return;
-    const bool onlySplit = q.oversampling == wanted.oversampling && q.halvings == wanted.halvings; wanted = q;
+    const bool onlySplit = q.oversampling == wanted.oversampling && q.halvings == wanted.halvings && q.guitar == wanted.guitar; wanted = q;
     if (! onlySplit || solder::canSplit (schematic)) request();
 }
 
@@ -300,8 +315,8 @@ bool AmpEngine::process (const float* in, float* out, int n, double volts, float
         const int m = juce::jmin (n, (int) fadeBuf.size(), prev != nullptr ? juce::jmax (1, fadeLen - fadePos) : n);
         if (prev != nullptr)
         {
-            prev->process (in, fadeBuf.data(), right != nullptr ? fadeRight.data() : nullptr, m, knobs, volts, nullptr, 0);
-            cur->process (in, out, right, m, knobs, volts, &scope, node);
+            prev->process (in, fadeBuf.data(), right != nullptr ? fadeRight.data() : nullptr, m, knobs, volts, nullptr, 0, plug);
+            cur->process (in, out, right, m, knobs, volts, &scope, node, plug);
             for (int i = 0; i < m; ++i)
             {
                 const float g = juce::jlimit (0.0f, 1.0f, (float) (fadePos - settle) / (float) (fadeLen - settle));
@@ -310,7 +325,7 @@ bool AmpEngine::process (const float* in, float* out, int n, double volts, float
             }
             if (fadePos >= fadeLen) { prev->stage = Runner::retired; prev = nullptr; }
         }
-        else cur->process (in, out, right, m, knobs, volts, &scope, node);
+        else cur->process (in, out, right, m, knobs, volts, &scope, node, plug);
         in += m; out += m; n -= m; if (right != nullptr) right += m;
     }
     const double el = juce::Time::highResolutionTicksToSeconds (juce::Time::getHighResolutionTicks() - t0);
