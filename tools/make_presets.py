@@ -1451,3 +1451,95 @@ both_halves(s,120,74,('V20','V21'),'296','40',('D2','D3'),0); s.wire((134,74),(1
 s.wire((8,100),(36,100)); shunt(s,32,100,('C','C47','100u')); s.part('D','D4',38,100,model='1N4007'); s.wire((40,100),(42,100)); s.R('R67',44,100,'100'); s.wire((46,100),(50,100),(50,102)); s.part('VAC','V22',50,104,value='50',rs='20',freq='60'); s.wire((50,106),(50,108)); s.gnd(50,108)
 for x,p,v,f,k,n in ((8,'TR2','3.5','R68',full,'S4C'),(20,'TR3','1.45','R69',low,'S4D')): s.wire((x,100),(x,102)); s.part('POT',p,x,104,3,True,value='10k',taper='linear',set=v); s.wire((x,106),(x,108)); s.R(f,x,110,'15k',1); s.wire((x,112),(x,113)); s.gnd(x,113); s.wire((x+2,104),(x+3,104)); sw(s,n,x+5,104,k); s.wire((x+7,104),(x+8,104)); s.net(x+8,104,'BIAS',1)
 s.save("38 Two-Rock Signature 83.solder",OUT)
+
+# ---------------------------------------------------------------- Marshall JMP-1
+def jmp1():
+    s=S('Marshall JMP-1','''Marshall's MIDI rack preamp of 1992, two ECC83s and a dozen op-amps under digital control. Channel: 1 Clean 1, 2 Clean 2, 3 OD 1, 4 OD 2. The clean channels go through one tube, the overdrive channels clip an op-amp and diodes in front of the other. Then come active tone controls, flat at 5.
+
+There is no power amp in it, and none is drawn: this is the left master output straight into the cabinet, as through a power amp without a sound of its own. The preamp's speaker emulation isn't drawn, since the Cabinet page does that job.
+
+The display of the real one counts Gain and Volume to 20, so halve its numbers. For tone, 5 is 0, 0 is -6 and 10 is +6. Output is the master knob. Marshall's factory patch "800's" is where the knobs start: OD 1, Gain 15, Volume 16, Bass +6, Middle 0, Treble +3, Presence +3.
+
+Component values are from Marshall's drawings JMP1-61-04, issue 10 (December 2001). The steps of the gain, volume and tone chips (TC9176, TC9170) are from Toshiba's data sheets; here they turn smoothly.
+
+Simplified: the 10 dB and 2 dB halves of each volume chip are one control. The chips and transistors that switch channels are plain switches. Bass shift turns both of its transistors together on the drawing, which would take bass off the clean channels; the handbook says it adds body there, so on those it works the other way round here. Op-amps that never come near their limits are simulated without them. Left out: effects loop, right output, headphones, emulated outputs, MIDI.
+
+Not on the drawings, so estimated: the high voltage. An owner measured 160 V, which fits the 350 V capacitors in front of 53k. Also estimated: transformer resistance and the data of the M5201 op-amps. Not compared with a real JMP-1.''',2)
+    AMP=dict(vcc='15',vee='-15'); easy=dict(limits='never reached',**AMP); ch=dict(knob='Channel',order=1,steps='4',pos='3'); shift=dict(knob='Bass shift',order=9,set='open')
+    clean=dict(on='open',**{'from':'3'},**ch); od=dict(**{'from':'3'},**ch)
+    def sw(n,x,y,turn=0,**k): s.part('SW',n,x,y,turn,**k)
+    def ic(n,x,y,model='TL072',**k):
+        """op-amp with + at (x-3,y+1) and - at (x-3,y-1)"""
+        s.part('OPAMP',n,x,y,2,True,model=model,**k)
+    def follow(x,y): s.wire((x-3,y-1),(x-3,y-4),(x+4,y-4),(x+4,y)); s.wire((x+3,y),(x+4,y))
+    def invert(x,y,r,c=None):
+        """feedback parts over an op-amp whose + input is grounded"""
+        s.wire((x-3,y-1),(x-3,y-5)); s.wire((x-3,y-5),(x-2,y-5)); s.R(r[0],x,y-5,r[1]); s.wire((x+2,y-5),(x+4,y-5),(x+4,y)); s.wire((x+3,y),(x+4,y)); s.wire((x-3,y+1),(x-3,y+3)); s.gnd(x-3,y+3)
+        if c: s.wire((x-3,y-5),(x-3,y-9),(x-2,y-9)); s.C(c[0],x,y-9,c[1]); s.wire((x+2,y-9),(x+4,y-9),(x+4,y-5))
+    def feedback(x,y,minus,switch,r,c,out):
+        """one of the two feedback networks of a switching op-amp, between its - input and its output. The leg to ground hangs on (x+7,y)"""
+        s.net(x,y,minus,3); s.wire((x,y),(x+1,y)); sw(switch[0],x+3,y,**switch[1]); s.wire((x+5,y),(x+14,y)); par(s,x+18,y,-4,('R',*r),('C',*c)); s.wire((x+22,y),(x+24,y)); s.net(x+24,y,out,1)
+    # input stage: one op-amp chip with two inputs, each with its own gain
+    s.part('IN','J1',4,20,rs='1k'); x=row(s,6,20,('R','R187','10k')); s.wire((x,20),(x+2,20)); down(s,x+1,20,'C','C120','100p'); x=row(s,x+2,20,('C','C121','0.1u')); s.wire((x,20),(x+5,20)); down(s,x+2,20,'R','R188','1M')
+    u=x+8; ic('IC34',u,19,'4558',**AMP); s.wire((u-3,18),(u-3,15)); s.net(u-3,15,'M1'); s.wire((u+3,19),(u+8,19)); s.net(u+5,16,'D1'); s.wire((u+5,16),(u+5,19)); x=row(s,u+8,19,('C','C89','10u')); s.wire((x,19),(x+2,19),(x+2,21))
+    volume(s,'IC24B',x+2,23,'14k',mid='10',knob='Gain',order=2,set=7.5); s.wire((x+4,23),(x+7,23)); s.net(x+7,23,'DRIVE',1)
+    X=58; feedback(X,20,'M1',('IC34A',od),('R190','82k'),('C122','470p'),'D1'); k=X+7
+    s.wire((k,20),(k,22)); s.R('R189',k,24,'15k',1); s.wire((k,26),(k,28)); down(s,k,28,'C','C119','0.022u'); s.wire((k,28),(k+5,28),(k+5,30)); s.C('C116',k+5,32,'0.068u',1); s.wire((k+5,34),(k+5,35)); down(s,k+5,35,'R','R183','220k'); s.wire((k+5,35),(k+10,35),(k+10,36)); sw('TR14',k+10,38,1,**shift); s.wire((k+10,40),(k+10,42)); s.gnd(k+10,42)
+    X=92; feedback(X,20,'M1',('IC34B',clean),('R191','56k'),('C123','100p'),'D1'); k=X+7
+    s.wire((k,20),(k,22)); s.R('R192',k,24,'27k',1); s.wire((k,26),(k,30)); s.wire((k+5,20),(k+5,21)); s.R('R193',k+5,23,'15k',1); sw('TR15',k+5,27,1,**{'from':'2'},**ch); s.wire((k+5,29),(k+5,30),(k,30)); down(s,k,30,'C','C124','0.033u')
+    def stack(A,y,n,v,foot,joined=None):
+        """the passive tone network both tubes use, from (A,y). n, v: treble cap, slope resistor, bass cap, resistor behind it, mid cap, bass resistor. The sum of treble and bass is at (A+14,y+5)"""
+        s.wire((A,y),(A+1,y)); s.C(n[0],A+3,y,v[0]); s.wire((A,y),(A,y+2)); s.R(n[1],A,y+4,v[1],1); s.wire((A,y+6),(A,y+12)); s.wire((A,y+10),(A+1,y+10)); s.C(n[2],A+3,y+10,v[2]); s.wire((A+5,y+10),(A+7,y+10)); s.R(n[3],A+9,y+10,v[3]); s.wire((A+11,y+10),(A+14,y+10))
+        s.C(n[4],A,y+14,v[4],1); s.wire((A,y+16),(A,y+20)); s.wire((A+6,y+10),(A+6,y+12)); s.R(n[5],A+6,y+14,v[5],1); s.wire((A+6,y+16),(A+6,y+20)); s.wire((A,y+20),(A+6,y+20)); s.wire((A+14,y),(A+14,y+10))
+        foot(A+6,y+20)
+    # clean channels
+    s.dy=36; s.net(3,20,'DRIVE',3); s.wire((3,20),(4,20)); x=row(s,4,20,('C','C64','0.22u'),('R','R123','1k')); s.wire((x,20),(x+5,20)); down(s,x+2,20,'R','R65','680k'); t=x+8
+    stage(s,t,20,'VB1A','HT',('R63','100k'),None); s.wire((t,23),(t,24)); s.R('R223',t,26,'1.5k',1); s.wire((t,28),(t,29),(t+4,29)); shunt(s,t,29,('R','R66','1.5k'),('C','C27','2.2u')); s.wire((t,16),(t+9,16)); A=t+9
+    def foot(X,Y):
+        s.wire((X,Y-9),(X+5,Y-9)); s.R('R76',X+5,Y-7,'22k',1); sw('TR4',X+5,Y-3,1,**(shift|dict(set='closed',on='open'))); s.wire((X+5,Y-1),(X+5,Y),(X,Y)); down(s,X,Y,'R','R75','6.8k')
+    stack(A,16,('C35','R81','C34','R78','C33','R77'),('220p','100k','0.1u','82k','0.047u','82k'),foot); s.wire((A+5,16),(A+6,16)); par(s,A+10,16,-4,('R','R80','220k'),('R','R79','330k'))
+    s.wire((A+14,21),(A+16,21)); par(s,A+20,21,-4,('R','R101','680k'),('C','C56','100p')); s.wire((A+24,21),(A+30,21)); down(s,A+27,21,'R','R84','1M'); t=A+33; stage(s,t,21,'VB1B','HT',('R82','100k'),(('R','R83','2.7k'),('C','C36','2.2u')))
+    s.wire((t,17),(t+6,17)); x=row(s,t+6,17,('C','C52','0.047u')); s.wire((x,17),(x+3,17)); s.wire((x+3,17),(x+3,19)); s.R('R94',x+3,21,'680k',1); s.wire((x+3,23),(x+3,24)); down(s,x+3,24,'R','R93','82k'); s.wire((x+3,24),(x+7,24)); s.net(x+7,24,'CLEAN',1)
+    # overdrive channels: an op-amp with a gain of 196 clips, then diodes, then the tube
+    s.dy=80; s.net(3,20,'DRIVE',3); s.wire((3,20),(3,21),(6,21)); ic('IC19A',9,20,**easy); follow(9,20); x=row(s,13,20,('C','C84','0.047u')); s.wire((x,20),(x+4,20)); down(s,x+2,20,'R','R141','68k'); x=row(s,x+4,20,('R','R143','5.1k')); s.wire((x,20),(x+3,20)); u=x+6; ic('IC19B',u,21,**AMP); invert(u,21,('R142','1M'),('C85','22p'))
+    s.wire((u+4,21),(u+6,21)); x=row(s,u+6,21,('R','R144','5.6k'),('C','C86','0.22u')); g=x+22; s.wire((x,21),(g-3,21))
+    for i,(n,r) in enumerate((('BR3A',1),('BR3B',3))): X=x+2+5*i; s.wire((X,21),(X,23)); s.part('D',n,X,25,r,model='1N4007',tweak='n=5.4'); s.wire((X,27),(X,28)); s.gnd(X,28)
+    s.wire((x+12,21),(x+12,23)); sw('IC12A',x+12,25,1,**clean); s.wire((x+12,27),(x+12,28)); s.gnd(x+12,28); down(s,x+16,21,'R','R125','1M')
+    s.dy=81; follower(s,g,'VB2A','VB2B','220k','2.2k','100k','HT',('R126','R124','R127')); x=row(s,g+10,22,('C','C51','0.047u')); s.wire((x,22),(x+3,22),(x+3,24)); s.R('R92',x+3,26,'330k',1); s.wire((x+3,28),(x+3,29)); down(s,x+3,29,'R','R91','680k'); s.wire((x+3,29),(x+7,29)); s.net(x+7,29,'OD',1)
+    # OD 1 goes on through a divider, OD 2 through a tone network
+    two=dict(**{'from':'4'},**ch); one=dict(on='open',**two)
+    s.dy=116; s.net(3,16,'OD',3); s.wire((3,16),(5,16)); sw('IC12B0',7,16,**one); s.wire((9,16),(12,16)); s.wire((12,16),(12,18)); s.R('R122',12,20,'680k',1); s.wire((12,22),(12,24)); down(s,12,24,'R','R121','82k'); s.wire((12,24),(16,24)); s.net(16,24,'OD1',1)
+    s.net(25,16,'OD',3); s.wire((25,16),(27,16)); sw('IC12B1',29,16,**two); s.wire((31,16),(36,16))
+    def foot(X,Y): s.wire((X,Y),(X+4,Y)); shunt(s,X,Y,('R','R95','3.9k'),('R','R96','2.2k'))
+    stack(36,16,('C55','R100','C54','R98','C53','R97'),('470p','33k','0.022u','100k','0.022u','36k'),foot); s.wire((41,16),(43,16)); s.R('R99',45,16,'100k'); s.wire((47,16),(50,16)); s.wire((50,21),(55,21),(55,22)); s.R('R119',55,24,'220k',1); s.wire((55,26),(55,28)); down(s,55,28,'R','R120','330k'); s.wire((55,28),(59,28)); s.net(59,28,'OD2',1)
+    for y,n,arms in ((15,'CLEAN',(('IC12C0',clean),)),(19,'OD1',(('IC12C2',od),('IC12C2B',one))),(23,'OD2',(('IC12C3',two),))):
+        s.net(77,y,n,3); x=77
+        for name,k in arms: s.wire((x,y),(x+3,y)); sw(name,x+5,y,**k); x+=7
+        s.wire((x,y),(92,y))
+    s.wire((92,15),(92,23)); s.wire((92,21),(95,21)); ic('IC18',98,20,'4558',**easy); follow(98,20); s.wire((102,20),(105,20)); s.net(105,20,'ATI',1)
+    # active tone controls: each filter's output is added to what goes out (boost) or to what comes in (cut)
+    s.dy=164; s.net(3,20,'ATI',3); s.wire((3,20),(4,20)); x=row(s,4,20,('C','C87','22u'),('R','R150','10k')); s.wire((x,20),(x+6,20)); s.net(x+3,17,'CUT'); s.wire((x+3,17),(x+3,20)); u=x+9; ic('IC22A',u,21,**AMP); invert(u,21,('R152','10k'),('C94','47p'))
+    s.wire((u+4,21),(u+10,21)); s.net(u+7,18,'TONE'); s.wire((u+7,18),(u+7,21)); x=row(s,u+10,21,('R','R151','10k')); s.wire((x,21),(x+6,21)); s.net(x+3,18,'BOOST'); s.wire((x+3,18),(x+3,21)); u=x+9; ic('IC22B',u,22,**AMP); invert(u,22,('R173','10k')); x=row(s,u+4,22,('R','R172','470')); s.wire((x,22),(x+2,22)); s.net(x+2,22,'ATO',1)
+    def control(x,y,cap,r,pot,knob,order,setting):
+        """a filter's output at (x,y), through a capacitor or not, to its control between BOOST (10) and CUT (0)"""
+        x=row(s,x,y,*((('C',*cap),) if cap else ()),('R',*r)); s.wire((x,y),(x+4,y),(x+4,y-1)); s.part('POT',pot,x+4,y-3,value='100k',taper='equalizer',knob=knob,order=order,set=setting); s.wire((x+2,y-3),(x+1,y-3)); s.net(x+1,y-3,'BOOST',3); s.wire((x+6,y-3),(x+7,y-3)); s.net(x+7,y-3,'CUT',1)
+    s.dy=192; s.net(3,20,'TONE',3); s.wire((3,20),(4,20)); x=row(s,4,20,('C','C104','0.22u')); s.wire((x,20),(x+4,20)); down(s,x+2,20,'R','R176','47k'); x=row(s,x+4,20,('R','R175','4.7k')); q=x+1; s.wire((x,20),(x+2,20)); x=row(s,x+2,20,('R','R174','10k')); s.wire((x,20),(x+5,20)); down(s,x+2,20,'C','C102','0.1u'); u=x+8; ic('IC22C',u,19,**easy); follow(u,19)
+    s.wire((q,20),(q,11),(q+3,11)); s.C('C103',q+5,11,'0.22u'); s.wire((q+7,11),(u+4,11),(u+4,15)); s.wire((u+4,19),(u+6,19)); control(u+6,19,('C105','2.2u'),('R177','2.7k'),'IC31B','Bass',4,10)
+    s.dx=70; s.net(3,20,'TONE',3); s.wire((3,20),(4,20)); x=row(s,4,20,('R','R157','10k')); q=x+2; s.wire((x,20),(x+4,20)); down(s,q,20,'C','C96','0.047u'); x=row(s,x+4,20,('C','C95','0.01u')); s.wire((x,20),(x+7,20)); down(s,x+2,20,'R','R155','22k'); u=x+10; ic('IC22D',u,19,**easy)
+    s.wire((u-3,18),(u-3,15)); s.wire((u-3,15),(u-2,15)); s.R('R153',u,15,'10k'); s.wire((u+2,15),(u+4,15),(u+4,19)); s.wire((u+3,19),(u+6,19)); s.wire((u-3,18),(u-5,18),(u-5,22)); down(s,u-5,22,'R','R154','10k'); s.wire((q,20),(q,11),(q+4,11)); s.R('R156',q+6,11,'6.8k'); s.wire((q+8,11),(u+4,11),(u+4,15)); control(u+6,19,None,('R158','6.8k'),'IC31A','Middle',5,5)
+    s.dx,s.dy=0,226; s.net(3,20,'TONE',3); s.wire((3,20),(4,20)); x=row(s,4,20,('C','C106','4700p')); q=x+2; s.wire((x,20),(q+15,20)); s.wire((q+15,20),(q+16,20)); s.R('R163',q+18,20,'10k'); s.wire((q+20,20),(q+23,20)); s.wire((q,20),(q,22)); s.C('C107',q,24,'4700p',1); s.wire((q,26),(q,28)); down(s,q,28,'R','R159','10k'); x=row(s,q,28,('C','C97','4700p')); s.wire((x,28),(x+4,28)); down(s,x+2,28,'R','R160','10k'); x=row(s,x+4,28,('R','R162','10k')); s.wire((x,28),(q+20,28),(q+20,22),(q+23,22)); down(s,x+2,28,'R','R161','10k')
+    u=q+26; ic('IC23A',u,21,**easy); s.wire((u-3,20),(u-3,16)); s.wire((u-3,16),(u-2,16)); s.R('R164',u,16,'10k'); s.wire((u+2,16),(u+4,16),(u+4,21)); s.wire((u+3,21),(u+4,21)); x=row(s,u+4,21,('R','R180','10k')); s.wire((x,21),(x+3,21)); u=x+6; ic('IC23B',u,22,**easy); invert(u,22,('R179','10k')); s.wire((u+4,22),(u+6,22)); control(u+6,22,('C108','1u'),('R178','6.8k'),'IC32B','Presence',7,7.5)
+    s.dx=88; s.net(3,20,'TONE',3); s.wire((3,20),(4,20)); x=row(s,4,20,('C','C98','0.01u')); q=x+1; s.wire((x,20),(x+2,20)); x=row(s,x+2,20,('C','C99','4700p')); s.wire((x,20),(x+5,20)); down(s,x+2,20,'R','R165','10k'); u=x+8; ic('IC23C',u,19,**easy); follow(u,19); s.wire((q,20),(q,11),(q+3,11)); s.R('R182',q+5,11,'10k'); s.wire((q+7,11),(u+4,11),(u+4,15)); s.wire((u+4,19),(u+6,19)); control(u+6,19,('C109','0.22u'),('R181','6.8k'),'IC32A','Treble',6,7.5)
+    # in a second column: volume, another switching op-amp, louder on the overdrive channels
+    s.dx,s.dy=150,0; s.net(3,20,'ATO',3); s.wire((3,20),(4,20)); x=row(s,4,20,('C','C80','0.1u')); s.wire((x,20),(x+5,20)); down(s,x+2,20,'R','R140','100k'); u=x+8; ic('IC17',u,19,'4558',**AMP); s.wire((u-3,18),(u-3,15)); s.net(u-3,15,'M2'); s.wire((u+3,19),(u+8,19)); s.net(u+5,16,'D2'); s.wire((u+5,16),(u+5,19)); x=row(s,u+8,19,('C','C92','10u')); s.wire((x,19),(x+2,19),(x+2,21))
+    volume(s,'IC24A',x+2,23,'14k',mid='10',knob='Volume',order=3,set=8); x=row(s,x+4,23,('C','C111','10u')); s.wire((x,23),(x+3,23)); s.net(x+3,23,'DRY',1)
+    X=56; feedback(X,20,'M2',('IC17A',od),('R137','47k'),('C78','1000p'),'D2'); series(s,X+7,20,('R','R136','10k'),('C','C77','2.2u'))
+    X=90; feedback(X,20,'M2',('IC17B',clean),('R138','33k'),('C79','100p'),'D2'); series(s,X+7,20,('R','R139','15k'),('C','C81','10u'))
+    # mixer with the effects loop turned down, master and output
+    s.dy=36; s.net(3,20,'DRY',3); s.wire((3,20),(8,20)); down(s,6,20,'R','R34','40.9k'); x=row(s,8,20,('R','R169','33k')); s.wire((x,20),(x+4,20)); down(s,x+2,20,'R','IC30B','100k'); x=row(s,x+4,20,('R','R171','33k')); s.wire((x,20),(x+3,20)); u=x+6; ic('IC33A',u,21,**easy); invert(u,21,('R196','47k')); x=row(s,u+4,21,('C','C125','10u')); s.wire((x,21),(x+3,21),(x+3,22)); v=x+3
+    s.part('POT','RV1',v,24,3,True,value='10k',taper='linear',knob='Output',order=8,set=7); s.wire((v,26),(v,29)); s.gnd(v,29); s.wire((v+2,24),(v+7,24)); down(s,v+5,24,'R','R29','12.7k'); x=row(s,v+7,24,('R','R23','10k')); s.wire((x,24),(x+4,24)); u=x+7; ic('IC2A',u,23,'LM741',**AMP)
+    s.wire((u-3,22),(u-3,18)); s.wire((u-3,18),(u-2,18)); s.R('R22',u,18,'10k'); s.wire((u+2,18),(u+4,18),(u+4,23)); s.wire((u-3,18),(u-3,14),(u-2,14)); s.C('C9',u,14,'470p'); s.wire((u+2,14),(u+4,14),(u+4,18)); s.wire((u+3,23),(u+4,23)); s.wire((u-3,22),(u-5,22),(u-5,26)); down(s,u-5,26,'R','R21','4.7k'); x=row(s,u+4,23,('C','C8','10u')); s.wire((x,23),(x+4,23)); down(s,x+2,23,'R','R20','1M'); x=row(s,x+4,23,('R','R19','470')); s.wire((x,23),(x+4,23)); s.part('OUT','OUT1',x+6,23,fs='10')
+    # high voltage
+    s.dy=76; e=rectifier(s,20,28,'194','400',(('D4',dict(model='Silicon'),None,None),),name='TX1'); x=rail(s,e,34,(None,'C15','10u','RAW'),(('R','R37','5.6k'),'C14','10u','B'),(('R','R64','47k'),'C57','10u','HT'))
+    s.save('39 Marshall JMP-1.solder',OUT)
+jmp1()

@@ -387,7 +387,7 @@ std::unique_ptr<Circuit> Circuit::build (const Schematic& sch, std::vector<Diagn
                 const double r = val ("value", 1, 1e9), mid = val ("mid", 0.5, 99.5) / 100, set = val ("set", 0, 10) / 10, order = val ("order", -1000, 1000);
                 if (bad) break;
                 const auto tp = p.get ("taper");
-                const int taper = tp == "linear" ? 0 : (tp == "audio" ? 1 : 2);
+                const int taper = tp == "linear" ? 0 : (tp == "audio" ? 1 : (tp == "equalizer" ? 3 : 2));
                 c.controlInfos.push_back ({ p.name, p.get ("knob"), set, order, false });
                 const int ctl = (int) c.controlInfos.size() - 1;
                 if (p.params.count ("passed")) { R (nt[0], nt[1], 1); break; }
@@ -513,6 +513,12 @@ std::unique_ptr<Circuit> Circuit::build (const Schematic& sch, std::vector<Diagn
                 const double vcc = val ("vcc", -100, 100), vee = val ("vee", -100, 100), swing = (vcc - vee) / 2 - m.get ("drop"), rout = std::max (0.1, m.get ("rout")), sag = val ("sag", 0, 1e4), cap = val ("cap", 1e-6, 1);
                 if (bad) break;
                 if (swing < 0.1) { error (p, "The rails are too close together: the output has no room to move."); break; }
+                if (p.get ("limits") == "never reached")
+                {
+                    R (nt[2], 0, rout); c.gains.push_back ({ nt[2], nt[0], nt[1], m.get ("gain") / rout });
+                    if (vcc + vee != 0) c.sources.push_back ({ nt[2], 0, Src::DC, (vcc + vee) / 2 / rout, 0, 0, p.name });
+                    break;
+                }
                 c.hasOpAmp = true; Device d (Dev::OpAmp, port (nt[0], nt[1])); port (nt[2], 0);
                 d.part = p.name; d.k[0] = 2 * pi * m.get ("gbw") / m.get ("slew"); d.k[1] = m.get ("slew"); d.k[2] = 2 * pi * m.get ("gbw") / m.get ("gain"); d.k[3] = (vcc + vee) / 2; d.k[4] = swing; d.k[5] = 1 / rout;
                 d.k[6] = sag; d.k[7] = cap; d.k[8] = vcc; d.k[9] = vee; d.k[10] = m.get ("drop"); d.follows = p.get ("mains") == "follows"; d.rail[0] = vcc; d.rail[1] = vee;
@@ -631,7 +637,8 @@ double Circuit::varConductance (const VarR& r) const
     if (r.role == 2) return ((x > r.threshold) != r.invert) ? 1.0 / r.r : 1.0 / r.offR;
     if (r.role == 3) return (int) std::lround (x * r.last) == r.contact ? 1.0 / r.r : 1.0 / r.offR;
     double w = x;                                      // fraction of the track below the wiper
-    if (r.taper != 0 && std::abs (r.mid - 0.5) > 1e-3)
+    if (r.taper == 3) w = equalizerTaper (x);
+    else if (r.taper != 0 && std::abs (r.mid - 0.5) > 1e-3)
     {
         const double m = std::min (r.mid, 1 - r.mid), b = (1 - m) * (1 - m) / (m * m);   // exponential through (0.5, mid)
         w = r.taper == 1 ? (std::pow (b, x) - 1) / (b - 1) : 1 - (std::pow (b, 1 - x) - 1) / (b - 1);
@@ -677,6 +684,7 @@ void Circuit::buildMatrices (double step, double th)
     auto stamp = [&] (int a, int b, double g) { if (a) at (a-1, a-1) += g; if (b) at (b-1, b-1) += g; if (a && b) { at (a-1, b-1) -= g; at (b-1, a-1) -= g; } };
     for (int i = 0; i < nTotal - 1; ++i) at (i, i) += 1e-12;
     for (auto& c : conds) stamp (c.a, c.b, c.g);
+    for (auto& q : gains) if (q.out) { if (q.plus) at (q.out-1, q.plus-1) -= q.g; if (q.minus) at (q.out-1, q.minus-1) += q.g; }
     alpha.assign ((size_t) ns, 0); beta.assign ((size_t) ns, 0);
     for (int i = 0; i < ns; ++i)
     {

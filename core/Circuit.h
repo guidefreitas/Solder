@@ -108,6 +108,7 @@ private:
     enum class Src { DC, AC, In, Spring, Bucket, Cone };
     struct Source { int a, b; Src kind; double amp; double freq; int index; std::string part; bool follows = false; };  // Norton current amp*x injected into a, out of b
     struct Cond   { int a, b; double g; };
+    struct Gain   { int out, plus, minus; double g; };           // an op-amp without limits: g times its input voltage, as a current into its output resistance
     struct Winding{ int a, b, core; double n, r; };
     struct Spring { int senseA, senseB; double senseR, decay, gain; SpringTank dsp; double out = 0; };
     struct Bucket { int in, control, ref; BucketClock clock; double bias, limit; BucketBrigade dsp; double out = 0; };
@@ -133,6 +134,7 @@ private:
     std::vector<VarR> vars;
     std::vector<Source> sources;
     std::vector<Cond> conds;
+    std::vector<Gain> gains;
     std::vector<Winding> windings;
     std::vector<Spring> springs;
     std::vector<Bucket> buckets;

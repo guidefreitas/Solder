@@ -4,7 +4,7 @@ A guitar amp and pedal simulator that simulates the actual circuits. Every resis
 
 ![The amp page with panel controls, live tube readings and the input/output scope](docs/amp.png)
 
-- **Thirty-seven amps, drawn part by part** from factory schematics, or owners' and builders' drawings where there is none, and an editor for changing them or drawing your own.
+- **Thirty-eight amps, drawn part by part** from factory schematics, or owners' and builders' drawings where there is none, and an editor for changing them or drawing your own.
 - **Well-known mods, one click each**, such as the one-wire cascade on a Bassman or R9 in a 5150. Hear before and after, and see on the schematic what changed.
 - **Nine pedals, simulated the same way**: Tube Screamer, SD-1, RAT, Fuzz Face, Klon Centaur, Nobels ODR-Mini 2, Rangemaster, Schaffer Replica and the Boss NS-2 noise gate, plus a starter circuit for building your own.
 - **Guitar and cable.** Pickup, volume, tone and cable are simulated together with the first pedal or amp they're plugged into, so a Fuzz Face cleans up when you turn the guitar down.
@@ -65,6 +65,7 @@ A guitar amp and pedal simulator that simulates the actual circuits. Every resis
 | Friedman BE-100 | An amp builders' drawing of the "BE-100 v2" (Equinox and Patrice Frey, revision 1.5, 2014). Friedman publishes no schematic |
 | Supro Thunderbolt S6420 (1966) | C. J. Poulos's tracing of a real amp, 2004, with voltages, checked against two later redrawings |
 | Two-Rock Signature '83 (John Mayer's 50 W Custom Reverb) | [The Tone Geek's](https://www.thetonegeek.com/single-post/inside-john-mayer-s-two-rock-signature-83-decrypting-the-censored-2004-gut-shots-with-physics-for) netlist, revision 3.1: owners' tracings of sister amps plus values deduced from photos and a commercial plugin |
+| Marshall JMP-1 (the preamp on its own, no power amp) | [Marshall JMP1-61-04, issue 10](https://www.drtube.com/schematics/marshall/jmp1-61-04.pdf) (2001) |
 
 Each amp's notes list what isn't on the drawings and had to be estimated.
 
@@ -72,7 +73,7 @@ Each amp's notes list what isn't on the drawings and had to be estimated.
 
 **Mods** on the Amp page lists the changes players and technicians are known for making to that amp, each with what it does, the parts it changes and a link to where it was described. Switch one on and it is made in the circuit itself: the schematic moves there, and marks what is new, what a part's value was and which parts or wires are gone. Several can be in at once, and one that changes the same part as another takes its place. **Before** and **After** compare the sound with and without all of them, with the knobs and your own changes left alone. Undo works as for any other edit, and saved amps, rigs and projects keep the mods.
 
-There are mods for all the amps except the starter amp, the Ampeg SVT and the Roland JC-120. Not every source is about exactly that amp: where a mod was described for a relative with the same stage, its source line says so. None has been compared with a modded amp. They are in [`mods/mods.txt`](mods/mods.txt), a text file; [`core/Mods.h`](core/Mods.h) explains the format. `solder_mod_tests` puts every mod in its amp and checks that it can be heard (the slower tremolos and the Blues Junior's cooler bias aside), that no tube is overloaded by it, and that taking it out gives the amp back. `solder_mod_tests tell` prints what each one does to the wiring and the level.
+There are mods for all the amps except the starter amp, the Ampeg SVT, the Roland JC-120 and the Marshall JMP-1. Not every source is about exactly that amp: where a mod was described for a relative with the same stage, its source line says so. None has been compared with a modded amp. They are in [`mods/mods.txt`](mods/mods.txt), a text file; [`core/Mods.h`](core/Mods.h) explains the format. `solder_mod_tests` puts every mod in its amp and checks that it can be heard (the slower tremolos and the Blues Junior's cooler bias aside), that no tube is overloaded by it, and that taking it out gives the amp back. `solder_mod_tests tell` prints what each one does to the wiring and the level.
 
 ## Pedals
 
@@ -380,6 +381,7 @@ The 5150 has no such place, so it is cut at a resistor (`split R7 R61`) and the 
 - Silver Jubilee, Supergroup and Model T against ngspice at 96 kHz: 0.005 to 0.05 % RMS error. Model T: within 5.4 % of Sunn's printed voltages at all 15 points.
 - Super Reverb: supplies and bias within 2 % of Fender's printed voltages, preamp and phase inverter plates within 10 %. AC15: supplies within 4 %, the other stages checked within 18 %. Thunderbolt: supplies within 2 %, except the first stage's, 14 % high. The BE-100's drawing has no voltages, so its supply and bias are set to what owners report (about 470 V and 35 mA per output tube).
 - Two-Rock Signature '83 against ngspice at 96 kHz: 0.005 to 0.033 % RMS error, clean, lead and 35 W. The main supplies are within 2 % of those an owner measured in a sister amp, the mixer's within 8 %, and the plates within 5 % of the netlist it is drawn after. Its tone controls and switches follow that netlist within 0.4 dB from 50 Hz to 6.4 kHz, after taking out a constant 1 dB.
+- JMP-1 against ngspice at 96 kHz: 0.03 to 0.08 % RMS error on its four channels, with every op-amp's full model on the ngspice side.
 - Pedals against ngspice at 96 kHz: 0.05 to 0.2 % RMS error, and 0.6 to 0.7 % for the RAT and Fuzz Face at full distortion. The Klon, ODR-Mini 2, Rangemaster and Schaffer: 0.004 to 0.3 %, and 1.5 % for the Schaffer with its limiter working hard. The NS-2: 0.3 % open, and 0.9 % while it is only partly open.
 - Rangemaster bias: collector at -6.8 V, where the published target is about -7 V.
 - Fuzz Face bias: Q1 at -0.6 V and Q2 at -4.9 V, where the published targets are -0.5 to -0.7 V and about -4.5 V.
@@ -397,6 +399,7 @@ Known limits:
 - The NS-2 is drawn without its Send and Return loop, Mute mode and lights. How sharply its zener diode limits the listening circuit is an estimate.
 - The Express is one of several circuits in circulation, and Trainwreck changed values from amp to amp. The Ecstasy joins two owners' drawings. The VH4 has one set of tone controls instead of four identical ones, EL34s instead of KT77s, and one larger supply capacitor (C40), without which it howls with channel 4's Gain and Volume on 10. The Dumble's internal trimmer settings are a guess.
 - The Two-Rock follows one author's reconstruction. No measurements of number 83 itself are published, and the author checked only the clean 50 W channel, against a commercial plugin. That netlist's 6L6GC has about twice the data sheet's transconductance (11 mS at 47 mA); Solder keeps its own 6L6GC, so its power amp has less gain and less feedback than the author's simulation.
+- The JMP-1 is only the preamp, played straight into the cabinet. Marshall's drawing gives no high voltage, so its transformer is set to 160 V, one owner's figure. The volume chips are drawn as potentiometers with the steps of their data sheets smoothed out, and the M5201 op-amps as 4558s. As drawn, Bass shift would take bass away from the clean channels, while Marshall's handbook says it adds it; the preset follows the handbook. The MIDI, effects loop and speaker-emulated outputs are left out.
 - The JC-120's power amps are simplified and how far their rails sag is an estimate. How its delay chip's clock follows the control voltage is calculated from the clock chip's timing parts, not measured.
 - Published winding resistances were found for the 50 W Marshalls, the JTM45, the Deluxe Reverb and the Twin Reverb's high-voltage winding. The other amps' are scaled from those by the current they deliver, so how much they sag is an estimate. The heaters' response to the Variac follows textbook figures for oxide cathodes; its time constant (6 s) and the power tubes' emission limit are estimates.
 - Pedals don't load each other or see the amp's input impedance, except where a drawing includes the load.

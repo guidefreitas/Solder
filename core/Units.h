@@ -101,4 +101,13 @@ inline std::string formatValue (double v, int sig = 3)
     return "0";
 }
 
+/** Where the wiper is on a pot made for equalizers, 0..1: nearly all of the resistance is around the middle, so that the boost or cut
+    grows evenly. These are the 13 steps of Toshiba's TC9170 data sheet, in % of its 100k, with straight lines between them. */
+inline double equalizerTaper (double x)
+{
+    static constexpr double steps[] = { 0, 0.7, 1.6, 3.2, 6.1, 13.8, 50, 86.2, 93.9, 96.8, 98.4, 99.3, 100 };
+    const double at = (x < 0 ? 0 : (x > 1 ? 1 : x)) * 12; const int i = at >= 12 ? 11 : (int) at;
+    return (steps[i] + (at - i) * (steps[i + 1] - steps[i])) / 100;
+}
+
 } // namespace solder
