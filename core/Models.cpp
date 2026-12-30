@@ -78,6 +78,8 @@ const std::vector<DeviceModel>& modelLibrary()
         { "2N5457",  ModelKind::JFET, "N-channel, Vp -1.8 V",    { {"beta",1.1e-3},{"vto",-1.8},{"lambda",0.01} } },
         { "2SK184",  ModelKind::JFET, "N-channel, Vp -0.6 V, low noise", { {"beta",1.1e-2},{"vto",-0.6},{"lambda",0.006} } },
         { "J113",    ModelKind::JFET, "N-channel, Vp -1.5 V",    { {"beta",9.0e-3},{"vto",-1.5},{"lambda",0.02} } },
+        // A MOSFET is the same square law with a positive cutoff. Data sheet: 4.9 S at 4.8 A, turn-on 2 to 4 V
+        { "IRF840",  ModelKind::JFET, "Power MOSFET, N-channel, turns on at 3 V", { {"beta",1.25},{"vto",3.0},{"lambda",0.002} } },
         // Op-amps: open-loop gain, gain-bandwidth, slew rate (V/s), how close the output gets to the rails. Datasheet typicals.
         { "TL072",   ModelKind::OpAmp, "JFET input, fast and clean",               { {"gain",2.0e5},{"gbw",3.0e6},{"slew",13.0e6},{"drop",1.5},{"rout",100} } },
         { "4558",    ModelKind::OpAmp, "Dual bipolar, the overdrive classic",      { {"gain",1.0e5},{"gbw",3.0e6},{"slew",1.7e6},{"drop",1.2},{"rout",75} } },

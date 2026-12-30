@@ -16,7 +16,7 @@ enum class ModelKind { Triode, Pentode, Rectifier, Diode, BJT, JFET, OpAmp };
 // Grid current:      Ig = gg * ( ln(1+exp(cg*Vgk))/cg )^xi      (Dempwolf/Zoelzer form)
 // Vacuum rectifier:  I  = perv * V^1.5
 // Diode:             I  = is*(exp(V/(n*Vt))-1). A zener has bv, its voltage at 5 mA, and nbv, how gradually it starts to conduct
-// BJT (Ebers-Moll):  is, bf, br, n         JFET (Shichman-Hodges): beta, vto, lambda
+// BJT (Ebers-Moll):  is, bf, br, n         JFET (Shichman-Hodges): beta, vto, lambda. With vto above zero it's a MOSFET
 // Op-amp:            gain, gbw, slew, drop (volts lost at each rail), rout. The part itself says what the rails are.
 struct DeviceModel
 {

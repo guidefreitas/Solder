@@ -191,14 +191,14 @@ def pair(s,tubes,model,screen,ot,spk,fs,tap='HT1',screens='HT2',fb=78,stop=None)
     s.wire((102,42),(102,63)); s.net(102,63,screens,2); s.wire((90,39),(90,38),(106,38),(106,45),(110,45)); s.wire((90,57),(90,55),(106,55),(106,51),(110,51)); s.part('OT','T2',112,48,2,True,**ot)
     s.wire((108,48),(110,48)); s.net(108,48,tap,3); s.part('SPK','LS1',126,48,2,True,**spk); s.wire((114,50),(120,50),(120,49),(124,49)); s.wire((114,46),(118,46),(118,47),(124,47)); s.wire((118,46),(118,42),(121,42),(121,43)); s.gnd(121,43)
     s.wire((120,50),(120,58),(124,58)); s.part('OUT','OUT1',126,58,fs=fs); s.wire((120,58),(120,fb),(60,fb))
-def duo(s,tubes,model,stop,screen,ot,spk,fs,cathode='gnd',fb=None):
-    """two output tubes with grid stoppers into a push-pull transformer. tubes: (name, stopper, screen resistor); cathode: 'gnd' or a net label; fb: height of a feedback wire back to x=60"""
+def duo(s,tubes,model,stop,screen,ot,spk,fs,cathode='gnd',fb=None,screens='HT2'):
+    """two output tubes with grid stoppers into a push-pull transformer. tubes: (name, stopper, screen resistor); cathode: 'gnd' or a net label; fb: height of a feedback wire back to x=60; screens: their supply"""
     s.wire((76,42),(76,44)); s.wire((76,56),(76,60))
     for y,(v,g,sc) in zip((42,60),tubes):
         s.wire((76,y),(78,y)); s.R(g,80,y,stop); s.wire((82,y),(87,y)); s.part('PENTODE',v,90,y,model=model); s.wire((90,y+3),(90,y+4)); s.gnd(90,y+4) if cathode=='gnd' else s.net(90,y+4,cathode,2)
         if screen: s.wire((93,y),(95,y)); s.R(sc,97,y,screen); s.wire((99,y),(102,y))
         else: s.wire((93,y),(102,y))
-    s.wire((102,42),(102,63)); s.net(102,63,'HT2',2); s.wire((90,39),(90,38),(106,38),(106,45),(110,45)); s.wire((90,57),(90,55),(106,55),(106,51),(110,51)); s.part('OT','T2',112,48,2,True,**ot); s.wire((108,48),(110,48)); s.net(108,48,'HT1',3)
+    s.wire((102,42),(102,63)); s.net(102,63,screens,2); s.wire((90,39),(90,38),(106,38),(106,45),(110,45)); s.wire((90,57),(90,55),(106,55),(106,51),(110,51)); s.part('OT','T2',112,48,2,True,**ot); s.wire((108,48),(110,48)); s.net(108,48,'HT1',3)
     s.part('SPK','LS1',126,48,2,True,**spk); s.wire((114,50),(120,50),(120,49),(124,49)); s.wire((114,46),(118,46),(118,47),(124,47)); s.wire((118,46),(118,42),(121,42),(121,43)); s.gnd(121,43); s.wire((120,50),(120,58),(124,58)); s.part('OUT','OUT1',126,58,fs=fs)
     if fb: s.wire((120,58),(120,fb),(60,fb))
 
@@ -1543,3 +1543,47 @@ Not on the drawings, so estimated: the high voltage. An owner measured 160 V, wh
     s.dy=76; e=rectifier(s,20,28,'194','400',(('D4',dict(model='Silicon'),None,None),),name='TX1'); x=rail(s,e,34,(None,'C15','10u','RAW'),(('R','R37','5.6k'),'C14','10u','B'),(('R','R64','47k'),'C57','10u','HT'))
     s.save('39 Marshall JMP-1.solder',OUT)
 jmp1()
+
+# ---------------------------------------------------------------- Tone King Imperial MK II
+s=S('Tone King Imperial MK II','The 20 W, 1x12 combo with two 6V6GTs, shared cathode bias, a GZ34 rectifier and no negative feedback. Rhythm is a blackface-style channel with treble and bass, Lead a tweed-style one with a single tone control and one more gain stage. Mid-Bite turned up tightens the lows, adds upper mids and adds gain.\n\nNo schematic of the MK II was found. This is Tone King\'s own drawing of the amp before it, the 20th Anniversary Imperial (models 200 and 202, rev B, 2011 and 2012), which has the same channels, tubes, controls and cathode bias as the MK II manual describes. Where Tone King changed values between the two, this has the older ones.\n\nThe drawing gives no voltages. The power transformer is set so that the supplies land near what a builder of this circuit reports: about 350 V at B3 and 80 V more on the plates, with the 6V6s idling at about 113 % of 14 W.\n\nThe tremolo is a MOSFET oscillator that moves the grids of the output tubes. With Depth on 10 it cuts them off completely.\n\nNot on the drawing, so estimated: transformer, choke and spring tank internals, pot tapers at half turn, and the MOSFET\'s turn-on voltage. R56 is an addition: the 220k that Fender puts across the springs. Without it the ideal coil makes the reverb howl at 26 kHz. The speaker is a stand-in, a typical American 12-inch, because Eminence publishes nothing about Tone King\'s own.\n\nLeft out: the attenuator, which on the MK II is a different one (Ironman II) with no published circuit, and the footswitch. The relays are plain switches.\n\nSettings the manual suggests. Rhythm, clean: Volume 3, Treble 4, Bass 6, Reverb 5. Lead, rock and roll: Volume 6, Tone 5, Mid-Bite 8, Reverb 2.',1)
+rhythm=dict(knob='Lead',order=1,set='closed',on='open'); lead=dict(knob='Lead',order=1,set='open'); still=dict(knob='Tremolo',order=9,set='closed',on='open'); trem=dict(knob='Tremolo',order=9,set='open')
+# shared first stage, Rhythm channel
+s.part('IN','J1',4,20,rs='1k'); s.wire((6,20),(8,20)); s.C('C1',10,20,'0.047u'); s.wire((12,20),(16,20)); shunt(s,14,20,('R','R2','1M')); s.R('R1',18,20,'1.6k'); s.wire((20,20),(22,20)); stage(s,25,20,'V1B','B4',('R4','100k'),(('R','R3','820'),)); s.wire((25,16),(35,16)); s.wire((30,13),(30,16)); s.net(30,13,'P1')
+s.wire((35,16),(35,18)); s.wire((35,16),(35,12),(39,12)); s.C('C2',41,12,'250p'); s.wire((43,12),(47,12),(47,14)); s.R('R5',35,20,'100k',1); s.wire((35,22),(39,22)); s.C('C3',41,22,'0.1u'); s.wire((43,22),(47,22)); s.wire((35,22),(35,30),(39,30)); s.C('C4',41,30,'0.02u'); s.wire((43,30),(47,30))
+s.part('POT','PT1',47,16,3,True,value='250k',taper='linear',knob='Treble',order=3,set=4); s.wire((47,18),(47,24)); s.part('POT','PT2',47,26,3,True,value='250k',taper='audio',mid='15',knob='Bass',order=4,set=6); s.wire((49,26),(49,23),(47,23)); s.wire((47,28),(47,32)); s.R('R6',47,34,'10k',1); s.wire((47,36),(47,38)); s.gnd(47,38)
+s.wire((49,16),(55,16),(55,18)); volume(s,'PT4',55,20,knob='Rhythm Volume',order=2,set=4); s.wire((55,16),(55,12),(57,12)); s.C('C5',59,12,'33p'); s.wire((61,12),(62,12),(62,20)); s.wire((57,20),(65,20))
+stage(s,68,20,'V2A','B4',('R9','100k'),(('R','R7','1.6k'),('C','C9','22u'))); s.wire((68,16),(74,16)); s.C('C12',76,16,'0.047u'); s.wire((78,16),(88,16)); s.wire((81,13),(81,16)); s.net(81,13,'RH'); series(s,84,16,('SW','RY1A',lead)); s.R('R20',90,16,'470k'); s.wire((92,16),(95,16)); s.net(95,16,'X',1)
+# Lead channel
+s.dy=40
+s.net(3,16,'P1',3); s.wire((3,16),(5,16)); s.C('C6',7,16,'0.047u'); s.wire((9,16),(14,16),(14,18)); volume(s,'PT5',14,20,knob='Lead Volume',order=5,set=6); s.wire((14,16),(14,12),(18,12)); s.C('C7',20,12,'500p'); s.wire((22,12),(26,12),(26,14))
+s.part('POT','PT6',26,16,3,True,value='1M',taper='audio',mid='15',knob='Lead Tone',order=6,set=5); s.wire((28,16),(30,16),(30,20)); s.wire((16,20),(33,20)); s.wire((26,18),(26,22)); s.C('C8',26,24,'0.0047u',1); s.wire((26,26),(26,28)); s.gnd(26,28)
+stage(s,36,20,'V1A','B4',('R10','100k'),(('R','R8','1.6k'),)); s.wire((36,16),(41,16)); s.R('R11',43,16,'51k'); s.wire((45,16),(47,16)); s.C('C13',49,16,'0.0033u'); s.wire((51,16),(61,16)); shunt(s,54,16,('R','R12','68k'))
+s.wire((58,16),(58,18)); s.R('R13',58,20,'33k',1); s.wire((58,22),(58,34),(61,34)); s.C('C14',63,16,'500p'); s.wire((65,16),(67,16)); s.R('R14',69,16,'120k'); s.wire((71,16),(87,16)); s.wire((58,24),(61,24)); s.C('C15',63,24,'0.022u'); s.wire((65,24),(67,24)); s.R('R15',69,24,'120k'); s.wire((71,24),(73,24),(73,16)); shunt(s,77,16,('C','C17','200p'),('R','R16','1M'))
+s.C('C16',63,34,'0.022u'); s.wire((65,34),(70,34)); s.part('POT','PT7',72,34,0,True,value='250k',taper='audio',mid='15',knob='Mid-Bite',order=7,set=8); s.wire((72,36),(72,38)); s.gnd(72,38); s.wire((74,34),(84,34)); s.C('C18',86,34,'8u'); s.wire((88,34),(94,34),(94,21),(90,21))
+stage(s,90,16,'V2B','B4',('R18','100k'),(('R','R17','1.6k'),)); s.wire((90,12),(95,12)); s.C('C19',97,12,'0.047u'); s.wire((99,12),(116,12)); shunt(s,102,12,('R','R19','220k')); s.wire((106,9),(106,12)); s.net(106,9,'LD'); series(s,110,12,('SW','RY1B',rhythm)); s.C('C20',118,12,'0.0033u'); s.wire((120,12),(122,12)); s.R('R21',124,12,'470k'); s.wire((126,12),(129,12)); s.net(129,12,'X',1)
+# reverb: each channel has its own way in
+s.dy=80
+for y,n,sw,k,c,cv,r,rv in ((16,'RH','RY2A',rhythm,'C21','500p','R30','270k'),(24,'LD','RY2B',lead,'C22','50p','R31','680k')): s.net(3,y,n,3); s.wire((3,y),(5,y)); s.part('SW',sw,7,y,**k); s.wire((9,y),(10,y)); s.C(c,12,y,cv); s.wire((14,y),(15,y)); s.R(r,17,y,rv); s.wire((19,y),(23,y))
+s.wire((23,16),(23,24)); s.wire((23,20),(33,20)); shunt(s,27,20,('R','R32','1M')); s.part('TRIODE','V3',36,20,model='12AT7',par='2'); s.wire((36,23),(36,25),(40,25)); shunt(s,36,25,('R','R34','2.2k')); series(s,40,25,('C','C23','4.7u'),('R','R33','200'))
+s.part('XFMR','T3',46,14,zp='22.8k',zs='8',lp='20',ll='100m',rp='1.2k',rs='0.8',cp='100p',watts='3.5',fsat='120'); s.wire((36,17),(36,16),(44,16)); s.wire((44,12),(41,12),(41,10)); s.net(41,10,'B3'); s.wire((48,12),(52,12),(52,13),(57,13)); s.wire((48,16),(52,16),(52,15),(57,15)); s.wire((52,16),(52,18)); s.gnd(52,18)
+s.part('SPRING','RV1',60,14,zin='8',zout='2250',decay='2.2',gain='0.15'); s.wire((63,15),(65,15),(65,18)); s.gnd(65,18); s.wire((63,13),(68,13),(68,20),(73,20)); shunt(s,70,20,('R','R56','220k'))
+stage(s,76,20,'V4B','B4',('R51','100k'),(('R','R50','1.6k'),('C','C25','0.1u'))); s.wire((76,16),(81,16)); s.C('C26',83,16,'0.047u'); s.wire((85,16),(87,16)); s.R('R52',89,16,'33k'); s.wire((91,16),(95,16),(95,18)); volume(s,'PT10',95,20,'25k',taper='linear',mid='50',knob='Reverb',order=8,set=3)
+s.wire((97,20),(102,20)); stage(s,105,20,'V4A','B4',('R54','100k'),(('R','R53','1.6k'),)); s.wire((105,16),(110,16)); s.R('R55',112,16,'1M'); s.wire((114,16),(115,16)); s.C('C27',117,16,'0.0047u'); s.wire((119,16),(122,16)); s.net(122,16,'X',1)
+# tremolo: a MOSFET oscillator that moves the output tubes' grids
+s.dy=118
+s.part('POT','PT16',6,14,3,True,value='1M',taper='reverse audio',mid='15',knob='Rate',order=10,set=5); s.wire((6,12),(6,10),(3,10),(3,12)); s.gnd(3,12); s.wire((6,16),(6,20),(7,20)); s.wire((8,14),(8,17),(6,17)); s.R('R60',9,20,'20k'); s.wire((11,20),(16,20)); s.C('C31',18,20,'0.022u'); s.wire((20,20),(21,20)); s.R('R61',23,20,'680k'); s.wire((25,20),(31,20)); shunt(s,28,20,('R','R62','470k')); s.C('C32',33,20,'0.022u'); s.wire((35,20),(42,20))
+s.part('JFET','F1',44,20,model='IRF840'); s.wire((44,22),(44,24)); s.gnd(44,24); s.wire((44,14),(44,16)); s.wire((44,16),(44,18)); s.R('R64',44,12,'100k',1); s.wire((44,8),(44,10)); s.net(44,8,'B3'); s.wire((13,20),(13,16),(26,16)); s.C('C30',28,16,'0.047u'); s.wire((30,16),(62,16))
+s.wire((54,16),(54,18)); s.R('R65',54,20,'1M',1); s.wire((54,22),(54,26)); s.R('R66',54,28,'20k',1); s.wire((54,30),(54,32)); s.gnd(54,32); s.wire((38,20),(38,28),(44,28)); s.R('R63',46,28,'2M'); s.wire((48,28),(50,28),(50,24),(54,24)); s.wire((54,24),(59,24)); series(s,59,24,('SW','RY3A',still))
+s.C('C33',64,16,'0.33u'); s.wire((66,16),(80,16)); shunt(s,70,16,('C','C34','0.1u')); volume(s,'PT17',80,18,'250k',taper='linear',mid='50',knob='Depth',order=11,set=4); s.wire((82,18),(86,18)); s.net(86,18,'OSC',1); s.R('R68',75,12,'100k',1); s.wire((75,14),(75,16)); s.part('SW','RY3B',75,8,1,**trem); s.wire((75,4),(75,6)); s.net(75,4,'NEG')
+s.wire((92,6),(92,8),(102,8)); s.net(92,6,'NEG'); series(s,92,8,('SW','RY3C',still),('R','R67','270k')); shunt(s,98,8,('C','C35','22u')); s.R('R90',104,8,'1M'); s.wire((106,8),(107,8)); s.part('D','D8',109,8,model='1N4007'); s.wire((111,8),(113,8)); s.net(113,8,'AC',1)
+# paraphase inverter and output stage
+s.dy=120
+s.net(8,52,'X',3); s.wire((8,52),(19,52)); shunt(s,13,52,('R','R70','56k')); s.part('TRIODE','V5B',22,52,model='12AX7'); s.R('R72',22,40,'100k',1); s.wire((22,42),(22,49)); s.wire((22,38),(22,36),(42,36),(42,38)); s.net(32,36,'B4'); s.R('R73',42,40,'100k',1); s.wire((42,42),(42,59)); s.part('TRIODE','V5A',42,62,model='12AX7')
+s.wire((22,44),(56,44)); s.wire((42,56),(56,56)); s.wire((30,44),(30,46)); s.C('C40',30,48,'0.01u',1); s.wire((30,50),(30,52)); s.R('R74',30,54,'470k',1); s.wire((30,56),(30,64)); s.wire((30,62),(39,62)); s.R('R75',30,66,'10k',1); s.wire((30,68),(30,70)); s.gnd(30,70); s.wire((22,55),(22,74),(42,74),(42,65)); shunt(s,32,74,('R','R71','820'))
+grids(s,'0.1u',('C41','C42'),('R76','R77'),'OSC')
+duo(s,(('V6','R78',None),('V7','R79',None)),'6V6GT','1.6k',None,dict(zp='6.6k',zs='8',lp='12',ll='18m',rp='250',rs='0.5',cp='450p',watts='20',fsat='65'),dict(re='6.4',le='0.6m',fs='95',qms='8',qes='1.1'),'28',cathode='K',screens='B3')
+s.C('C44',104,46,'1000p',1); s.wire((104,38),(104,44)); s.wire((104,48),(104,55))
+s.dy=152
+winding_label(s); x=tube_psu(s,'345','61/3.26','GZ34','V8',(('C60','22u'),('C61','22u')),('L1','4','100')); x=dropper(s,x,'R87','5k','C62','22u','B3'); x=dropper(s,x,'R88','10k','C63','22u','B4')
+x+=10; s.net(x,64,'K'); s.wire((x,64),(x,66),(x+4,66)); shunt(s,x,66,('R','R80','250'),('C','C43','22u'))
+s.save('40 Tone King Imperial MK II.solder',OUT)
