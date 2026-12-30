@@ -37,7 +37,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout SolderProcessor::layout()
         l.add (std::make_unique<F> (juce::ParameterID ("guitarVolume", 1), "Guitar volume", R (0, 10, 0.01f), 10.0f, ten)); l.add (std::make_unique<F> (juce::ParameterID ("guitarTone", 1), "Guitar tone", R (0, 10, 0.01f), 10.0f, ten)); l.add (std::make_unique<F> (juce::ParameterID ("guitarCable", 1), "Guitar cable", R (0.5f, 20, 0.1f), 5.0f, metres));
         l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID ("myPickup", 1), "Your pickup", kinds, 0)); l.add (std::make_unique<F> (juce::ParameterID ("myCable", 1), "Your cable", R (0.5f, 20, 0.1f), 5.0f, metres)); l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID ("myInput", 1), "Your interface's input", inputs, 0));
     }
-    l.add (std::make_unique<F> (juce::ParameterID ("variac", 1), "Variac", R (60, 140, 1), (float) AmpEngine::nominalMains, juce::AudioParameterFloatAttributes().withLabel ("V").withStringFromValueFunction ([] (float v, int) { return juce::String (juce::roundToInt (v)); })));
+    // The Variac's value is for an amp wired for 120 V. On a 240 V line it reads twice that, and the circuit gets the same, as with a real transformer's voltage selector
+    l.add (std::make_unique<F> (juce::ParameterID ("variac", 1), "Variac", R (60, 140, 0.5f), (float) AmpEngine::nominalMains, juce::AudioParameterFloatAttributes().withLabel ("V").withStringFromValueFunction ([this] (float v, int) { return juce::String (juce::roundToInt (v * lineScale())); }).withValueFromStringFunction ([this] (const juce::String& s) { return s.getFloatValue() / lineScale(); })));
+    { auto p = std::make_unique<juce::AudioParameterChoice> (juce::ParameterID ("lineVoltage", 1), "Line voltage", juce::StringArray { "120 V", "240 V" }, 0); lineVoltage = p.get(); l.add (std::move (p)); } l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID ("lineFrequency", 1), "Line frequency", juce::StringArray { "50 Hz", "60 Hz" }, 1));
     addListenerParameters (l);
     l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID ("ampFeedback", 1), "Amp feedback", false));
     l.add (std::make_unique<F> (juce::ParameterID ("ampFeedbackDistance", 1), "Distance to the amp", R ((float) AmpFeedback::nearest, (float) AmpFeedback::furthest, 0.01f, 0.5f), 1.5f, juce::AudioParameterFloatAttributes().withLabel ("m").withStringFromValueFunction ([] (float v, int) { return juce::String (v, 2); })));
@@ -215,6 +217,7 @@ SolderProcessor::SolderProcessor()
     for (int d = 0; d < numPedals; ++d) { auto b = pedalParams.begin() + d * pedalKnobs; slots[(size_t) d + 1] = std::make_unique<CircuitSlot> (d + 1, std::vector<KnobParameter*> (b, b + pedalKnobs), pedalOn[(size_t) d]); }
     for (auto& q : slots) { q->onChange = [this] { sendChangeMessage(); }; q->onLatency = [this] { tellLatency(); }; q->onRename = [this] { updateHostDisplay (ChangeDetails().withParameterInfoChanged (true)); }; }
     pf = { raw ("ampFeedback"), raw ("ampFeedbackDistance"), raw ("ampFeedbackAmount") };
+    amp().engine.lineFrequency = params.getRawParameterValue ("lineFrequency");
     amp().engine.variac = params.getRawParameterValue ("variac");
     amp().onNew = [this] (const Schematic& s) { if (! s.stereo()) joinMics(); if (s.cab >= 0 && s.cab < (int) cabinetPresets().size() && cabinetPreset() >= 0) setCabinet (cabinetPresets()[(size_t) s.cab].spec); if (s.stereo()) splitMics(); amp().engine.setCabinet (cabSettings().cab); };        // never replaces a cabinet of your own
     amp().cabinetNow = [this] { return cabinetPreset(); };
@@ -485,12 +488,13 @@ void SolderProcessor::restoreState (juce::ValueTree t)
     if (Schematic::fromText (ampText.toStdString(), s, err)) { for (auto& f : factoryAmps()) if (s.splitSignal.empty() && f.amp.title == s.title) { s.splitSignal = f.amp.splitSignal; s.splitSupply = f.amp.splitSupply; }        // saved before amps could be split
         amp().setSchematic (s, CircuitSlot::newAmp); amp().clearHistory(); } amp().file = ampPath;
     focus = 0; for (int i = 0; i < numPedals; ++i) { pedal (i).clear(); Schematic q; if (text[i].isNotEmpty() && Schematic::fromText (text[i].toStdString(), q, err)) { pedal (i).setSchematic (q, CircuitSlot::newAmp); pedal (i).clearHistory(); pedal (i).file = path[i]; } }
-    const bool beforeVariac = ! t.getChildWithProperty ("id", "variac").isValid(), beforeMics = ! t.getChildWithProperty ("id", "micAon").isValid(), beforeGuitar = ! t.getChildWithProperty ("id", "myPickup").isValid();
+    const bool beforeLine = ! t.getChildWithProperty ("id", "lineFrequency").isValid(), beforeVariac = ! t.getChildWithProperty ("id", "variac").isValid(), beforeMics = ! t.getChildWithProperty ("id", "micAon").isValid(), beforeGuitar = ! t.getChildWithProperty ("id", "myPickup").isValid();
     // Settings this state doesn't know yet get their defaults, not whatever was set before. Knobs keep what they have just taken from their circuits
     for (auto* q : getParameters()) if (auto* p = dynamic_cast<juce::RangedAudioParameter*> (q); p != nullptr && ! t.getChildWithProperty ("id", p->paramID).isValid()) { juce::ValueTree c ("PARAM"); c.setProperty ("id", p->paramID, nullptr); c.setProperty ("value", p->convertFrom0to1 (dynamic_cast<KnobParameter*> (q) != nullptr ? p->getValue() : p->getDefaultValue()), nullptr); t.appendChild (c, nullptr); }
     params.replaceState (t); beforeSplit.clear(); amp().engine.setCabinet (cabSettings().cab);
     if (beforeGuitar) recallSetup();
     if (beforeVariac) set ("variac", (float) AmpEngine::nominalMains);
+    if (beforeLine) { bool fifty = false; for (auto& q : amp().schematic().parts) fifty = fifty || ((q.type == PartType::VAC || q.type == PartType::PowerTransformer) && q.get ("freq") == "50"); set ("lineFrequency", fifty ? 0.0f : 1.0f); }       // an amp somebody drew for 50 Hz stays there
     if (beforeMics) { set ("micAon", 0); set ("iron", 1); }       // saved when an impulse response was all there was: keep its sound
     for (auto& q : slots) { q->pullKnobs(); q->keepKnobs(); }
     juce::MemoryOutputStream mo;

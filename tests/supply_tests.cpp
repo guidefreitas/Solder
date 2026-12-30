@@ -61,6 +61,20 @@ int main()
         CHECK (l.amps < 0.7 * n.amps && l.amps > 0.1 * n.amps, "at 72 V the tube draws %g of normal", l.amps / n.amps); CHECK (early.amps > late.amps * 1.01, "the heater doesn't lag"); CHECK (std::abs (late.amps / l.amps - 1) < 0.01, "turned down, it settles %g off", late.amps / l.amps - 1); CHECK (std::abs (back.amps / n.amps - 1) < 0.01, "turned back up, it settles %g off", back.amps / n.amps - 1);
     }
 
+    // The line's frequency: the switch plays exactly what a drawing for 50 Hz does (which compare_spice.py can check), the ripple grows and is at 100 Hz, and changing it doesn't jump
+    for (auto* f : { "15 Marshall 1987 50 W Plexi.solder", "03 Fender Champ 5F1.solder", "39 Marshall JMP-1.solder" })
+    {
+        auto s = load (f), drawn = s; for (auto& p : drawn.parts) if (p.params.count ("freq")) p.params["freq"] = "50";
+        auto make = [&] (const Schematic& d, double hz) { auto c = Circuit::build (d, dg); c->prepare (96000); c->setMainsHz (hz); c->warmUp(); return c; }; auto fifty = make (s, 50), same = make (drawn, 0), sixty = make (s, 60), plain = make (s, 0);
+        double off = 0, off60 = 0; for (int i = 0; i < 9600; ++i) { const double x = 0.05 * std::sin (i * 0.0144); off = std::max (off, std::abs (fifty->process (x) - same->process (x))); off60 = std::max (off60, std::abs (sixty->process (x) - plain->process (x))); } CHECK (off == 0 && off60 == 0, "%s: the switch differs from the drawing by %g and %g V", f, off, off60);
+        if (f[0] == '3') continue;
+        int ht = labelled (s, "HT1"); if (ht < 0) ht = labelled (s, "B+"); ht = fifty->netlist().pinNet[(size_t) ht][0];
+        auto part = [&] (Circuit& c, double hz) { double a = 0, b = 0, m = 0; const int N = 96000; for (int i = 0; i < N; ++i) { c.process (0); const double v = c.probe (ht); m += v / N; a += v * std::sin (2 * M_PI * hz * i / N); b += v * std::cos (2 * M_PI * hz * i / N); } return std::pair { 2 * std::hypot (a, b) / N, m }; };
+        for (int i = 0; i < 48000; ++i) { fifty->process (0); sixty->process (0); } const auto r50 = part (*fifty, 100), r60 = part (*sixty, 120), wrong = part (*fifty, 120);
+        std::printf ("%-38s ripple %.2f V at 120 Hz, %.2f V at 100 Hz; %.1f and %.1f V DC\n", f, r60.first, r50.first, r60.second, r50.second); CHECK (r50.first / r60.first > 1.1 && r50.first / r60.first < 1.45 && wrong.first < 0.05 * r50.first, "%s: ripple %g V on 50 Hz, %g on 60", f, r50.first, r60.first); CHECK (r50.second <= r60.second && r50.second > 0.97 * r60.second, "%s: high voltage on 50 Hz", f);
+        double step = 0, steady = 0, last = sixty->probe (ht); for (int i = 0; i < 9600; ++i) { if (i == 4800) sixty->setMainsHz (50); sixty->process (0); const double v = sixty->probe (ht), d = std::abs (v - last); last = v; (i < 4800 ? steady : step) = std::max (i < 4800 ? steady : step, d); } CHECK (step < 1.3 * steady, "%s: the high voltage jumps by %g V, normally %g", f, step, steady);
+    }
+
     // Amps whose supply isn't a transformer: the JC-120's rails sag as they should for 60 W a side, and follow the Variac
     {
         auto s = load ("22 Roland JC-120.solder"); auto clip = [&] (double mains, double from, double to) { auto c = Circuit::build (s, dg); for (size_t i = 0; i < c->controls().size(); ++i) if (c->controls()[i].label == "Volume") c->setControl ((int) i, 1); c->prepare (96000); c->setMains (mains); c->warmUp(); double top = 0; for (int i = 0; i < (int) (96000 * to); ++i) { const double y = c->process (0.6 * std::sin (i * 0.0144)); if (i >= from * 96000) top = std::max (top, std::abs (y)); } CHECK (c->failedSamples() == 0, "JC-120 at %g mains", mains); return top; };

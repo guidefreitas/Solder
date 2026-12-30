@@ -39,16 +39,19 @@ template <class Entries> void dropGanged (Entries& e)
 /** The guitar, as far as a circuit is concerned. The voltage it gets already has the pickup and cable in it, into 1 megohm. */
 struct GuitarPlug { solder::GuitarSpec spec; int version = 0; bool here = false; };       // here: it's plugged into this circuit. version: changes with spec
 
+/** What the amp is plugged into. volts: 1 = what it's wired for. hz: 0 = as drawn. */
+struct PowerLine { double volts = 1, hz = 0; };
+
 /** One playable build of a schematic: circuit + matching oversampler. */
 class Runner
 {
 public:
-    static std::shared_ptr<Runner> create (const solder::Schematic&, double hostRate, const SimQuality&, std::vector<solder::Diagnostic>&, double mains = 1);
+    static std::shared_ptr<Runner> create (const solder::Schematic&, double hostRate, const SimQuality&, std::vector<solder::Diagnostic>&, PowerLine line = {});
 
     /** One input; output in units of full scale. right: where the second output goes; without it, out gets both sides mixed. Amps with one output give the same on both. */
     void process (const float* in, float* out, float* right, int n, const std::array<std::atomic<float>, 16>& knobs, double inputVolts, ScopeBuffer* scope, int probeNode, const GuitarPlug& plug) noexcept;
     void snapControls (const std::array<std::atomic<float>, 16>& knobs) noexcept;
-    void setMains (double fraction) noexcept { circuit->setMains (fraction); }        // of the nominal mains voltage
+    void setLine (PowerLine l) noexcept { circuit->setMains (l.volts); circuit->setMainsHz (l.hz); }
     /** Carries on mid-note where another build of the same drawing is. */
     void takeOver (Runner&) noexcept;
     int drawing = 0;                                  // which drawing this plays: builds with the same number can take over from each other. 0: none of them
@@ -111,9 +114,11 @@ public:
     bool process (const float* in, float* out, int n, double inputVolts, float* right = nullptr) noexcept;
 
     std::array<std::atomic<float>, 16> knobs {};      // written from host parameters, 0..1
-    const std::atomic<float>* variac = nullptr;       // mains volts, where the amp has a Variac; a new build starts warmed up at this voltage
+    // Where the amp has a Variac: its voltage for an amp wired for 120 V (one wired for 240 V has twice that on its Variac and the same in its circuit), and
+    // the line's frequency, 0 = 50 Hz, 1 = 60 Hz. A new build starts warmed up on this line
+    const std::atomic<float> *variac = nullptr, *lineFrequency = nullptr;
     static constexpr double nominalMains = 120;
-    double mains() const noexcept { return variac != nullptr ? variac->load (std::memory_order_relaxed) / nominalMains : 1.0; }
+    PowerLine line() const noexcept { PowerLine l; if (variac != nullptr) l.volts = variac->load (std::memory_order_relaxed) / nominalMains; if (lineFrequency != nullptr) l.hz = lineFrequency->load (std::memory_order_relaxed) > 0.5f ? 60 : 50; return l; }
     std::atomic<int> probeNode { 0 };
     GuitarPlug plug;                                  // audio thread: set before process()
     ScopeBuffer scope;

@@ -90,6 +90,7 @@ public:
     float get (const juce::String& id) const { return params.getRawParameterValue (id)->load(); }
 
     // --- Equalizer: after the cabinet, and over a NAM model just the same --------------------------------
+    float lineScale() const noexcept { return lineVoltage != nullptr && lineVoltage->getIndex() == 1 ? 2.0f : 1.0f; }        // volts on the Variac for each volt of its parameter
     static juce::String eqId (int band, const char* what) { return "eq" + juce::String (band + 1) + what; }        // what: type, on, freq, gain, q or slope
     Equalizer::Bands eqBands() const noexcept;
     bool eqOn() const noexcept { return pEq->load() > 0.5f; }
@@ -114,6 +115,7 @@ public:
     NamPlayer nam;
     std::array<KnobParameter*, 16> knobParams {};     // filled while params is constructed: keep this order
     std::array<KnobParameter*, (size_t) (numPedals * pedalKnobs)> pedalParams {}; std::array<juce::AudioParameterBool*, (size_t) numPedals> pedalOn {};
+    juce::AudioParameterChoice* lineVoltage = nullptr;       // before params, whose texts read it
     juce::AudioProcessorValueTreeState params;
     std::atomic<float> inPeak { 0 }, outPeak { 0 }, rawPeak { 0 }, autoGain { 1 };       // rawPeak: before any gain, 1 = the interface's full scale
     std::atomic<bool> autoLearning { false };

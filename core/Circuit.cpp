@@ -303,7 +303,7 @@ std::unique_ptr<Circuit> Circuit::build (const Schematic& sch, std::vector<Diagn
     {
         rs = std::max (rs, 1e-3);
         R (a, b, rs);
-        c.sources.push_back ({ a, b, kind, amp / rs, f, idx, part });
+        c.sources.push_back ({ a, b, kind, amp / rs, f, idx, part }); if (kind == Src::AC && (f == 50 || f == 60)) c.sources.back().drawnHz = f;
     };
     // Transformers with a primary: the mains behind the primary's resistance, which all their windings share
     std::map<std::string, int> primaries; constexpr double line = 120;
@@ -971,6 +971,13 @@ void Circuit::setMains (double x, bool now) noexcept
 {
     mainsWanted = std::min (2.0, std::max (0.0, x));
     if (now) { mains = heat = mainsWanted; applyMains(); for (auto& d : devices) if (d.kind == Dev::OpAmp && d.k[6] > 0) restRails (d, mains); }
+}
+
+void Circuit::setMainsHz (double hz) noexcept
+{
+    if (hz == lineHz) return;
+    lineHz = hz;
+    for (auto& s : sources) if (s.drawnHz > 0) s.freq = hz > 0 ? hz : s.drawnHz;
 }
 
 void Circuit::followMains (double seconds) noexcept

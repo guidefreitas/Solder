@@ -249,10 +249,10 @@ private:
     int commandLineRender()
     {
         auto a = getCommandLineParameterArray(); a.remove (a.indexOf ("--render")); auto say = [] (const juce::String& t) { std::cout << t << std::endl; return 1; };
-        if (a.size() < 2) return say ("usage: Solder --render in.wav out.wav [amp.solder or amp title] [Knob=0-10] [mod=name of a ready-made mod for the amp] [rig=name or file.solderrig] [pedal=name or file.solder, then its knobs] [capture=amp/amp_cab/pedals/pedals_amp/all] [input=dB] [output=dB] [cab=0/1] [ir=file.wav] [cabout=file.wav, roomout=file.wav, irout=file.wav: export the cabinet, the room or both as impulse responses] [reverbir=file.wav] [any cabinet, mic, room, EQ, delay, reverb or feedback setting=value, such as roomon=1] [state=app-state] [tail=seconds] [exact=1] [nam=model.nam] [listen=0/1/2] [lite=1]");
+        if (a.size() < 2) return say ("usage: Solder --render in.wav out.wav [amp.solder or amp title] [Knob=0-10] [mod=name of a ready-made mod for the amp] [rig=name or file.solderrig] [pedal=name or file.solder, then its knobs] [capture=amp/amp_cab/pedals/pedals_amp/all] [input=dB] [output=dB] [variac=volts] [line=120/240] [hz=50/60] [cab=0/1] [ir=file.wav] [cabout=file.wav, roomout=file.wav, irout=file.wav: export the cabinet, the room or both as impulse responses] [reverbir=file.wav] [any cabinet, mic, room, EQ, delay, reverb or feedback setting=value, such as roomon=1] [state=app-state] [tail=seconds] [exact=1] [nam=model.nam] [listen=0/1/2] [lite=1]");
         auto path = [] (const juce::String& t) { return juce::File::getCurrentWorkingDirectory().getChildFile (t); };
         std::unique_ptr<juce::AudioFormatReader> r (a[0] == "demo" ? host->formats.createReaderFor (std::make_unique<juce::MemoryInputStream> (BinaryData::demo_riff_flac, (size_t) BinaryData::demo_riff_flacSize, false)) : host->formats.createReaderFor (path (a[0]))); if (r == nullptr) return say ("Can't read " + a[0]);
-        auto& p = host->processor; std::vector<std::pair<Cabinet::Export, juce::String>> exports; double tail = 1; bool exact = false; int current = 0, used = 0; juce::String capture;      // current: the circuit that knob settings go to, the amp until a pedal is added
+        auto& p = host->processor; std::vector<std::pair<Cabinet::Export, juce::String>> exports; double tail = 1; float variac = 0; bool exact = false; int current = 0, used = 0; juce::String capture;      // current: the circuit that knob settings go to, the amp until a pedal is added
         for (int i = 2; i < a.size(); ++i)
         {
             const auto k = a[i].upToFirstOccurrenceOf ("=", false, false), v = a[i].fromFirstOccurrenceOf ("=", false, false);
@@ -284,9 +284,13 @@ private:
             else if (k == "irout") exports.push_back ({ Cabinet::Export::all, v }); else if (k == "cabout") exports.push_back ({ Cabinet::Export::close, v }); else if (k == "roomout") exports.push_back ({ Cabinet::Export::room, v });      // written once every setting is known
             else if (k == "ir") { const auto res = p.loadIR (path (v)); if (res.failed()) return say (res.getErrorMessage()); }
             else if (k == "reverbir") { const auto res = p.loadReverbIR (path (v)); if (res.failed()) return say (res.getErrorMessage()); }
+            else if (k == "variac") variac = v.getFloatValue();             // in the line's own volts, so once that is known
+            else if (k == "line") p.set ("lineVoltage", v.getIntValue() >= 200 ? 1.0f : 0.0f);       // 120 or 240
+            else if (k == "hz") p.set ("lineFrequency", v.getIntValue() == 50 ? 0.0f : 1.0f);          // 50 or 60
             else if (auto* q = p.params.getParameter (k)) q->setValueNotifyingHost (q->convertTo0to1 (v.getFloatValue()));
             else { bool ok = false; for (auto* q : p.slot (current).knobs) if (q->getLabelOnly().equalsIgnoreCase (k)) { q->setValueNotifyingHost (v.getFloatValue() / 10.0f); ok = true; } if (! ok) return say (p.slot (current).title() + " has no control called " + k); }
         }
+        if (variac > 0) p.set ("variac", variac / p.lineScale());
         if (capture.isNotEmpty())
         {
             if (! juce::StringArray { "amp", "amp_cab", "pedals", "pedals_amp", "all" }.contains (capture)) return say ("capture has to be amp, amp_cab, pedals, pedals_amp or all");
@@ -313,7 +317,12 @@ private:
         {
             auto& e = main->editor; auto& v = e.schematicView(); auto& p = host->processor; const int s = (*step)++;
             auto load = [&] (size_t i) { host->processor.amp().setSchematic (SolderProcessor::factoryAmps()[i].amp, CircuitSlot::newAmp); host->processor.amp().modified = false; v.schematicChanged (true); };
-            if (s == 0) feed();
+            if (s == 0)
+            {
+                static bool ready = false; auto line = [&] (float volts, float hertz, float knob) { p.set ("lineVoltage", volts); p.set ("lineFrequency", hertz); p.set ("variac", knob); };
+                if (! ready) { ready = true; *step = 0; load (10); line (1, 0, 120); }
+                else { shot ("1-amp-240"); main->setSize (940, 620); line (1, 0, 90); shot ("1-amp-180-narrow"); main->setSize (1220, 940); line (0, 1, 120); load (0); feed(); }
+            }
             else if (s == 1)
             {
                 shot ("1-amp"); e.showTuner (true); for (int i = 0; i < 4; ++i) { feed (109.4f); e.tunerPage().listen (0.1); } shot ("1-tuner"); for (int i = 0; i < 4; ++i) { feed (311.2f); e.tunerPage().listen (0.1); } shot ("1-tuner-in-tune"); e.showTuner (false);
