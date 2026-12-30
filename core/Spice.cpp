@@ -54,7 +54,8 @@ std::string exportSpice (const Schematic& s, const SpiceOptions& opt)
                 const double x = control (val ("set") / 10), r = val ("value"), mid = val ("mid") / 100, m = std::min (mid, 1 - mid), b = (1 - m) * (1 - m) / (m * m);
                 const auto t = p.get ("taper");
                 double w = x;
-                if (t != "linear" && std::abs (mid - 0.5) > 1e-3) w = t == "audio" ? (std::pow (b, x) - 1) / (b - 1) : 1 - (std::pow (b, 1 - x) - 1) / (b - 1);
+                if (t == "equalizer") w = equalizerTaper (x);
+                else if (t != "linear" && std::abs (mid - 0.5) > 1e-3) w = t == "audio" ? (std::pow (b, x) - 1) / (b - 1) : 1 - (std::pow (b, 1 - x) - 1) / (b - 1);
                 const double rm = std::max (1.0, r * 3e-5);
                 R (p.name + "_a", n[0], n[1], r * (1 - w) + rm); R (p.name + "_b", n[1], n[2], r * w + rm);
                 break;

@@ -78,7 +78,7 @@ static juce::String valueText (const Part& p)
     switch (p.type)
     {
         case PartType::Triode: case PartType::Pentode: case PartType::Rectifier: case PartType::Diode: case PartType::BJT: case PartType::JFET: case PartType::OpAmp: return juce::String (p.get ("model")) + (p.get ("tweak").empty() ? "" : " *");
-        case PartType::Pot: return juce::String (p.get ("value")) + (p.get ("taper") == "audio" ? " A" : (p.get ("taper") == "linear" ? " L" : " RA"));
+        case PartType::Pot: return juce::String (p.get ("value")) + (p.get ("taper") == "audio" ? " A" : (p.get ("taper") == "linear" ? " L" : (p.get ("taper") == "equalizer" ? " EQ" : " RA")));
         case PartType::Resistor: case PartType::Capacitor: case PartType::Inductor: return juce::String (p.get ("value"));
         case PartType::BucketBrigade: return juce::String (p.get ("dmin")) + " to " + juce::String (p.get ("dmax"));
         case PartType::VCA: return "gain " + juce::String (p.get ("gain"));

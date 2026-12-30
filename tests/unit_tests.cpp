@@ -114,7 +114,7 @@ int main (int argc, char** argv)
     }
 
     const char* files[] = { "01 Fender Princeton AA964.solder", "02 Fender Princeton Reverb AA1164.solder", "03 Fender Champ 5F1.solder", "08 Starter - one gain stage.solder", "04 Marshall JCM800 2203.solder", "05 Vox AC30 Top Boost.solder", "06 Fender Twin 5F8-A.solder", "07 Marshall 1959 Slash SIR 34-36.solder", "09 Fender 65 Deluxe Reverb AB763.solder", "10 Vox AC4.solder", "11 Mesa Boogie Mark IIC+.solder", "12 Soldano SLO-100.solder", "13 Fender Bassman 5F6-A.solder", "14 Marshall JTM45.solder", "15 Marshall 1987 50 W Plexi.solder", "16 Hiwatt DR103.solder", "17 Orange OR120.solder", "18 Peavey 5150.solder", "19 Fender Twin Reverb AB763.solder", "20 Matchless DC-30.solder", "21 Mesa Boogie Dual Rectifier.solder", "22 Roland JC-120.solder", "23 Marshall JCM800 2203 Zakk Wylde.solder", "24 Fender Tweed Deluxe 5E3.solder", "25 Fender Blues Junior.solder", "26 Ampeg SVT.solder", "27 Marshall Silver Jubilee 2555.solder", "28 Laney Supergroup LA100BL.solder", "29 Sunn Model T.solder",
-        "30 Dumble Overdrive Special.solder", "31 Trainwreck Express.solder", "32 Bogner Ecstasy.solder", "33 Diezel VH4.solder", "34 Fender Super Reverb AB763.solder", "35 Vox AC15.solder", "36 Friedman BE-100.solder", "37 Supro Thunderbolt S6420.solder", "38 Two-Rock Signature 83.solder" };
+        "30 Dumble Overdrive Special.solder", "31 Trainwreck Express.solder", "32 Bogner Ecstasy.solder", "33 Diezel VH4.solder", "34 Fender Super Reverb AB763.solder", "35 Vox AC15.solder", "36 Friedman BE-100.solder", "37 Supro Thunderbolt S6420.solder", "38 Two-Rock Signature 83.solder", "39 Marshall JMP-1.solder" };
     for (auto* f : files)
     {
         if (! mine()) continue;
@@ -504,6 +504,24 @@ int main (int argc, char** argv)
         const DeviceModel* m = nullptr; for (auto& x : modelLibrary()) if (x.name == "12BH7") m = &x; CHECK (m, "no 12BH7"); if (m)
             for (auto& p : { std::array<double, 3> { 250, -10.5, 11.5 }, { 223, -5, 31.4 }, { 282, -10, 20 }, { 384.6, -15, 24.2 }, { 445, -20, 19 } })
             { const double kp = m->get ("kp"), e = p[0] / kp * std::log1p (std::exp (kp * (1 / m->get ("mu") + (p[1] + m->get ("vct")) / std::sqrt (m->get ("kvb") + p[0] * p[0])))), ip = 2000 * std::pow (e, m->get ("ex")) / m->get ("kg1"); CHECK (std::abs (ip / p[2] - 1) < 0.05, "12BH7 at %g/%g V draws %g mA, data sheet %g", p[0], p[1], ip, p[2]); }
+    }
+    if (mine())
+    {   // Marshall JMP-1: supply, tone controls that boost as much as they cut, four different channels, and op-amps without limits that stay within them
+        const auto s = load ("39 Marshall JMP-1.solder"); std::vector<Diagnostic> d; auto c = Circuit::build (s, d); CHECK (c != nullptr, "JMP-1 doesn't build"); if (c == nullptr) return 1;
+        const auto nets = s.extractNets(); std::vector<double> v ((size_t) c->numNodes()); auto pin = [&] (const char* part, int k) { return (size_t) nets.pinNet[(size_t) s.findPart (part)][(size_t) k]; };
+        auto set = [&] (const char* knob, double x) { for (size_t i = 0; i < c->controls().size(); ++i) if (c->controls()[i].label == knob) c->setControl ((int) i, x); };
+        for (auto& k : c->controls()) if (k.label == "Channel") CHECK (k.isSwitch, "JMP-1 has two Channel knobs");
+        c->prepare (96000); c->warmUp(); c->nodeVoltages (v.data()); std::printf ("  JMP-1: HT %.0f V, plates %.0f, %.0f, %.0f V\n", v[pin ("C57", 0)], v[pin ("VB1A", 0)], v[pin ("VB1B", 0)], v[pin ("VB2A", 0)]); CHECK (std::abs (v[pin ("C57", 0)] / 160 - 1) < 0.03, "JMP-1 HT is %g V", v[pin ("C57", 0)]);
+        auto level = [&] (double hz) { c->applyControls(); const double w = 2 * M_PI * hz / 96000; double re = 0, im = 0; for (int i = 0; i < 28800; ++i) { const double y = c->process (1e-4 * std::sin (w * i)); if (i >= 19200) { re += y * std::cos (w * i); im += y * std::sin (w * i); } } return 20 * std::log10 (std::hypot (re, im) / 4800 / 1e-4); };
+        const char* tones[] = { "Bass", "Middle", "Treble", "Presence" }; const double at[] = { 80, 800, 8000, 5000 }; for (auto* k : tones) set (k, 0.5); set ("Channel", 0);
+        for (int k = 0; k < 4; ++k) { const double flat = level (at[k]); set (tones[k], 1); const double up = level (at[k]) - flat; set (tones[k], 0); const double down = flat - level (at[k]); set (tones[k], 0.5); std::printf ("  JMP-1 %s at %g Hz: %+.1f, %+.1f dB\n", tones[k], at[k], up, -down); CHECK (up > 4 && up < 12 && std::abs (up - down) < 0.2, "JMP-1 %s: +%g, -%g dB", tones[k], up, down); }
+        double lows[4], highs[4]; set ("Gain", 0.3); for (int k = 0; k < 4; ++k) { set ("Channel", k / 3.0); set ("Bass shift", 0); const double a = level (80); highs[k] = level (4000) - level (800); set ("Bass shift", 1); lows[k] = level (80) - a; }
+        std::printf ("  JMP-1 channels: 4 kHz against 800 Hz %+.1f, %+.1f, %+.1f, %+.1f dB; Bass shift adds %.1f, %.1f, %.1f, %.1f dB at 80 Hz\n", highs[0], highs[1], highs[2], highs[3], lows[0], lows[1], lows[2], lows[3]);
+        CHECK (highs[1] > highs[0] + 0.5, "JMP-1 Clean 2 isn't brighter than Clean 1"); for (double x : lows) CHECK (x > 2 && x < 10, "JMP-1 Bass shift adds %g dB", x);
+        // Everything that raises the level turned up, and a guitar far too hot
+        std::vector<std::pair<std::string, size_t>> free; for (auto& p : s.parts) if (p.type == PartType::OpAmp && p.get ("limits") == "never reached") free.push_back ({ p.name, pin (p.name.c_str(), 2) }); CHECK (free.size() == 8, "%d op-amps without limits", (int) free.size()); std::vector<double> top (free.size(), 0.0);
+        set ("Gain", 1); set ("Volume", 1); set ("Output", 1); for (int bits = 0; bits < 64; ++bits) { set ("Channel", (bits & 3) / 3.0); for (int k = 0; k < 4; ++k) set (tones[k], (bits >> (2 + k)) & 1); c->applyControls(); const double hz = 80 * std::pow (2.0, bits % 7); for (int i = 0; i < 6000; ++i) { c->process (2 * std::sin (2 * M_PI * hz * i / 96000)); if (i < 2000) continue; c->nodeVoltages (v.data()); for (size_t k = 0; k < free.size(); ++k) top[k] = std::max (top[k], std::abs (v[free[k].second])); } }
+        for (size_t k = 0; k < free.size(); ++k) CHECK (top[k] < 13.5, "%s has to give %g V", free[k].first.c_str(), top[k]); CHECK (c->failedSamples() == 0, "JMP-1: %ld unsolved", c->failedSamples());
     }
     if (mine())
     {   // Every part type builds with its defaults, and bad input is reported rather than simulated
