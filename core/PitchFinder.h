@@ -47,13 +47,14 @@ public:
             if (! correlate (last)) return {};
         }
         // Then the peak after two periods, after three and so on: the same small error, spread over more of them
-        double period = first->at; { int k1 = std::clamp ((int) std::lround (period), 1, last - 1); while (k1 + 1 < last && c[(size_t) k1 + 1] > c[(size_t) k1]) ++k1; while (k1 > 1 && c[(size_t) k1 - 1] > c[(size_t) k1]) --k1; period = peakAt (k1).at; }
-        const double clarity = std::min (1.0, first->height);
-        for (int times = 2; period * times < last - 2; ++times)
+        double period = first->at; const double clarity = std::min (1.0, first->height);
+        for (int times = 1; times < last && period * times < last - 2; ++times)
         {
-            const int guess = (int) std::lround (period * times), reach = std::max (1, (int) (period * 0.1)); int best = guess;
-            for (int i = std::max (1, guess - reach); i <= std::min (last - 1, guess + reach); ++i) if (c[(size_t) i] > c[(size_t) best]) best = i;
-            if (best <= 0 || best >= last || c[(size_t) best] < 0.8 * clarity) break; period = peakAt (best).at / times;
+            // Only a real peak close by counts. After a cut-off note the second listen may have none there, and following the curve would lead back to no delay at all
+            const int guess = (int) std::lround (period * times), reach = std::max (1, (int) (period * 0.1)), from = std::max (1, guess - reach), to = std::min (last - 1, guess + reach); if (from > to) break;
+            int best = from; for (int i = from; i <= to; ++i) if (c[(size_t) i] > c[(size_t) best]) best = i;
+            if (c[(size_t) best] < c[(size_t) best - 1] || c[(size_t) best] < c[(size_t) best + 1] || c[(size_t) best] < 0.8 * clarity) break;
+            const double now = peakAt (best).at / times; if (std::abs (now - period) > 0.2 * period) break; period = now;
         }
         const double hz = slow / period; if (hz < lowest || hz > highest) return {}; return { hz, clarity };
     }

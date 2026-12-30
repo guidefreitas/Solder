@@ -701,6 +701,14 @@ static void tunerPitch()
     }
     check (wrong == 0, juce::String (wrong) + " wrong notes or octaves"); check (worst < 1.5f, "within 1.5 cents (" + juce::String (worst, 2) + ")");
     std::vector<float> noise ((size_t) PitchFinder::needed (48000)); juce::Random rnd (3); for (auto& v : noise) v = rnd.nextFloat() - 0.5f; check (f.find (noise.data(), (int) noise.size(), 48000).clarity < 0.85, "noise has no pitch"); check (f.find (noise.data(), 100, 48000).hz == 0, "too little sound");
+    // Notes that start or are cut off half-way through, clicks and thumps. This once never came back and froze the window
+    int bad = 0; for (int i = 0; i < 1500; ++i)
+    {
+        std::vector<float> x ((size_t) PitchFinder::needed (48000)); const int edge = rnd.nextInt ((int) x.size()); const double w = juce::MathConstants<double>::twoPi * 20 * std::pow (100.0, rnd.nextDouble()) / 48000; const float a = std::pow (10.0f, -4 * rnd.nextFloat());
+        for (int k = 0; k < (int) x.size(); ++k) { const float s = a * (float) std::sin (w * k); x[(size_t) k] = i % 5 == 0 ? (k < edge ? 0 : s) : i % 5 == 1 ? (k > edge ? 0 : s) : i % 5 == 2 ? (k == edge ? a : 0) : i % 5 == 3 ? (k < edge ? 0 : a) : s * std::exp (-(float) k / 800); }
+        const auto q = f.find (x.data(), (int) x.size(), 48000); if (! std::isfinite (q.hz) || ! std::isfinite (q.clarity) || q.hz < 0 || q.hz > PitchFinder::highest) ++bad;
+    }
+    check (bad == 0, "damped notes and clicks give a sane reading");
     const auto n = Note::of (82.41); check (n.midi == 40 && juce::String (n.sharp()) == "E" && n.octave() == 2 && std::abs (n.cents) < 0.1, "low E is E2"); check (std::abs (Note::of (440, 432).cents - 31.77) < 0.01, "another reference pitch"); check (juce::String (Note::of (155.56).flat()) == "Eb", "flat names");
     // The display between notes
     TunerReading r; auto run = [&] (double hz, double level, double secs) { for (double t = 0; t < secs; t += 0.033) r.add ({ hz, hz > 0 ? 0.99 : 0.0 }, level, 0.033, 440); }; run (110, 0.1, 0.5); check (r.sounding && r.note.midi == 45 && std::abs (r.cents) < 0.01, "shows the note");
