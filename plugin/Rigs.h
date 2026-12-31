@@ -19,7 +19,7 @@ struct RigPreset
 
     static const juce::StringArray& groups();
     static constexpr const char* ending = "solderrig";
-    /** Parameters a rig neither saves nor changes: levels set for this guitar and these speakers, and what this computer can take. */
+    /** Parameters a rig neither saves nor changes: levels set for this guitar and these speakers, what this computer can take, and the power line. */
     static bool leavesAlone (const juce::String& parameterId);
 
     static juce::Result parse (const juce::String& text, RigPreset&);

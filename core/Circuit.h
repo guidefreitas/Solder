@@ -67,6 +67,8 @@ public:
     double process (double inputVolts) noexcept;
     /** The mains voltage, 1 = what the amp is made for (a Variac). The supplies follow at once, the tubes' heaters within seconds. now: as if it had been like that for a while. */
     void setMains (double fraction, bool now = false) noexcept;
+    /** The power line's frequency. Every supply drawn at 50 or 60 Hz changes to it, without a jump in its wave. 0: as drawn. */
+    void setMainsHz (double hz) noexcept;
     bool stereo() const { return outRight >= 0; }          // two power amps, each with its own speaker
     double right() const noexcept { return lastRight; }    // after process(): the second output
     void setControl (int index, double value01) noexcept;
@@ -106,7 +108,7 @@ private:
     struct State  { int a, b; bool inductor; double value; std::string key; double phys = 0; };
     struct VarR   { int a, b; int control; int role; double r, mid; int taper; double offR = 1e9; bool invert = false; double threshold = 0.5; int contact = 0, last = 0; };   // contact, last: rotary switch, from 0
     enum class Src { DC, AC, In, Spring, Bucket, Cone };
-    struct Source { int a, b; Src kind; double amp; double freq; int index; std::string part; bool follows = false; };  // Norton current amp*x injected into a, out of b
+    struct Source { int a, b; Src kind; double amp; double freq; int index; std::string part; bool follows = false; double drawnHz = 0; };  // Norton current amp*x injected into a, out of b. drawnHz: the frequency of a supply on the power line, else 0
     struct Cond   { int a, b; double g; };
     struct Gain   { int out, plus, minus; double g; };           // an op-amp without limits: g times its input voltage, as a current into its output resistance
     struct Winding{ int a, b, core; double n, r; };
@@ -147,7 +149,7 @@ private:
 
     int nNodes = 0, nTotal = 0, nn = 0, ns = 0, nu = 0, nv = 0, no = 0, nRows = 0, nCols = 0, stride = 0, nStride = 0;
     double h = 0, theta = 0.505, sampleRate = 0, supplyRamp = 1;
-    double mainsWanted = 1, mains = 1, heat = 1; int sinceMains = 0;      // heat: how warm the heaters are, as the fraction of the mains voltage that keeps them there
+    double lineHz = 0, mainsWanted = 1, mains = 1, heat = 1; int sinceMains = 0;      // heat: how warm the heaters are, as the fraction of the mains voltage that keeps them there
 
     using Vec = std::vector<double>;
     Vec Xfull;                       // node voltages per unit injection: nTotal x (n|s|u|v)

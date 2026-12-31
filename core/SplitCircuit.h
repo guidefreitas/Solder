@@ -46,6 +46,7 @@ public:
         return y;
     }
     void setMains (double fraction, bool now = false) noexcept { if (pre) pre->setMains (fraction, now); main->setMains (fraction, now); }      // see Circuit
+    void setMainsHz (double hz) noexcept { if (pre) pre->setMainsHz (hz); main->setMainsHz (hz); }
     bool stereo() const { return main->stereo(); }
     double right() const noexcept { return main->right(); }      // after process(): the second output
     void setControl (int index, double value01) noexcept { const auto& w = where[(size_t) index]; w.circuit->setControl (w.index, value01); }

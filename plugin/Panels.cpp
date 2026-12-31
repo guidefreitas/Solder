@@ -240,16 +240,29 @@ void ScopeView::paint (juce::Graphics& g)
 }
 
 // ------------------------------------------------------------------------------------------- Amp page
-AmpPage::AmpPage (SolderProcessor& p) : proc (p), splitLink (*p.params.getParameter ("splitSim"), [this] (float v) { split.setToggleState (v > 0.5f, juce::dontSendNotification); }), feedbackLink (p.params, "ampFeedback", feedback),
+AmpPage::AmpPage (SolderProcessor& p) : proc (p), splitLink (*p.params.getParameter ("splitSim"), [this] (float v) { split.setToggleState (v > 0.5f, juce::dontSendNotification); }), 
+    voltsLink (*p.params.getParameter ("lineVoltage"), [this] (float v) { volts.setToggleState (v > 0.5f, juce::dontSendNotification); lineChanged(); }), hertzLink (*p.params.getParameter ("lineFrequency"), [this] (float v) { hertz.setToggleState (v > 0.5f, juce::dontSendNotification); }), feedbackLink (p.params, "ampFeedback", feedback),
     distance (p, "ampFeedbackDistance", "Distance", "m", "How far the guitar is from the amp. Closer is stronger, and every distance favors other overtones: move it to find the one you want."),
     amount (p, "ampFeedbackAmount", "Strength", "%", "How strongly the amp's sound shakes the strings. More of it makes held notes take off sooner.")
 {
     feedback.setTooltip ("Lets held notes grow into feedback, as when you stand near a loud amp. Damp the strings and it stops. It never gets louder at the amp's input than your own picking."); for (auto* c : std::initializer_list<juce::Component*> { &feedback, &distance, &amount }) addAndMakeVisible (c);
     split.setTitle ("Split simulation"); split.onClick = [this] { splitLink.setValueAsCompleteGesture (split.getToggleState() ? 1.0f : 0.0f); }; addChildComponent (split); splitLink.sendInitialUpdate();
     variac.setTitle ("Variac"); variac.setWantsKeyboardFocus (true); variac.onValueChange = [this] { repaint (panel); };
-    variac.setTooltip ("The mains voltage feeding the amp. Lower it for less headroom, softer attack and less volume. The tubes' heaters follow within a few seconds. Double-click for the normal 120 V.");
     addAndMakeVisible (variac); variacLink = std::make_unique<juce::SliderParameterAttachment> (*p.params.getParameter ("variac"), variac); variac.setDoubleClickReturnValue (true, AmpEngine::nominalMains);
+    volts.setTooltip ("The power line the amp is wired for. The Variac's range follows: 60 to 140 V, or 120 to 280 V. The transformer is wired to match, so the amp sounds the same on either."); hertz.setTooltip ("The power line's frequency. On 50 Hz the filter capacitors are topped up less often: a little more hum and sag, and the hum is lower, at 50 and 100 Hz.");
+    for (auto [b, l] : { std::pair { &volts, &voltsLink }, { &hertz, &hertzLink } }) { b->onClick = [b = b, l = l] { l->setValueAsCompleteGesture (b->getToggleState() ? 1.0f : 0.0f); }; addAndMakeVisible (*b); l->sendInitialUpdate(); }
     circuit.setTooltip ("See and change this amp's schematic"); circuit.onClick = [this] { if (onEdit) onEdit(); }; addAndMakeVisible (circuit); mods.setTooltip ("Well-known mods for this amp, ready to put in"); mods.onClick = [this] { if (onMods) onMods(); }; addAndMakeVisible (mods); rebuild(); startTimerHz (8); }
+void AmpPage::lineChanged()
+{
+    variac.scale = proc.lineScale(); variac.updateText(); repaint (panel); proc.updateHostDisplay (juce::AudioProcessorListener::ChangeDetails().withParameterInfoChanged (true));
+    variac.setTooltip ("The mains voltage feeding the amp. Lower it for less headroom, softer attack and less volume. The tubes' heaters follow within a few seconds. Double-click for the normal " + juce::String (juce::roundToInt (AmpEngine::nominalMains * variac.scale)) + " V.");
+}
+void TwoWay::paintButton (juce::Graphics& g, bool over, bool)
+{
+    auto r = getLocalBounds().toFloat().reduced (0.5f); const auto lit = (getToggleState() ? r.withTrimmedLeft (r.getWidth() / 2) : r.withTrimmedRight (r.getWidth() / 2));
+    g.setColour (theme::enamelLo); g.fillRoundedRectangle (r, 3); g.setColour (theme::chalk); g.fillRoundedRectangle (lit, 3); g.setColour (over || hasKeyboardFocus (true) ? theme::amber : juce::Colour (0xff4a5156)); g.drawRoundedRectangle (r, 3, 1);
+    g.setFont (theme::font (13, 600)); for (bool right : { false, true }) { g.setColour (right == getToggleState() ? theme::enamelLo : theme::chalkDim); g.drawText (right ? second : first, right ? r.withTrimmedLeft (r.getWidth() / 2) : r.withTrimmedRight (r.getWidth() / 2), juce::Justification::centred); }
+}
 void AmpPage::timerCallback()
 {
     if (! isShowing()) return; repaint (cloth); repaint (glow); const bool on = feedback.getToggleState(); if (on == feedbackShown) return; feedbackShown = on; for (auto* c : { &distance, &amount }) { c->setEnabled (on); c->setAlpha (on ? 1.0f : 0.4f); }
@@ -285,7 +298,8 @@ void AmpPage::resized()
 {
     auto r = getLocalBounds().reduced (24, 20); if (r.isEmpty()) return;
     const int rowsN = controls.size() > 8 ? 2 : 1; panel = r.removeFromTop (juce::jlimit (150, 330, (int) ((float) getHeight() * (rowsN == 2 ? 0.55f : 0.4f)))); r.removeFromTop (8); strip = r.removeFromTop (38); r.removeFromTop (8); cloth = r; circuit.setBounds (panel.getRight() - 136, panel.getY() + 10, 76, 30); mods.setBounds (circuit.getX() - 82, circuit.getY(), 76, 30); split.setBounds (mods.getX() - 50, circuit.getY(), 36, 30); splitText = { split.getX() - 126, circuit.getY(), 120, 30 };
-    variacVolts = { (split.isVisible() ? splitText.getX() : mods.getX()) - 64, circuit.getY(), 48, 30 }; variac.setBounds (variacVolts.getX() - 44, panel.getY() + 5, 40, 40); variacText = { variac.getX() - 56, circuit.getY(), 50, 30 };
+    const int lineX = (split.isVisible() ? splitText.getX() : mods.getX() - 14) - 92; volts.setBounds (lineX, panel.getY() + 5, 92, 19); hertz.setBounds (lineX, panel.getY() + 27, 92, 19);
+    variacVolts = { lineX - 54, circuit.getY(), 46, 30 }; variac.setBounds (variacVolts.getX() - 44, panel.getY() + 5, 40, 40); variacText = { variac.getX() - 56, circuit.getY(), 50, 30 };
     auto a = panel.reduced (30, 14).withTrimmedTop (34); const int perRow = (int) std::ceil ((double) controls.size() / rowsN); const int rh = a.getHeight() / rowsN;
     for (size_t i = 0; i < controls.size(); ++i)
     {
@@ -303,7 +317,7 @@ void AmpPage::paint (juce::Graphics& g)
         auto p = panel.toFloat(); g.setGradientFill ({ juce::Colour (0xff101214), p.getTopLeft(), juce::Colour (0xff1b1e21), p.getBottomLeft(), false }); g.fillRoundedRectangle (p, 4); g.setColour (juce::Colour (0xff8d9296)); g.drawRoundedRectangle (p.reduced (1), 4, 1.4f);
         g.setColour (theme::chalk); g.setFont (theme::font (22, 600)); g.drawText (juce::String::fromUTF8 (proc.amp().schematic().title.c_str()), panel.withTrimmedLeft (22).withTrimmedTop (12).withHeight (26).withTrimmedRight (panel.getRight() - variacText.getX() + 10), juce::Justification::centredLeft, true);
         if (split.isVisible()) { g.setFont (theme::font (15, 600)); g.setColour (split.isEnabled() ? theme::chalk : theme::chalkDim); g.drawText ("Split simulation", splitText, juce::Justification::centredRight); }
-        g.setFont (theme::font (15, 600)); g.setColour (theme::chalk); g.drawText ("Variac", variacText, juce::Justification::centredRight); g.setColour (juce::roundToInt (variac.getValue()) == juce::roundToInt (AmpEngine::nominalMains) ? theme::chalk : theme::amber); g.drawText (juce::String (juce::roundToInt (variac.getValue())) + " V", variacVolts, juce::Justification::centredLeft);
+        g.setFont (theme::font (15, 600)); g.setColour (theme::chalk); g.drawText ("Variac", variacText, juce::Justification::centredRight); g.setColour (juce::roundToInt (variac.getValue()) == juce::roundToInt (AmpEngine::nominalMains) ? theme::chalk : theme::amber); g.drawText (juce::String (juce::roundToInt (variac.getValue() * variac.scale)) + " V", variacVolts, juce::Justification::centredLeft);
         const juce::Point<float> j (p.getRight() - 30, p.getY() + 25); g.setGradientFill ({ juce::Colour (0xffffb494), j.x - 3, j.y - 4, theme::jewel.darker (0.3f), j.x + 6, j.y + 8, true }); g.fillEllipse (j.x - 8, j.y - 8, 16, 16); g.setColour (juce::Colour (0xffb9bec2)); g.drawEllipse (j.x - 9, j.y - 9, 18, 18, 2);
         g.setFont (theme::font (16, 600)); g.setColour (theme::chalk);
         for (auto& c : controls) { auto b = (c.knob ? c.knob->getBounds() : c.toggle->getBounds()); auto t = juce::Rectangle<int> (150, 20).withCentre ({ b.getCentreX(), 0 }); const int base = controls.size() > 8 ? b.getBottom() + 11 : panel.getBottom() - 25; g.drawText (c.name, t.withCentre ({ b.getCentreX(), base }), juce::Justification::centred, true); }

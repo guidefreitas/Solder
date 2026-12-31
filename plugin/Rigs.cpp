@@ -4,7 +4,7 @@
 using namespace solder;
 
 const juce::StringArray& RigPreset::groups() { static const juce::StringArray g { "Clean", "Crunch", "High gain", "Lead" }; return g; }
-bool RigPreset::leavesAlone (const juce::String& id) { static const juce::StringArray own { "input", "output", "autoLevel", "quality", "splitSim", "bypass", "guitar", "myPickup", "myCable", "myInput" }; return own.contains (id); }
+bool RigPreset::leavesAlone (const juce::String& id) { static const juce::StringArray own { "input", "output", "autoLevel", "quality", "splitSim", "bypass", "guitar", "myPickup", "myCable", "myInput", "lineVoltage", "lineFrequency" }; return own.contains (id); }
 
 juce::String RigPreset::id() const { return readyMade() ? "ready-made/" + name : file.getParentDirectory() == RigLibrary::folder() ? "own/" + file.getFileName() : "file/" + file.getFullPathName(); }
 

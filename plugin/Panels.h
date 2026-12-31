@@ -56,6 +56,17 @@ private:
     SolderProcessor& proc; SchematicView& view;
 };
 
+/** Two settings side by side, the chosen one lit. A click picks the one under it, the keyboard changes over. */
+class TwoWay : public juce::ToggleButton
+{
+public:
+    TwoWay (const juce::String& title, const juce::String& a, const juce::String& b) : first (a), second (b) { setTitle (title); }
+    void paintButton (juce::Graphics&, bool over, bool down) override;
+    void mouseDown (const juce::MouseEvent& e) override { if ((e.x >= getWidth() / 2) != getToggleState()) juce::ToggleButton::mouseDown (e); }
+private:
+    juce::String first, second;
+};
+
 /** Front of the amp: panel controls for the loaded circuit plus live tube readings. */
 class AmpPage : public juce::Component, private juce::Timer
 {
@@ -67,7 +78,8 @@ public:
 private:
     void timerCallback() override;
     juce::TextButton circuit { "Circuit" }, mods { "Mods" }; juce::ToggleButton split; juce::Rectangle<int> splitText; juce::ParameterAttachment splitLink;
-    juce::Slider variac { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox }; juce::Rectangle<int> variacText, variacVolts; std::unique_ptr<juce::SliderParameterAttachment> variacLink;
+    struct VariacKnob : juce::Slider { VariacKnob() : juce::Slider (juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox) {} float scale = 1; double snapValue (double v, DragMode) override { return std::round (v * scale) / scale; } } variac;       // whole volts
+    TwoWay volts { "Line voltage", "120 V", "240 V" }, hertz { "Line frequency", "50 Hz", "60 Hz" }; juce::ParameterAttachment voltsLink, hertzLink; void lineChanged(); juce::Rectangle<int> variacText, variacVolts; std::unique_ptr<juce::SliderParameterAttachment> variacLink;
     juce::ToggleButton feedback { "Amp feedback" }; juce::AudioProcessorValueTreeState::ButtonAttachment feedbackLink; BarSetting distance, amount; juce::Rectangle<int> strip, glow; bool feedbackShown = true;       // the strip under the panel
     struct Control { std::unique_ptr<juce::Slider> knob; std::unique_ptr<juce::ToggleButton> toggle; std::unique_ptr<juce::SliderParameterAttachment> ka; std::unique_ptr<juce::ParameterAttachment> ta; juce::String name; bool isSwitch = false; };
     SolderProcessor& proc; std::vector<Control> controls; juce::Rectangle<int> panel, cloth; juce::Image clothTexture; juce::String signature;
