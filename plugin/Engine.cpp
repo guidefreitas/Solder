@@ -12,7 +12,7 @@ std::shared_ptr<Runner> Runner::create (const Schematic& drawing, double hostRat
     auto r = std::make_shared<Runner>(); r->title = s.title;
     r->factor = factor; r->guitar = q.guitar;
     r->hostRate = hostRate; r->rate = hostRate * factor / (1 << reduce);
-    r->fullScale = c->outputFullScale(); r->stereo = c->stereo(); const int channels = r->stereo ? 2 : 1;
+    r->fullScale = c->outputFullScale(); r->gain = c->outputGain(); r->stereo = c->stereo(); const int channels = r->stereo ? 2 : 1;
     c->prepare (r->rate); c->setMains (line.volts); c->setMainsHz (line.hz);
     c->warmUp (8.0);
     if (! c->isStable()) { std::vector<Diagnostic> same; c = SplitCircuit::build (s, false, same); c->prepare (r->rate); c->setMains (line.volts); c->setMainsHz (line.hz); c->warmUp (8.0); }

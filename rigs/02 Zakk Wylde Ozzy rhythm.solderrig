@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<rig version="1" name="Zakk Wylde: Ozzy rhythm" group="High gain" cabinet="4x12 closed, EVM12L Black Label" level="-6.6">
+<rig version="1" name="Zakk Wylde: Ozzy rhythm" group="High gain" cabinet="4x12 closed, EVM12L Black Label" level="1.7">
   <about>His signature JCM800 2203 with 6550 power tubes, preamp and bass on 10, pushed by a Boss SD-1. Amp and pedal knobs follow the settings Guitar World lists for Ozzy Osbourne's No More Tears.</about>
   <standin>Guitar World lists G12T-75 speakers for that song. This rig uses the EVM12L Black Label, his signature speaker.</standin>
   <standin>The Boss CH-1 chorus and the second amp are missing.</standin>

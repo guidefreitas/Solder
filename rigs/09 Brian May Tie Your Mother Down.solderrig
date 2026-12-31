@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<rig version="1" name="Brian May: Tie Your Mother Down" group="Lead" cabinet="2x12 open, Celestion Blue" level="-11.5">
+<rig version="1" name="Brian May: Tie Your Mother Down" group="Lead" cabinet="2x12 open, Celestion Blue" level="-1.1">
   <about>A treble booster into the Normal channel of an AC30 turned all the way up, as Guitar World describes it. He plays rhythm with the guitar's volume at about half: use the booster's Guitar knob for that.</about>
   <standin>Solder's AC30 is the Top Boost model. The guitar reaches its Normal channel through Link channels, with Brilliant at 0.</standin>
   <standin>His guitar, the Red Special, is a big part of this sound.</standin>

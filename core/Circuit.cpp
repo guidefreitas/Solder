@@ -439,7 +439,7 @@ std::unique_ptr<Circuit> Circuit::build (const Schematic& sch, std::vector<Diagn
             case PartType::Output:
                 if (p.get ("side") == "right") { if (c.outRight >= 0) error (p, "There can only be one output probe for the right speaker."); c.outRight = nt[0]; val ("fs", 1e-6, 1e5); break; }
                 if (haveOut) { error (p, "There can only be one main output probe. For an amp with two power amps, set the second one to the right speaker."); break; }
-                haveOut = true; c.outNode = nt[0]; c.fullScale = val ("fs", 1e-6, 1e5); break;
+                haveOut = true; c.outNode = nt[0]; c.outGain = std::pow (10.0, val ("level", -60, 60) / 20); c.fullScale = val ("fs", 1e-6, 1e5) / c.outGain; break;
             case PartType::Triode:
             {
                 DeviceModel m; model (ModelKind::Triode, m); const double par = val ("par", 0.1, 16) * group[idx];

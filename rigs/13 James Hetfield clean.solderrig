@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<rig version="1" name="James Hetfield: clean" group="Clean" cabinet="2x12 open back combo" level="2.6">
+<rig version="1" name="James Hetfield: clean" group="Clean" cabinet="2x12 open back combo" level="2">
   <about>The Roland JC-120 with its chorus, his clean sound since 1989. In stereo, one mic for each speaker.</about>
   <standin>The knob settings are Solder's. None were published.</standin>
   <amp name="Roland JC-120 Jazz Chorus" settings="Chorus=on"/>

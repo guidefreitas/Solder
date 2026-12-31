@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<rig version="1" name="James Hetfield: Master of Puppets" group="High gain" cabinet="4x12 closed back" level="-14.6">
+<rig version="1" name="James Hetfield: Master of Puppets" group="High gain" cabinet="4x12 closed back" level="-2.6">
   <about>Mark IIC+ into a Marshall 4x12, with an SM57 on one speaker and an omni mic on another, as in Flemming Rasmussen's session notes. Knobs follow Mixdown magazine's recreation of the album's sound.</about>
   <standin>The equalizer in the effects loop is missing. The amp's own graphic EQ does its job, in the usual V shape.</standin>
   <standin>Master is lower than in the recreation, and the third mic is left out.</standin>

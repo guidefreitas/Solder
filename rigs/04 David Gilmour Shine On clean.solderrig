@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<rig version="1" name="David Gilmour: Shine On clean" group="Clean" cabinet="4x12 closed, EVM12L Black Label" level="-1.3">
+<rig version="1" name="David Gilmour: Shine On clean" group="Clean" cabinet="4x12 closed, EVM12L Black Label" level="1">
   <about>The Hiwatt on its own, with the amp settings Guitar World lists for Shine On You Crazy Diamond. The echo is his 300 ms from the 1974 and 1975 concerts. Roll the guitar's volume back for the quietest notes.</about>
   <standin>The hall reverb is Solder's choice.</standin>
   <standin>The Colorsound Power Boost, MXR Phase 90 and Leslie speaker are missing.</standin>

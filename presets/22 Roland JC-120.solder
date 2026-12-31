@@ -306,7 +306,7 @@ part C C40 200 130 r1 value=0.068u
 part GND GND 200 133 r0
 part SPK LS1 208 121 r0 re=6.4 le=0.6m fs=80 qms=8 qes=1.1 load="cabinet page" coil=lossy
 part GND GND 206 125 r0
-part OUT OUT1 208 114 r0 fs=50 side=main
+part OUT OUT1 208 114 r0 fs=50 side=main level=0.6
 part NET NET 215 118 r3 value=BR
 part R R116 218 122 r1 value=68k
 part NET NET 218 125 r2 value=CH1

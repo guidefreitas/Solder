@@ -3,6 +3,13 @@ import os
 OUT=os.path.join(os.path.dirname(__file__),'..','presets')
 PINS={'R':[(-2,0),(2,0)],'POT':[(-2,0),(0,2),(2,0)]}
 from sheet import S
+# So that every amp opens about equally loud: -18 LUFS with the demo riff at 0.8 V peak, and at most 12 dB up, or a clean amp would be far too loud
+# with its volume up. Measured with solder_sound_check levels. The ready-made rigs have their own level, which takes this into account.
+S.levels={
+    '01':'12', '02':'-0.9', '03':'-1.3', '04':'-11.6', '05':'-10.4', '06':'-4.4', '07':'-13.7', '08':'12', '09':'-4.4', '10':'3.4', '11':'-12',
+    '12':'-7.6', '13':'-4.3', '14':'-5.5', '15':'-9.8', '16':'-2.3', '17':'-7.4', '18':'-1.2', '19':'1.9', '20':'-9.3', '21':'-5.7', '22':'0.6',
+    '23':'-8.3', '24':'-4.9', '25':'-6.2', '26':'-6.5', '27':'-4.4', '28':'-5.4', '29':'-2', '30':'1.9', '31':'-9.1', '32':'-9.2', '33':'-4.7',
+    '34':'-2.2', '35':'-7.1', '36':'-3.4', '37':'10.8', '38':'7.9', '39':'-7.3', '40':'0.7'}
 
 def cathode_rc(s,x,y,r,c,rn,cn):
     """cathode pin at (x,y): R down from y+3, bypass cap 4 to the right; joined bottom at y+8. Returns bottom y."""

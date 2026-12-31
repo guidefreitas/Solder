@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<rig version="1" name="Eddie Van Halen: brown sound" group="High gain" cabinet="4x12 closed, G12M Greenback" level="-9.5">
+<rig version="1" name="Eddie Van Halen: brown sound" group="High gain" cabinet="4x12 closed, G12M Greenback" level="0.3">
   <about>A Plexi with every knob on 10, run from a Variac at about 90 volts, as Legendary Tones describes for the first Van Halen albums. One SM57 straight on, one at an angle.</about>
   <standin>His amp was a 100 W 1959 Super Lead. This is its 50 W sister, which breaks up a little earlier.</standin>
   <standin>The MXR Phase 90 is missing.</standin>

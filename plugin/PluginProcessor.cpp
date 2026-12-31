@@ -408,7 +408,7 @@ void SolderProcessor::processBlock (juce::AudioBuffer<float>& b, juce::MidiBuffe
             // An amp with two outputs keeps them apart up to the speakers, except next to a NAM model of it, which has only one
             const bool apart = amp().engine.process (x, x, some, voltsAtFullScale, mixAmp || (region != NamPlayer::pedals && nam.ready.load()) ? nullptr : r + at);
             if (apart && ! two && at > 0) juce::FloatVectorOperations::copy (r, m, at); else if (two && ! apart) juce::FloatVectorOperations::copy (r + at, x, some);
-            two = two || apart; if (ring) feedback.hear (x, apart ? r + at : nullptr, some);
+            two = two || apart; if (const auto* now = amp().engine.live(); ring) feedback.hear (x, apart ? r + at : nullptr, some, now != nullptr ? 1 / now->outputGain() : 1.0f);      // the level is for the listener: the amp in the room is as loud as ever
         }
         if (pedalsOnly) { for (int i = 0; i < n; ++i) pkOut = juce::jmax (pkOut, std::abs (m[i])); for (int c = 0; c < outCh; ++c) b.copyFrom (c, pos, m, n); pos += n; continue; }
         const bool ownCab = region != NamPlayer::pedals && compare (region == NamPlayer::rig ? guitar : ampIn, m, mod, n, lat (amp()) + (region == NamPlayer::rig ? late : 0));

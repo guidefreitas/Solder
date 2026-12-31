@@ -278,7 +278,7 @@ part C C8 216 59 r0 value=10u
 part R R20 220 63 r1 value=1M
 part GND GND 220 66 r0
 part R R19 225 59 r0 value=470
-part OUT OUT1 233 59 r0 fs=10
+part OUT OUT1 233 59 r0 fs=10 level=-7.3
 part PT TX1 170 104 r0 value=194 rs=400 freq=60
 part GND GND 174 104 r0
 part RECT D4 184 103 r0 model=Silicon

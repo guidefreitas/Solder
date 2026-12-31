@@ -184,7 +184,7 @@ part OT T2 112 186 r2m zp=8k zs=15 lp=22 ll=22m rp=280 rs=0.9 cp=400p watts=15 f
 part NET NET 108 186 r3 value=HT1
 part SPK LS1 126 186 r2m re=12 le=1m fs=75 qms=8 qes=0.9 load="cabinet page" coil=lossy
 part GND GND 121 181 r0
-part OUT OUT1 126 196 r0 fs=34
+part OUT OUT1 126 196 r0 fs=34 level=-7.1
 part PT T1 8 234 r0 value=287 rs=60 freq=60 rp=5.5
 part GND GND 12 234 r0
 part RECT V8 20 232 r0 model=EZ81

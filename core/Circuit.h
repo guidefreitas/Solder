@@ -96,7 +96,8 @@ public:
     double averageIterations() const { return samples ? (double) iterations / (double) samples : 0; }
     long failedSamples() const { return failures; }
     const std::vector<Cone>& speakers() const { return cones; }      // the ones that strain or warm up
-    double outputFullScale() const { return fullScale; }
+    double outputFullScale() const { return fullScale; }     // the volts that come out as 1.0, with the output probe's level in it
+    double outputGain() const { return outGain; }            // that level alone
 
 private:
     Circuit() = default;
@@ -145,7 +146,7 @@ private:
     std::vector<double> controlValues;
     bool controlsDirty = true, hasOpAmp = false;
     int guitarSource = -1, guitarNode = 0; double guitarOhms = 0, inputOhms = 0; std::vector<double> guitarRow;      // guitarRow: the input's voltage per unit injection
-    int outNode = 0, outRight = -1; double fullScale = 20, lastRight = 0;
+    int outNode = 0, outRight = -1; double fullScale = 20, outGain = 1, lastRight = 0;
 
     int nNodes = 0, nTotal = 0, nn = 0, ns = 0, nu = 0, nv = 0, no = 0, nRows = 0, nCols = 0, stride = 0, nStride = 0;
     double h = 0, theta = 0.505, sampleRate = 0, supplyRamp = 1;

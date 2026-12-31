@@ -16,7 +16,7 @@ part GND GND 26 32 r0
 part C C2 34 16 r0 value=0.022u
 part POT P1 41 20 r3m value=1M taper=audio mid=15 knob=Volume order=1 set=7
 part GND GND 41 25 r0
-part OUT OUT1 50 20 r0 fs=60
+part OUT OUT1 50 20 r0 fs=60 level=12
 part VDC V9 10 42 r0 value=300 rs=100 mains=follows
 part NET NET 10 38 r0 value=B+
 part GND GND 10 46 r0

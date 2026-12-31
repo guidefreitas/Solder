@@ -22,10 +22,12 @@ class S:
             if n in changes: k.update(changes[n]); left.discard(n)
         assert not left,left
         return v
+    levels={}       # by the first two characters of the file name: dB on the output probe
     def save(s,f,OUT):
         t=[p[1] for p in s.p if p[0]=='PT']
         for p in s.p:
             if p[0]=='VAC' and t: p[6]['on']=t[0]       # the bias winding is on the same transformer
+        if not s.pedal and f[:2] in S.levels: [p for p in s.p if p[0]=='OUT' and p[6].get('side')!='right'][0][6]['level']=S.levels[f[:2]]
         q=lambda v:'"'+str(v).replace('\\','\\\\').replace('"','\\"').replace('\n','\\n')+'"' if (' ' in str(v) or str(v)=='' or '\n' in str(v) or '=' in str(v)) else str(v)
         o=['solder 1','title '+q(s.t),'notes '+q(s.n),'kind pedal' if s.pedal else f'cab {s.cab}']+(['split '+' '.join(s.split)] if s.split else [])+['']
         for id,n,x,y,r,m,k in s.p: o.append(f"part {id} {q(n)} {x} {y} r{r}{'m' if m else ''}"+''.join(f' {a}={q(b)}' for a,b in k.items()))

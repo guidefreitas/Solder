@@ -63,6 +63,7 @@ public:
     void takeOver (SplitCircuit& from) noexcept;
     long failedSamples() const { return main->failedSamples() + (pre ? pre->failedSamples() : 0); }
     double outputFullScale() const { return main->outputFullScale(); }
+    double outputGain() const { return main->outputGain(); }
 
 private:
     SplitCircuit() = default;

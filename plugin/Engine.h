@@ -65,6 +65,7 @@ public:
     bool isSplit() const { return circuit->isSplit(); }
     double internalRate() const { return rate; }
     bool isStereo() const { return stereo; }                    // two outputs, one per speaker
+    float outputGain() const { return (float) gain; }          // the output probe's level
     float outputVolts() const { return (float) fullScale; }     // volts at the probe for an output of 1.0
     enum { queued = 0, live = 1, retired = 2 };
     std::atomic<int> stage { queued };
@@ -87,7 +88,7 @@ private:
     std::vector<double> nodeTmp, nodeAcc;
     std::vector<solder::TubeReading> readTmp;
     int factor = 2, latency = 0, tapCount = 0, tapAcc = 0; bool stereo = false;
-    double rate = 96000, hostRate = 48000, fullScale = 25;
+    double rate = 96000, hostRate = 48000, fullScale = 25, gain = 1;
     bool guitar = false; solder::GuitarNetwork pickup; int pickupVersion = -1; double plugged = 0;       // plugged: 0..1, how much of the input's load the guitar feels
 };
 

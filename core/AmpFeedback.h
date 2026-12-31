@@ -62,11 +62,11 @@ public:
         }
         if (! sane) rest(); else if (! on && ! ringing()) rest();
     }
-    /** What the amp made of it: one or two outputs, 1 = full scale. Follows every add(), with the same n. */
-    void hear (const float* left, const float* right, int n) noexcept
+    /** What the amp made of it: one or two outputs, 1 = full scale. Follows every add(), with the same n. scale: undoes a level set on the output. */
+    void hear (const float* left, const float* right, int n, float scale = 1) noexcept
     {
         if (asleep) return; const int mask = (int) air.size() - 1;
-        for (int i = 0; i < n; ++i) { double x = right != nullptr ? 0.5 * (left[i] + right[i]) : left[i]; if (! (std::abs (x) < 1e3)) x = 0; low += (x - low) * lowCut; high += (x - low - high) * highCut; airPos = (airPos + 1) & mask; air[(size_t) airPos] = (float) std::clamp (high, -2.0, 2.0); }
+        for (int i = 0; i < n; ++i) { double x = scale * (right != nullptr ? 0.5 * (left[i] + right[i]) : left[i]); if (! (std::abs (x) < 1e3)) x = 0; low += (x - low) * lowCut; high += (x - low - high) * highCut; airPos = (airPos + 1) & mask; air[(size_t) airPos] = (float) std::clamp (high, -2.0, 2.0); }
     }
 
 private:
