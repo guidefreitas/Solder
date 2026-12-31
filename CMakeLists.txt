@@ -114,7 +114,7 @@ if (SOLDER_BUILD_TESTS)
     if (WIN32)
         add_compile_definitions (_USE_MATH_DEFINES)      # M_PI
     endif()
-    foreach (t bench spice_compare)
+    foreach (t bench harmonics spice_compare)
         add_executable (solder_${t} tests/${t}.cpp)
         target_link_libraries (solder_${t} PRIVATE solder_core)
     endforeach()

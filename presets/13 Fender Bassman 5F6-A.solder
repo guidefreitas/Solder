@@ -88,7 +88,7 @@ part OT T2 112 70 r2m zp=4k zs=2 lp=12 ll=10m rp=100 rs=0.08 cp=600p watts=45 fs
 part NET NET 108 70 r3 value=HT1
 part SPK LS1 126 70 r2m re=1.67 le=0.13m fs=97 qms=9 qes=1.76 load="cabinet page" coil=lossy
 part GND GND 121 65 r0
-part OUT OUT1 126 80 r0 fs=17 level=-4.3
+part OUT OUT1 126 80 r0 fs=17 level=-4.7
 part PT T1 8 112 r0 value=330 rs=33 freq=60 rp=2.2
 part GND GND 12 112 r0
 part RECT V6 20 110 r0 model=GZ34

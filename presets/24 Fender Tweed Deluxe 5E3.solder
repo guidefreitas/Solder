@@ -68,7 +68,7 @@ part OT T2 122 22 r0 zp=8k zs=8 lp=12 ll=20m rp=350 rs=0.6 cp=400p watts=15 fsat
 part NET NET 118 22 r3 value=HT1
 part GND GND 128 26 r0
 part SPK LS1 134 22 r0 re=6.4 le=0.6m fs=95 qms=8 qes=1.1 load="cabinet page" coil=lossy
-part OUT OUT1 134 14 r0 fs=22 level=-4.9
+part OUT OUT1 134 14 r0 fs=22 level=-4.5
 part NET NET 90 44 r3 value=K
 part R R20 93 48 r1 value=250
 part C C10 97 48 r1 value=25u

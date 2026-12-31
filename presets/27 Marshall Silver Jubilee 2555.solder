@@ -147,7 +147,7 @@ part OT T2 112 108 r2m zp=1.7k zs=4 lp=8.8 ll=5m rp=32 rs=0.08 cp=1n watts=100 f
 part NET NET 108 108 r3 value=HT1
 part SPK LS1 126 108 r2m re=3.23 le=0.3m fs=110 qms=6 qes=1.1 load="cabinet page" coil=lossy
 part GND GND 121 103 r0
-part OUT OUT1 126 118 r0 fs=32 level=-4.4
+part OUT OUT1 126 118 r0 fs=32 level=-5
 part NET NET 140 96 r3 value=HT2
 part SW S3A 144 96 r0 knob="Low power" order=10 set=closed on=open
 part NET NET 149 94 r0 value=G2A

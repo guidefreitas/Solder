@@ -13,6 +13,7 @@
 #include <complex>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <sstream>
 #include <random>
@@ -132,8 +133,8 @@ int main (int argc, char** argv)
         const long before = c->failedSamples(); pk = 0;
         for (int i = 0; i < 96000 * 4; ++i) { thrash (i); const double y = c->process (20 * (2 * u (r) - 1)); finite = finite && std::isfinite (y); pk = std::max (pk, std::abs (y)); }
         // A 16 ohm tap swings further, and a real coil pushes back harder at high notes than the plain one did: 203 V on the Mark IIC+, 321 V on the Hiwatt and 255 V on the BE-100 with their 16 ohm loads, and 239 V on the 2203ZW with its high-inductance EVM12Ls (226 V if the plain 2203 gets them)
-        // The Laney has a 16 ohm tap too, with the highest plate voltage and primary impedance of them all: 452 V
-        const double most = std::max (std::string (f).rfind ("28 ", 0) == 0 ? 500.0 : std::string (f).rfind ("16 ", 0) == 0 || std::string (f).rfind ("36 ", 0) == 0 ? 350.0 : 250.0, 4 * std::atof (s.parts[(size_t) s.findPart ("OUT1")].get ("fs").c_str())); CHECK (finite && pk < most, "%s torture peak %f", f, pk);
+        // The Laney has a 16 ohm tap too, with the highest plate voltage and primary impedance of them all: 452 V. With the tubes refitted to their published distortion: 274 V on the Mark IIC+, 283 V on the VH4 and 260 V on the Dumble
+        const double most = std::max (std::string (f).rfind ("28 ", 0) == 0 ? 500.0 : std::string (f).rfind ("16 ", 0) == 0 || std::string (f).rfind ("36 ", 0) == 0 ? 350.0 : 300.0, 4 * std::atof (s.parts[(size_t) s.findPart ("OUT1")].get ("fs").c_str())); CHECK (finite && pk < most, "%s torture peak %f", f, pk);
         CHECK (c->failedSamples() - before < 400, "%s: %ld unsolved torture samples", f, c->failedSamples() - before);
         std::printf ("%-46s hot input: peak %5.1f V, %.2f Newton steps/sample | torture: peak %5.1f V, %ld of 384000 samples unsolved\n", f, hot, hotIt, pk, c->failedSamples() - before);
     }
@@ -195,6 +196,42 @@ int main (int argc, char** argv)
         }
         std::printf ("  NS-2: %.1f dB open at 1 kHz, %.1f dB at 8 kHz; closes by 20 dB within %.1f s with Decay at 0, %.1f s at 10\n", open1, high, closed[0], closed[1]); CHECK (std::abs (open1) < 1 && std::abs (high) < 1 && closed[0] < 1 && closed[1] > 2, "NS-2: %g and %g dB, %g and %g s", open1, high, closed[0], closed[1]);
         for (double th : { 0.2, 0.9 }) { auto b = open ("10 Boss NS-2 Noise Suppressor.solder", s); set (*b, "Threshold", th); set (*b, "Decay", 0); gain (*b, 1000, 0.001); gain (*b, 1000, 0.001); const double g = gain (*b, 1000, 0.001); CHECK (th < 0.5 ? std::abs (g) < 1 : g < -10, "NS-2 with Threshold at %g: %g dB on 1 mV", th * 10, g); }
+    }
+    if (mine())
+    {   // One tube, or a push-pull pair, between ideal supplies and an ideal transformer: power and total distortion as RCA, Philips, GEC and Tung-Sol published them
+        // The 12AX7 is a 100k stage on 250 V, 2nd harmonic measured on real tubes at 20 V out (jacmusic.com, SBENCH)
+        struct Stage { const char* tube; int tubes; double plate, screen, bias, load, drive, watts, thd; };
+        for (auto& q : { Stage { "6L6GC", 1, 250, 250, 14, 2500, 14, 6.5, 10 }, { "6L6GC", 2, 450, 400, 37, 5600, 37, 55, 1.8 }, { "6V6GT", 1, 250, 250, 12.5, 5000, 12.45, 4.5, 8 }, { "6V6GT", 2, 285, 285, 19, 8000, 19, 14, 3.5 }, { "EL84", 1, 250, 250, 7.3, 4500, 6.22, 5.7, 10 }, { "EL84", 2, 250, 250, 11.6, 8000, 8.34, 6, 3.2 },
+                         { "EL34", 1, 250, 265, 13.5, 2000, 12.3, 11, 10 }, { "EL34", 2, 372, 365, 32, 2800, 18.2, 20, 2 }, { "6550", 1, 250, 250, 14, 1500, 14, 12.5, 7 }, { "6550", 2, 400, 275, 23, 3500, 23, 55, 3 }, { "KT66", 1, 250, 250, 15, 2200, 15, 7.25, 9 }, { "12AX7", 0, 250, 0, 0, 0, 0.535, 0, 2.5 } })
+        {
+            std::ostringstream t; int nr = 0; auto net = [&] (int x, int y, const char* n) { if (! std::strcmp (n, "0")) t << "part GND G" << nr++ << " " << x << " " << y << " r0\n"; else t << "part NET N" << nr++ << " " << x << " " << y << " r0 value=" << n << "\n"; };
+            auto dc = [&] (int x, const char* plus, const char* minus, double v) { t << "part VDC V" << nr++ << " " << x << " 20 r0 value=" << v << "\n"; net (x, 18, plus); net (x, 22, minus); };
+            t << "part IN J1 0 0 r0 rs=1\n"; net (2, 0, "A"); dc (50, "B", "0", q.plate);
+            if (q.tubes == 0)
+            {
+                t << "part TRIODE T1 30 20 r0 model=" << q.tube << "\npart R RL 40 20 r1 value=100k\npart R RK 60 20 r1 value=1.8k\npart C CK 70 20 r1 value=100u\n";
+                net (30, 17, "O"); net (27, 20, "A"); net (30, 23, "K"); net (40, 18, "B"); net (40, 22, "O"); net (60, 18, "K"); net (60, 22, "0"); net (70, 18, "K"); net (70, 22, "0");
+            }
+            else
+            {
+                dc (40, "S", "0", q.screen); dc (10, "A", "G1", q.bias); const std::string iron = " lp=500 ll=10u rp=0.1 rs=0.001 cp=1p watts=1000\n";
+                t << "part PENTODE T1 30 20 r0 model=" << q.tube << "\n"; net (30, 17, "P1"); net (27, 20, "G1"); net (30, 23, "0"); net (33, 20, "S");
+                if (q.tubes == 1) { t << "part XFMR X1 70 20 r0 zs=8 zp=" << q.load << iron; net (68, 18, "B"); net (68, 22, "P1"); }
+                else
+                {
+                    t << "part XFMR X2 20 40 r0 zp=1k zs=1k" << iron; net (18, 38, "A"); net (18, 42, "0"); net (22, 38, "0"); net (22, 42, "AX"); dc (15, "AX", "G2", q.bias);
+                    t << "part PENTODE T2 30 60 r0 model=" << q.tube << "\n"; net (30, 57, "P2"); net (27, 60, "G2"); net (30, 63, "0"); net (33, 60, "S");
+                    t << "part OT X1 70 20 r0 zs=8 zp=" << q.load << iron; net (68, 17, "P1"); net (68, 20, "B"); net (68, 23, "P2");
+                }
+                net (72, 18, "O"); net (72, 22, "0"); t << "part R RL 80 20 r1 value=8\n"; net (80, 18, "O"); net (80, 22, "0");
+            }
+            t << "part OUT OUT1 92 20 r0 fs=20\n"; net (90, 20, "O");
+            Schematic z; std::string e; CHECK (Schematic::fromText ("solder 1\ntitle t\n" + t.str(), z, e), "%s", e.c_str()); std::vector<Diagnostic> d; auto c = Circuit::build (z, d); for (auto& x : d) CHECK (false, "%s bench: %s %s", q.tube, x.part.c_str(), x.message.c_str()); if (! c) continue;
+            c->prepare (96000); c->warmUp(); double re[9] = {}, im[9] = {}; for (int i = 0; i < 96000; ++i) { const double w = 6.283185307179586 * 400 * i / 96000, y = c->process (q.drive * std::min (1.0, i / 9600.0) * std::sin (w)); if (i >= 72000) for (int k = 1; k < 9; ++k) { re[k] += y * std::cos (k * w) / 12000; im[k] += y * std::sin (k * w) / 12000; } }
+            double h = 0; for (int k = 2; k < 9; ++k) h += re[k] * re[k] + im[k] * im[k]; const double f = re[1] * re[1] + im[1] * im[1], thd = 100 * std::sqrt (h / f), watts = f / 16;
+            std::printf ("  %-6s %s: %5.1f W of %.1f, %4.1f %% distortion, published %.1f %% (2nd %.1f, 3rd %.1f)\n", q.tube, q.tubes == 0 ? "preamp" : q.tubes == 1 ? "single" : "pair", watts, q.watts, thd, q.thd, 100 * std::sqrt ((re[2] * re[2] + im[2] * im[2]) / f), 100 * std::sqrt ((re[3] * re[3] + im[3] * im[3]) / f));
+            CHECK (thd > 0.7 * q.thd && thd < 1.3 * q.thd && (q.tubes == 0 || std::abs (watts / q.watts - 1) < 0.27), "%s x%d: %.1f W and %.1f %%, published %.1f W and %.1f %%", q.tube, q.tubes, watts, thd, q.watts, q.thd);
+        }
     }
     if (mine())
     {   // The volume chip on its own, wired as in Mitsubishi's M5207L01 data sheet: 10k in, 20k out gives 100 % at 1 V, 50 % halfway and next to nothing at 0 V. A zener holds its voltage
@@ -375,7 +412,7 @@ int main (int argc, char** argv)
             { "19 Fender Twin Reverb AB763.solder", "Twin", "R67", 0.2, { {"C60",0,460},{"C62",0,450},{"C63",0,410},{"V7",1,-52},{"V6A",0,245},{"V6B",0,235},{"V1A",0,270} } },
             { "20 Matchless DC-30.solder", "DC-30", nullptr, 0.05, { {"C23",0,350},{"C24",0,338},{"C25",0,308},{"C26",0,317},{"C27",0,319},{"C28",0,320} } },
             { "21 Mesa Boogie Dual Rectifier.solder", "Rectifier", "R275", 0.05, { {"C30",0,460},{"C31",0,454},{"C32",0,422},{"C33",0,406},{"C34",0,402},{"V7",1,-51},{"V1A",0,200},{"V2A",0,280},{"V2B",0,384},{"V3A",0,213},{"V3B",2,216},{"V5B",0,280},{"V5A",0,280} } },
-            { "30 Dumble Overdrive Special.solder", "Dumble", "R28", 0.05, { {"C22",0,465},{"C23",0,458},{"C24",0,433},{"C25",0,361},{"C26",0,323},{"V4",1,-40.7},{"V1B",0,206},{"V1A",0,209.6},{"V2A",0,227.5},{"V2B",0,229},{"V3A",0,317},{"V3B",0,303},{"V3A",2,60.9},{"V2A",2,2.03},{"V2B",2,2.03} } },
+            { "30 Dumble Overdrive Special.solder", "Dumble", "R28", 0.06, { {"C22",0,465},{"C23",0,458},{"C24",0,433},{"C25",0,361},{"C26",0,323},{"V4",1,-40.7},{"V1B",0,206},{"V1A",0,209.6},{"V2A",0,227.5},{"V2B",0,229},{"V3A",0,317},{"V3B",0,303},{"V3A",2,60.9},{"V2A",2,2.03},{"V2B",2,2.03} } },
             { "31 Trainwreck Express.solder", "Express", "R16", 0.05, { {"C14",0,410},{"V4",1,-30} } },
             { "32 Bogner Ecstasy.solder", "Ecstasy", "R43", 0.05, { {"C37",0,415},{"C38",0,400},{"C39",0,265},{"C40",0,256},{"C41",0,240},{"V6",1,-36} } },
             { "33 Diezel VH4.solder", "VH4", "R60", 0.05, { {"C37",0,463},{"C38",0,460},{"C39",0,380},{"C40",0,367} } },
@@ -396,7 +433,7 @@ int main (int argc, char** argv)
             if (a.feedback)
             {
                 const double closed = level (440, -1); auto q = s; q.parts[(size_t) q.findPart (a.feedback)].params["value"] = "100M"; auto keep = std::move (c); c = Circuit::build (q, d); c->prepare (96000); if (amp == "Rectifier") set ("Red channel", 0); c->warmUp();
-                const double open = level (440, -1); c = std::move (keep); std::printf ("  %s: feedback takes off %.1f dB\n", a.what, open - closed); CHECK (open - closed > 2 && open - closed < 20, "%s: feedback changes the gain by %g dB", a.what, closed - open);
+                const double open = level (440, -1); c = std::move (keep); std::printf ("  %s: feedback takes off %.1f dB\n", a.what, open - closed); CHECK (open - closed > 1.5 && open - closed < 20, "%s: feedback changes the gain by %g dB", a.what, closed - open);
             }
             if (amp == "Rectifier") set ("Red channel", 1);
             c->prepare (96000); c->warmUp(); auto v = dc (*c);

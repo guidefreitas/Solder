@@ -4,14 +4,14 @@
 
 namespace solder {
 
-static DeviceModel triode (const char* n, const char* info, double mu, double ex, double kg1, double kp, double vct, double cgk, double cgp, double cpk)
+static DeviceModel triode (const char* n, const char* info, double mu, double ex, double kg1, double kp, double vct, double cgk, double cgp, double cpk, double kvb = 300)
 {
-    return { n, ModelKind::Triode, info, { {"mu",mu},{"ex",ex},{"kg1",kg1},{"kp",kp},{"kvb",300},{"vct",vct},
+    return { n, ModelKind::Triode, info, { {"mu",mu},{"ex",ex},{"kg1",kg1},{"kp",kp},{"kvb",kvb},{"vct",vct},
         {"gg",6.0e-4},{"cg",9.9},{"xi",1.31},{"cgk",cgk},{"cgp",cgp},{"cpk",cpk},{"pmax",1.0} } };
 }
-static DeviceModel pentode (const char* n, const char* info, double mu, double ex, double kg1, double kp, double kvb, double lam, double kg2, double cgk, double cgp, double pmax)
+static DeviceModel pentode (const char* n, const char* info, double mu, double ex, double kg1, double kp, double kvb, double lam, double kg2, double cgk, double cgp, double pmax, double ks = 4.0)
 {
-    return { n, ModelKind::Pentode, info, { {"mu",mu},{"ex",ex},{"kg1",kg1},{"kp",kp},{"kvb",kvb},{"lam",lam},{"kg2",kg2},{"ks",4.0},
+    return { n, ModelKind::Pentode, info, { {"mu",mu},{"ex",ex},{"kg1",kg1},{"kp",kp},{"kvb",kvb},{"lam",lam},{"kg2",kg2},{"ks",ks},
         {"gg",5.0e-4},{"cg",8.0},{"xi",1.35},{"cgk",cgk},{"cgp",cgp},{"pmax",pmax} } };
 }
 static DeviceModel rect (const char* n, const char* info, double volts, double amps)
@@ -26,26 +26,26 @@ static DeviceModel diode (const char* n, const char* info, double is, double nn,
 const std::vector<DeviceModel>& modelLibrary()
 {
     static const std::vector<DeviceModel> lib {
-        // Triodes: fitted to published characteristics (tools/fit_*.py)
-        triode ("12AX7", "High-mu twin triode, mu 100 (ECC83)",          101.264, 1.300, 1622.0, 786.2, 0.50, 1.6e-12, 1.7e-12, 0.46e-12),
-        triode ("7025",  "Low-noise 12AX7, electrically identical",      101.264, 1.300, 1622.0, 786.2, 0.50, 1.6e-12, 1.7e-12, 0.46e-12),
+        // Triodes: fitted to published characteristics (tools/fit_*.py). 12AX7 and 12AU7 also to measured distortion (tools/fit_triodes.py)
+        triode ("12AX7", "High-mu twin triode, mu 100 (ECC83)",          102.528, 1.694, 2235.0, 661.8, 0.719, 1.6e-12, 1.7e-12, 0.46e-12, 190.6),
+        triode ("7025",  "Low-noise 12AX7, electrically identical",      102.528, 1.694, 2235.0, 661.8, 0.719, 1.6e-12, 1.7e-12, 0.46e-12, 190.6),
         triode ("12AT7", "Medium/high-mu twin triode, mu 60 (ECC81)",     59.39,  1.223,  519.2, 301.3, 0.0,  2.2e-12, 1.5e-12, 0.5e-12),
         triode ("12AY7", "Medium-mu, low gain drop-in, mu 44 (6072)",     43.80,  1.391, 1672.4, 224.9, 0.0,  1.3e-12, 1.3e-12, 0.6e-12),
-        [] { auto m = triode ("12AU7", "Medium-mu twin triode, mu 19 (ECC82)", 19.27, 1.355, 1634.5, 94.4, 0.0, 1.6e-12, 1.5e-12, 0.5e-12); m.p["pmax"] = 2.75; return m; }(),
+        [] { auto m = triode ("12AU7", "Medium-mu twin triode, mu 20 (ECC82)", 22.109, 1.207, 983.3, 75.51, -0.2, 1.6e-12, 1.5e-12, 0.5e-12, 150); m.p["pmax"] = 2.75; return m; }(),
         triode ("5751",  "Lower-gain 12AX7 substitute, mu 70",            69.20,  1.064, 1333.2, 535.8, 0.0,  1.4e-12, 1.4e-12, 0.46e-12),
         triode ("6SL7",  "Octal high-mu twin triode, mu 70",              69.35,  1.380, 1823.7, 322.2, 0.0,  3.0e-12, 2.8e-12, 3.8e-12),
         triode ("6SN7",  "Octal medium-mu twin triode, mu 20",            20.92,  1.366, 1522.4, 141.2, 0.0,  2.4e-12, 4.0e-12, 0.7e-12),
         // Fitted to the plate curves and ratings on Ei's data sheet (tools/fit_12bh7.py)
         [] { auto m = triode ("12BH7", "Medium-mu driver, 3.5 W plate", 24.189, 1.323, 535.3, 73.6, 0.0, 3.2e-12, 2.6e-12, 0.5e-12); m.p["pmax"] = 3.5; return m; }(),
-        // Power tubes
-        pentode ("6V6GT", "Beam power tube, 12 W plate (small Fenders)",   9.783, 1.365, 2460.1, 133.77, 12, 3.60e-4, 22406,  9.0e-12, 0.7e-12, 14.0),
-        pentode ("6L6GC", "Beam power tube, 30 W plate (big Fenders)",     8.405, 1.351, 1997.3,  49.29, 16, 5.44e-4, 23433, 10.0e-12, 0.6e-12, 30.0),
-        pentode ("5881",  "Rugged 6L6, 23 W plate (tweed Fenders)",        8.405, 1.351, 1997.3,  49.29, 16, 5.44e-4, 23433, 10.8e-12, 0.4e-12, 23.0),
-        pentode ("EL84",  "Power pentode, 12 W plate (6BQ5)",             19.191, 1.368,  791.2, 150.41, 10, 5.67e-4,  4483, 10.8e-12, 0.5e-12, 12.0),
-        pentode ("EL34",  "Power pentode, 25 W plate (6CA7)",             10.515, 1.411, 1159.7,  59.57, 14, 5.96e-4,  5110, 15.2e-12, 1.1e-12, 25.0),
-        pentode ("6550",  "Beam power tube, 42 W plate (US Marshalls)",    9.767, 1.372,  783.1,  31.43, 16, 2.52e-4,  8909, 15.0e-12, 0.8e-12, 42.0),
+        // Power tubes: plate curves, idle currents, power and distortion from their data sheets, alone and in push-pull (tools/fit_pentodes.py)
+        pentode ("6V6GT", "Beam power tube, 12 W plate (small Fenders)",   12.196, 1.244, 1374.3, 44.48, 7.19, 7.29e-4, 10299, 9.0e-12, 0.7e-12, 14.0, 15.08),
+        pentode ("6L6GC", "Beam power tube, 30 W plate (big Fenders)",     10.402, 1.285, 1138.9, 32.83, 8.12, 5.06e-4, 14781, 10.0e-12, 0.6e-12, 30.0, 14.79),
+        pentode ("5881",  "Rugged 6L6, 23 W plate (tweed Fenders)",        10.402, 1.285, 1138.9, 32.83, 8.12, 5.06e-4, 14781, 10.8e-12, 0.4e-12, 23.0, 14.79),
+        pentode ("EL84",  "Power pentode, 12 W plate (6BQ5)",              23.546, 1.231, 424.9, 105.78, 7.91, 9.32e-4, 2094, 10.8e-12, 0.5e-12, 12.0, 5.51),
+        pentode ("EL34",  "Power pentode, 25 W plate (6CA7)",              10.541, 1.477, 1388.0, 66.41, 18.95, 7.40e-4, 5860, 15.2e-12, 1.1e-12, 25.0, 3.12),
+        pentode ("6550",  "Beam power tube, 42 W plate (US Marshalls)",    9.441, 1.283, 607.4, 35.05, 15.58, 1.16e-4, 7441, 15.0e-12, 0.8e-12, 42.0, 12.82),
         pentode ("KT88",  "Beam power tube, 42 W plate (Koren fit)",       8.8,   1.35,   730.0,  32.0,  16, 0.0,     21000, 14.0e-12, 0.85e-12, 42.0),
-        pentode ("KT66",  "Beam tetrode, 25 W plate (first Marshalls)",    7.997, 1.397, 2036.3,  34.33, 16, 3.88e-4, 19322, 14.5e-12, 1.1e-12, 25.0),
+        pentode ("KT66",  "Beam tetrode, 25 W plate (first Marshalls)",    8.794, 1.326, 1411.1, 38.47, 9.96, 4.16e-4, 15733, 14.5e-12, 1.1e-12, 25.0, 9.29),
         // Small-signal pentode: fitted to its datasheet's resistance-coupled tables (tools/fit_ef86.py)
         pentode ("EF86",  "Low-noise preamp pentode (6267)",             38.805, 1.110, 1615.5, 220.82, 10, 1.97e-5,  6255,  3.8e-12, 0.05e-12, 1.0),
         // Rectifiers: from rated tube voltage drop

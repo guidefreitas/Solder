@@ -188,7 +188,7 @@ part OT T2 112 168 r2m zp=6.6k zs=8 lp=12 ll=18m rp=250 rs=0.5 cp=450p watts=20 
 part NET NET 108 168 r3 value=HT1
 part SPK LS1 126 168 r2m re=6.4 le=0.6m fs=95 qms=8 qes=1.1 load="cabinet page" coil=lossy
 part GND GND 121 163 r0
-part OUT OUT1 126 178 r0 fs=28 level=0.7
+part OUT OUT1 126 178 r0 fs=28 level=1.5
 part C C44 104 166 r1 value=1000p
 part NET NET 12 204 r0 value=AC
 part PT T1 8 214 r0 value=345 rs=61 freq=60 rp=3.26

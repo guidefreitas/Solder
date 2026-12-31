@@ -59,7 +59,7 @@ part OT T2 140 22 r0 zp=7k zs=8 lp=8 ll=20m rp=300 rs=0.6 cp=400p watts=15 fsat=
 part NET NET 136 22 r3 value=B+
 part GND GND 146 26 r0
 part SPK LS1 152 22 r0 load="cabinet page" coil=lossy
-part OUT OUT1 152 14 r0 fs=25 level=-0.9
+part OUT OUT1 152 14 r0 fs=25 level=-0.2
 part R R10 104 42 r0 value=2.7k
 part TRIODE V4A 30 62 r0 model=12AX7
 part R R20 30 54 r1 value=220k
