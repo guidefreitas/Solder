@@ -6,6 +6,7 @@
 #include <juce_events/juce_events.h>
 #include "../core/RoomSim.h"
 #include "LongConvolver.h"
+#include "Delay.h"
 
 /** Everything the impulse responses depend on. */
 struct CabSettings
@@ -28,7 +29,7 @@ public:
     void prepare (const juce::dsp::ProcessSpec&, const CabSettings&);
     /** in: one channel, or the left speakers' with the right ones' in `right`. out: stereo, replaced. */
     void process (const float* in, const float* right, juce::AudioBuffer<float>& out, int n, const Mix&, float lowCutHz, float highCutHz, bool inRoom = false) noexcept;       // inRoom: the ears instead of the strips, as soon as their response is there
-    void rest() noexcept { for (auto& p : players) p.playing = false; earsPlaying = false; }       // audio thread: not played for a while, so what was ringing is forgotten
+    void rest() noexcept { for (auto& p : players) p.playing = false; earsPlaying = false; lo.fresh = hi.fresh = true; }       // audio thread: not played for a while, so what was ringing is forgotten
     std::array<std::atomic<float>, numStrips> peaks {};
 
     // Message thread
@@ -78,10 +79,12 @@ private:
         void reset() noexcept { left.reset(); if (right) right->reset (true); }
         const double rate; LongConvolver left; std::unique_ptr<LongConvolver> right;
     };
-    Changing<LongConvolver> hall; Changing<Ears> ears; float earGain = 0; bool earsPlaying = false, earsFresh = true; Buffer fading, sum, extra;
+    Changing<LongConvolver> hall; Changing<Ears> ears; float earGain = 0; bool earsPlaying = false, earsFresh = true; Buffer fading, sum, extra; bool lastBoth = false;
     template <class T, class F> void playChanging (Changing<T>&, int n, F&& play) noexcept; void playEars (const float* in, const float* right, Buffer& out, int n, float gain) noexcept;
     juce::dsp::ConvolutionMessageQueue queue { 64 }; std::array<Player, numStrips> players; Buffer wet;
-    juce::dsp::IIR::Filter<float> lo[2], hi[2]; float lastLo = 0, lastHi = 0; double rate = 48000;
+    double rate = 48000;
+    /** The low or high cut. Turning it glides, and passing the end of its range, where it's off, fades: neither clicks. */
+    struct Cut { CutFilter f; double hz = 0; float mix = 0; bool fresh = true; void process (Buffer&, int n, double want, bool on, bool highPass, double rate) noexcept; } lo, hi;
 
     juce::CriticalSection buildLock, lock, showLock;                 // the audio thread takes none of them
     CabSettings wanted, builtClose, builtRoom, builtEars; double closeRate = 0, roomRate = 0, earRate = 0; bool pending = false, asked = false; std::atomic<bool> working { false };

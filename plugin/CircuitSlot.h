@@ -84,5 +84,5 @@ private:
     std::vector<Step> undoStack, redoStack;
     std::vector<juce::String> slotParts;    // which part each knob slot belonged to
     bool useDefaults = true, restoring = false, other = false;
-    std::vector<float> wet; std::array<float, 64> past {}; std::atomic<const Runner*> removed { nullptr }; int pp = 0; float mix = 0, step = 0.004f;
+    std::vector<float> wet; std::array<float, 64> past {}; std::atomic<const Runner*> removed { nullptr }; int pp = 0; float mix = 0, step = 0.004f, lag = 0;
 };

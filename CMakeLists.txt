@@ -136,7 +136,7 @@ if (SOLDER_BUILD_TESTS)
     add_test (NAME mods COMMAND solder_mod_tests)
     # The whole plugin, against the same code that goes into the AU and VST3
     # and playing in real time without an audio device, to see how close it comes to its deadlines
-    foreach (t plugin_tests:plugin_tests live:live_bench)
+    foreach (t plugin_tests:plugin_tests live:live_bench sound_check:sound_check)
         string (REPLACE ":" ";" t ${t})
         list (GET t 0 name)
         list (GET t 1 file)

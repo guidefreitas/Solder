@@ -170,6 +170,6 @@ private:
         std::atomic<float> *rw, *rl, *rh, *floor, *walls, *ceiling, *panels, *thickness, *traps, *diffusers, *cabX, *cabY, *micX, *micY, *micH, *mic3, *stereo, *inRoom, *youX, *youY, *youH, *youTurn; } pc {}; Cabinet::Mix mix() const noexcept;
     juce::AudioBuffer<float> work, side; double hostRate = 0; int hostBlock = 0; float mixC = 1, mixN = 0;
     std::array<std::array<float, 512>, 2> past {}; int pastPos = 0; float bypassed = 0; juce::AudioBuffer<float> dry;       // the untouched input, as late as the chain
-    juce::SmoothedValue<float> inGain, outGain; AutoLevel level; bool levelling = false;
+    juce::SmoothedValue<float> inGain, outGain, cabGain; float cabMix = 1; AutoLevel level; bool levelling = false;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SolderProcessor)
 };

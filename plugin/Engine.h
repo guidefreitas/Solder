@@ -49,13 +49,14 @@ public:
     static std::shared_ptr<Runner> create (const solder::Schematic&, double hostRate, const SimQuality&, std::vector<solder::Diagnostic>&, PowerLine line = {});
 
     /** One input; output in units of full scale. right: where the second output goes; without it, out gets both sides mixed. Amps with one output give the same on both. */
-    void process (const float* in, float* out, float* right, int n, const std::array<std::atomic<float>, 16>& knobs, double inputVolts, ScopeBuffer* scope, int probeNode, const GuitarPlug& plug) noexcept;
+    void process (const float* in, float* out, float* right, int n, const std::array<std::atomic<float>, 16>& knobs, double inputVolts, ScopeBuffer* scope, int probeNode, const GuitarPlug& plug, bool turnKnobs = true) noexcept;
     void snapControls (const std::array<std::atomic<float>, 16>& knobs) noexcept;
     void setLine (PowerLine l) noexcept { circuit->setMains (l.volts); circuit->setMainsHz (l.hz); }
     /** Carries on mid-note where another build of the same drawing is. */
     void takeOver (Runner&) noexcept;
     int drawing = 0;                                  // which drawing this plays: builds with the same number can take over from each other. 0: none of them
     int load = 0;                                     // which cabinet it drives
+    int which = 0;                                    // which amp or pedal, however it was edited since
 
     struct Slot { juce::String part, label; float def = 0.5f; bool isSwitch = false; int control = -1; std::vector<int> ganged; };   // ganged: other parts with the same panel name
     std::vector<Slot> slots;                          // panel controls in order, at most 16
@@ -79,6 +80,7 @@ private:
     void setSlot (size_t) noexcept;
     std::unique_ptr<solder::SplitCircuit> circuit;
     std::unique_ptr<juce::dsp::Oversampling<double>> os; std::unique_ptr<HalfRate> reducer;      // above the host's rate, or below it
+    std::array<float, 128> heard {}; int heardPos = 0;                                              // the last of the input, in volts, for the filters of whoever takes over
     std::array<std::array<float, 64>, 2> past {}; int pastPos = 0, wait = 0;                      // evens out the delay between qualities
     juce::AudioBuffer<double> buf;
     std::array<float, 16> smooth {};
@@ -109,6 +111,7 @@ public:
     static int maxHalvings (int oversampling, double hostRate);       // before the simulation's rate drops below 44.1 kHz
     static int latencyFor (int oversampling, double hostRate);
     bool changing() const noexcept { return prev != nullptr; }        // audio thread: two versions are playing
+    bool swapping() const noexcept { return swap != noSwap; }         // audio thread: another circuit is on its way in, and nothing useful comes out
 
     /** Returns true when out and right differ, false for one signal (then right, if given, is a copy). Without right, both sides are mixed into out. */
     bool process (const float* in, float* out, int n, double inputVolts, float* right = nullptr) noexcept;
@@ -119,6 +122,9 @@ public:
     const std::atomic<float> *variac = nullptr, *lineFrequency = nullptr;
     static constexpr double nominalMains = 120;
     PowerLine line() const noexcept { PowerLine l; if (variac != nullptr) l.volts = variac->load (std::memory_order_relaxed) / nominalMains; if (lineFrequency != nullptr) l.hz = lineFrequency->load (std::memory_order_relaxed) > 0.5f ? 60 : 50; return l; }
+    /** Call before giving the knobs to another circuit: until it plays, the one playing keeps the positions it had, as its knobs mean something else. */
+    void leaveKnobs() { const juce::ScopedLock sl (lock); knobsFrom = drawing + 1; ++circuit; }
+    void leaveKnobsOf (const Runner& r) { if (r.drawing > knobsFrom.load()) knobsFrom = r.drawing; }
     std::atomic<int> probeNode { 0 };
     GuitarPlug plug;                                  // audio thread: set before process()
     ScopeBuffer scope;
@@ -139,7 +145,7 @@ private:
     void publish (std::shared_ptr<Runner>);
     void collect();
 
-    struct Request { solder::Schematic s; double rate = 0; SimQuality quality; int id = 0, drawing = 0, load = 0; };
+    struct Request { solder::Schematic s; double rate = 0; SimQuality quality; int id = 0, drawing = 0, load = 0, circuit = 0; };
     void request();
     struct Result { std::shared_ptr<Runner> r; std::vector<solder::Diagnostic> d; int id = 0; };
     juce::CriticalSection lock;                       // never taken by the audio thread's process()
@@ -147,12 +153,17 @@ private:
     Result finished; bool hasFinished = false;
     solder::Schematic drawn; solder::CabinetSpec cabinet; bool hasCabinet = false;       // schematic: the drawing with its load and its unit applied
     solder::Schematic schematic, good;                 // good: the last one that could be built
-    double hostRate = 0; int maxBlock = 512, drawing = 0, load = 0; SimQuality wanted; std::atomic<int> requestId { 0 };
+    double hostRate = 0; int maxBlock = 512, drawing = 0, load = 0, circuit = 0; SimQuality wanted; std::atomic<int> requestId { 0 };
     std::atomic<bool> building { false };
 
     std::atomic<Runner*> next { nullptr };
     Runner *cur = nullptr, *prev = nullptr;           // audio thread only
     int fadePos = 0, fadeLen = 1024, longFade = 1024, settle = 0;
+    // Another amp or pedal isn't faded over the old one: both together can take more time than there is, and one that starts in the middle of a note makes a
+    // thump. The old one fades out, the new one listens for a moment unheard, and then fades in
+    enum Swap { noSwap, goingOut, listening }; Swap swap = noSwap; int swapPos = 0; bool wide = false; Runner* incoming = nullptr; std::atomic<int> knobsFrom { 0 };
+    static constexpr double outSeconds = 0.005, listenSeconds = 0.04, inSeconds = 0.015;
+    bool follows (const Runner& r) const noexcept { return r.drawing == 0 || r.drawing >= knobsFrom.load(); }
     std::vector<float> fadeBuf, fadeRight;
     std::vector<std::shared_ptr<Runner>> alive;
     std::shared_ptr<Runner> shown;

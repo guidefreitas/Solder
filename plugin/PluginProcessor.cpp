@@ -282,8 +282,8 @@ void SolderProcessor::prepareToPlay (double rate, int block)
     work.setSize (2, block); side.setSize (3, block); dry.setSize (2, block); for (auto& q : past) q.fill (0); bypassed = pBypass->load() > 0.5f ? 1.0f : 0.0f; nam.prepare (rate, block);
     cab.prepare ({ rate, (juce::uint32) block, 2 }, cabSettings()); eq.prepare (rate); feedback.prepare (rate); delay.prepare (rate); reverb.prepare (rate);
     hush = false; silent = false; hushGain = 1;        // everything has just been built
-    guitarStage.prepare (rate, guitarSpec(), guitarOn()); level.prepare (rate); inGain.reset (rate, 0.02); outGain.reset (rate, 0.02);
-    inGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pIn->load())); outGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
+    guitarStage.prepare (rate, guitarSpec(), guitarOn()); level.prepare (rate); inGain.reset (rate, 0.02); outGain.reset (rate, 0.02); cabGain.reset (rate, 0.02); cabGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pCabLevel->load())); cabMix = pCab->load() > 0.5f ? 1.0f : 0.0f;
+    inGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pIn->load())); outGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pOut->load() - 6.0f));
     if (juce::MessageManager::existsAndIsCurrentThread()) for (auto& q : slots) q->engine.finishNow();        // so the delay reported below is this circuit's, also for the first render
     tellLatency();
 }
@@ -395,7 +395,7 @@ void SolderProcessor::processBlock (juce::AudioBuffer<float>& b, juce::MidiBuffe
         for (int at = 0, some = 0; at < n; at += some)
         {
             some = ring ? juce::jmin (n - at, AmpFeedback::piece) : n; float* x = m + at;
-            if (ring) { if (const auto* now = amp().engine.live(); now != nullptr && now->drawing != rang) { rang = now->drawing; feedback.letGo(); } feedback.add (x, some, near, late + lat (amp()), wantBypass == 0 && ! hush.load (std::memory_order_relaxed) && (offline || ! tuner.on.load())); }
+            if (ring) { if (const auto* now = amp().engine.live(); now != nullptr && (now->drawing != rang || amp().engine.swapping())) { rang = now->drawing; feedback.letGo(); } feedback.add (x, some, near, late + lat (amp()), wantBypass == 0 && ! hush.load (std::memory_order_relaxed) && (offline || ! tuner.on.load())); }
             // Up to here this is what the strings do. From here on it's the voltage at the end of the cable
             guitarStage.process (x, some, guitarSpec(), guitarOn());
             for (int i = 0, first = guitarOn() ? pluggedInto() : -1; i <= numPedals; ++i) { auto& to = slots[(size_t) i]->engine.plug; to = { guitarStage.spec(), guitarStage.version(), i == first }; }
@@ -415,11 +415,15 @@ void SolderProcessor::processBlock (juce::AudioBuffer<float>& b, juce::MidiBuffe
         const int listen = nam.listen.load();
         for (int i = 0; i < n; ++i) waves.put (1, i, m[i] + (ownCab ? mod[i] : 0.0f));
         if (! two) work.copyFrom (1, 0, work, 0, 0, n);
-        if (pCab->load() > 0.5f)
+        cabGain.setTargetValue (juce::Decibels::decibelsToGain (pCabLevel->load()));
+        if (const bool on = pCab->load() > 0.5f; on || cabMix > 0)
         {
             juce::FloatVectorOperations::copy (ampIn, m, n); juce::FloatVectorOperations::copy (guitar, r, n); cab.process (ampIn, two ? guitar : nullptr, work, n, mix(), pLow->load(), pHigh->load(), pc.inRoom->load() > 0.5f);
-            work.applyGain (0, n, juce::Decibels::decibelsToGain (pCabLevel->load()));
+            // Switching it fades between the speaker's sound and the amp's own, still in ampIn and guitar
+            const float step = (float) (1.0 / (0.01 * getSampleRate())); float *left = work.getWritePointer (0), *right = work.getWritePointer (1);
+            for (int i = 0; i < n; ++i) { const float g = cabGain.getNextValue(); cabMix = juce::jlimit (0.0f, 1.0f, cabMix + (on ? step : -step)); left[i] = ampIn[i] + cabMix * (left[i] * g - ampIn[i]); right[i] = guitar[i] + cabMix * (right[i] * g - guitar[i]); }
         }
+        else { cab.rest(); cabGain.setCurrentAndTargetValue (cabGain.getTargetValue()); }
         if (ownCab)                      // the model already has a cabinet in it: matched and mixed after ours
         {
             if (listen == NamPlayer::circuit) nam.match (work.getReadPointer (0), mod, n);

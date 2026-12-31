@@ -28,7 +28,7 @@ static std::vector<std::pair<juce::String, float>> panelDefaults (const Schemati
 
 void CircuitSlot::alignKnobs (Runner& r)
 {
-    const size_t N = knobs.size(); std::vector<float> old (N); for (size_t i = 0; i < N; ++i) old[i] = knobs[i]->get();
+    engine.leaveKnobsOf (r); const size_t N = knobs.size(); std::vector<float> old (N); for (size_t i = 0; i < N; ++i) old[i] = knobs[i]->get();
     std::vector<juce::String> parts;
     bool renamed = juce::jmin (N, r.slots.size()) != slotParts.size();
     for (size_t i = 0; i < 16; ++i)
@@ -66,7 +66,7 @@ void CircuitSlot::setSchematic (const Schematic& s, Edit e)
     if (e == newAmp)
     {
         ++drawing; if (onNew) onNew (s);
-        useDefaults = true;
+        useDefaults = true; engine.leaveKnobs();
         std::vector<juce::String> labels; const auto d = panelDefaults (s, labels, knobs.size());
         slotParts.clear();
         for (size_t i = 0; i < knobs.size(); ++i) { knobs[i]->setLabel (i < labels.size() ? labels[i] : juce::String()); if (i < d.size()) { slotParts.push_back (d[i].first); knobs[i]->setValueNotifyingHost (d[i].second); } }
@@ -149,21 +149,24 @@ juce::Result CircuitSlot::save (const juce::File& f, int cabinet)
 void CircuitSlot::prepare (double rate, int block, const SimQuality& quality)
 {
     pullKnobs(); wet.assign ((size_t) juce::jmax (64, block), 0.0f); past.fill (0); step = (float) (1.0 / (0.006 * rate)); mix = isOn() ? 1.0f : 0.0f;
-    engine.prepare (rate, block, quality);
+    engine.prepare (rate, block, quality); if (const auto* r = engine.live(); r != nullptr && filled) lag = (float) juce::jmin (62, r->latencySamples()); else mix = lag = 0;
     if (removed.load() != engine.live()) removed = nullptr;       // it's gone, and a later circuit may get the same address
 }
 
 void CircuitSlot::processPedal (float* x, int n, float volts) noexcept
 {
-    if (! filled.load (std::memory_order_relaxed) || n > (int) wet.size()) { engine.cpuLoad.store (0, std::memory_order_relaxed); return; }
+    const bool there = filled.load (std::memory_order_relaxed);
+    if ((! there && mix == 0 && lag == 0) || n > (int) wet.size()) { engine.cpuLoad.store (0, std::memory_order_relaxed); return; }
     if (const auto* gone = removed.load(); gone != nullptr && gone != engine.live()) removed = nullptr;        // a pedal just taken off isn't heard again while its successor is being built
-    const float want = isOn() && removed.load() == nullptr ? 1.0f : 0.0f; const bool run = want > 0 || mix > 0 || removed.load() != nullptr;
+    const bool on1 = there && isOn() && removed.load() == nullptr, run = on1 || mix > 0 || (there && removed.load() != nullptr);
     if (run) engine.process (x, wet.data(), n, volts); else engine.cpuLoad.store (0, std::memory_order_relaxed);
-    const auto* r = engine.live(); const int d = r != nullptr ? juce::jmin (63, r->latencySamples()) : 0; const float g = r != nullptr ? r->outputVolts() / volts : 0.0f;
-    if (r == nullptr) return;
+    // While one pedal takes the place of another, or a new one is still settling, the sound passes by
+    const float want = on1 && ! engine.swapping() ? 1.0f : 0.0f; const auto* r = engine.live(); const float g = r != nullptr ? r->outputVolts() / volts : 0.0f, late = r != nullptr && there ? (float) juce::jmin (62, r->latencySamples()) : 0.0f;
+    if (r == nullptr) { mix = 0; if (lag == 0) return; }
     for (int i = 0; i < n; ++i)
     {
-        past[(size_t) pp] = x[i]; const float dry = past[(size_t) ((pp - d) & 63)]; pp = (pp + 1) & 63;
+        // The sound that passes by is as late as the pedal. When one comes or goes, the delay glides there: a jump would be a click
+        past[(size_t) pp] = x[i]; if (lag != late) lag = juce::jlimit (lag - 0.01f, lag + 0.01f, late); const int d = (int) lag; const float f = lag - (float) d, a = past[(size_t) ((pp - d) & 63)], dry = f > 0 ? a + f * (past[(size_t) ((pp - d - 1) & 63)] - a) : a; pp = (pp + 1) & 63;
         if (mix != want) mix = want > mix ? juce::jmin (want, mix + step) : juce::jmax (want, mix - step);
         x[i] = run ? dry + mix * (wet[(size_t) i] * g - dry) : dry;
     }

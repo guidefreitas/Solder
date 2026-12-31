@@ -291,11 +291,7 @@ void Cabinet::prepare (const juce::dsp::ProcessSpec& s, const CabSettings& set)
         if (std::unique_ptr<Ready> r { p.next.exchange (nullptr) }) p.conv->loadImpulseResponse (std::move (r->ir), r->rate, r->ir.getNumChannels() > 1 ? juce::dsp::Convolution::Stereo::yes : juce::dsp::Convolution::Stereo::no, juce::dsp::Convolution::Trim::no, juce::dsp::Convolution::Normalise::no);
         p.conv->prepare ({ s.sampleRate, s.maximumBlockSize, 2u });
     }
-    for (auto& f : lo) f.prepare ({ s.sampleRate, s.maximumBlockSize, 1 });
-    for (auto& f : hi) f.prepare ({ s.sampleRate, s.maximumBlockSize, 1 });
-    for (auto& f : lo) *f.coefficients = juce::dsp::IIR::ArrayCoefficients<float>::makeHighPass (rate, 20.0f);
-    for (auto& f : hi) *f.coefficients = juce::dsp::IIR::ArrayCoefficients<float>::makeLowPass (rate, 19000.0f);
-    lastLo = lastHi = 0; triggerAsyncUpdate();
+    lo.fresh = hi.fresh = true; triggerAsyncUpdate();
 }
 
 /** Leaves the result in wet. play: runs one response into two channels. */
@@ -326,11 +322,27 @@ void Cabinet::playEars (const float* in, const float* right, Buffer& out, int n,
     earGain = std::abs (g - gain) < 1.0e-4f ? gain : g;
 }
 
+void Cabinet::Cut::process (Buffer& b, int n, double want, bool on, bool highPass, double rate) noexcept
+{
+    if (fresh) { fresh = false; mix = on ? 1.0f : 0.0f; hz = want; f.clear(); }
+    if (! on && mix == 0) return;
+    if (mix == 0) { hz = want; f.clear(); }
+    if (! on) want = hz;                                    // fades out where it was
+    constexpr int chunk = 16; const float fade = (float) (1 / (0.012 * rate));
+    for (int pos = 0; pos < n; pos += chunk)
+    {
+        const int m = juce::jmin (chunk, n - pos); if (hz != want) { hz *= std::pow (want / hz, 1 - std::exp (-m / (0.012 * rate))); if (std::abs (hz / want - 1) < 1e-4) hz = want; } f.set (hz, rate, highPass); float g = mix;
+        for (int c = 0; c < 2; ++c) { g = mix; float* d = b.getWritePointer (c, pos); for (int i = 0; i < m; ++i) { g = juce::jlimit (0.0f, 1.0f, g + (on ? fade : -fade)); d[i] += g * (f.process (c, d[i]) - d[i]); } }
+        mix = g;
+    }
+}
+
 void Cabinet::process (const float* in, const float* right, Buffer& out, int n, const Mix& mix, float loHz, float hiHz, bool inRoom) noexcept
 {
     const bool listening = inRoom && ((ears.now != nullptr && ears.now->rate == rate) || ears.next.load() != nullptr);       // until there's something to hear, the microphones play on
     if (earsFresh) { earGain = listening ? 1.0f : 0.0f; earsFresh = false; }
-    out.clear (0, n); bool anySolo = false; for (auto& c : mix) anySolo = anySolo || (c.on && c.solo);
+    if (right != nullptr && ! lastBoth) for (size_t i = 0; i < room; ++i) if (players[i].conv != nullptr) players[i].conv->reset();        // the second side still holds what a stereo amp last left there
+    lastBoth = right != nullptr; out.clear (0, n); bool anySolo = false; for (auto& c : mix) anySolo = anySolo || (c.on && c.solo);
     for (size_t i = 0; i < numStrips; ++i)
     {
         auto& p = players[i]; const auto& c = mix[i];
@@ -365,13 +377,5 @@ void Cabinet::process (const float* in, const float* right, Buffer& out, int n, 
     }
     if (listening || earGain > 0) playEars (in, right, out, n, listening ? 1.0f : 0.0f); else earsPlaying = false;
     const float top = (float) rate * 0.45f;
-    if (loHz != lastLo) { lastLo = loHz; const auto c = juce::dsp::IIR::ArrayCoefficients<float>::makeHighPass (rate, juce::jlimit (10.0f, top, loHz)); for (auto& f : lo) *f.coefficients = c; }
-    if (hiHz != lastHi) { lastHi = hiHz; const auto c = juce::dsp::IIR::ArrayCoefficients<float>::makeLowPass (rate, juce::jlimit (10.0f, top, hiHz)); for (auto& f : hi) *f.coefficients = c; }
-    for (int ch = 0; ch < 2; ++ch)
-    {
-        float* d = out.getWritePointer (ch);
-        const bool doLo = loHz > 21.0f, doHi = hiHz < 18900.0f;
-        if (doLo) for (int i = 0; i < n; ++i) d[i] = lo[ch].processSample (d[i]);
-        if (doHi) for (int i = 0; i < n; ++i) d[i] = hi[ch].processSample (d[i]);
-    }
+    lo.process (out, n, juce::jlimit (10.0f, top, loHz), loHz > 21.0f, true, rate); hi.process (out, n, juce::jlimit (10.0f, top, hiHz), hiHz < 18900.0f, false, rate);
 }

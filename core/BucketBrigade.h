@@ -47,6 +47,10 @@ public:
         const size_t n = x.size(); const double back = h / o.h, last = (double) std::min (o.now, o.x.size()) - 2;
         for (size_t i = 0; i < n; ++i)          // i: how long ago, in samples of this one. The newest is ago = 1
         {
+            if ((double) (i + 1) * back < 1)        // newer than the newest one there, which was one of its steps ago: goes on in a straight line, or the clock would stand still in between
+            {
+                const size_t a = (o.now - 1) & o.mask, b = (o.now - 2) & o.mask; const double f = 1 - (double) (i + 1) * back; x[n - 1 - i] = o.x[a] + f * (o.x[a] - o.x[b]); count[n - 1 - i] = o.count[a] + f * (o.ticks - o.count[a]); continue;
+            }
             const double ago = std::min ((double) (i + 1) * back, last); const size_t k = (size_t) ago; const double f = ago - (double) k;
             const size_t a = (o.now - std::max<size_t> (k, 1)) & o.mask, b = (o.now - k - 1) & o.mask; x[n - 1 - i] = o.x[a] + f * (o.x[b] - o.x[a]);
             count[n - 1 - i] = (double) (i + 1) * back > last ? count[n - i] - 1e-9 : o.count[a] + f * (o.count[b] - o.count[a]);

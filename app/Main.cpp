@@ -3,6 +3,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "../plugin/PluginProcessor.h"
 #include "../plugin/PluginEditor.h"
+#include "../plugin/OutputGuard.h"
 #include "SignalGenerator.h"
 #include "NamTrainer.h"
 
@@ -19,7 +20,7 @@ public:
     void audioDeviceAboutToStart (juce::AudioIODevice* d) override
     {
         rate = d->getCurrentSampleRate(); block = juce::jmax (16, d->getCurrentBufferSizeSamples());
-        buffer.setSize (2, block); transport.prepareToPlay (block, rate); generator.prepare (rate);
+        buffer.setSize (2, block); guard.prepare (rate); transport.prepareToPlay (block, rate); generator.prepare (rate);
         processor.setRateAndBufferSizeDetails (rate, block); processor.prepareToPlay (rate, block);
     }
     void audioDeviceStopped() override { transport.releaseResources(); }
@@ -46,7 +47,8 @@ public:
             b.clear (1, 0, n);
             juce::MidiBuffer midi; const juce::ScopedLock sl (processor.getCallbackLock());
             if (processor.isSuspended()) b.clear(); else processor.processBlock (b, midi);
-            for (int c = 0; c < nOut; ++c) if (out[c] != nullptr) { if (c < 2) { juce::FloatVectorOperations::copy (out[c] + pos, b.getReadPointer (c), n); juce::FloatVectorOperations::clip (out[c] + pos, out[c] + pos, -1.0f, 1.0f, n); } else juce::FloatVectorOperations::clear (out[c] + pos, n); }
+            guard.process (b.getWritePointer (0), b.getWritePointer (1), n);
+            for (int c = 0; c < nOut; ++c) if (out[c] != nullptr) { if (c < 2) juce::FloatVectorOperations::copy (out[c] + pos, b.getReadPointer (c), n); else juce::FloatVectorOperations::clear (out[c] + pos, n); }
             pos += n;
         }
     }
@@ -64,7 +66,7 @@ public:
     SignalGenerator generator; std::atomic<Source> source { Source::guitar }; std::atomic<bool> inputMuted { false }; std::atomic<int> inputChannel { 0 };
     SolderProcessor processor; juce::String fileName, startError; juce::File file; bool loop = true;
 private:
-    juce::TimeSliceThread readAhead { "File read-ahead" }; std::unique_ptr<juce::AudioFormatReaderSource> reader; juce::AudioBuffer<float> buffer; double rate = 48000; int block = 512;
+    juce::TimeSliceThread readAhead { "File read-ahead" }; std::unique_ptr<juce::AudioFormatReaderSource> reader; juce::AudioBuffer<float> buffer; double rate = 48000; int block = 512; OutputGuard guard;
 };
 
 /** Plays the loaded file through a separate copy of the amp, faster than real time, into a 24-bit WAV. */
@@ -80,7 +82,7 @@ public:
     void run() override
     {
         if (reader == nullptr) { error = "Couldn't read " + name + "."; return; }
-        auto& p = *copy; constexpr int B = 512; const double sr = reader->sampleRate; p.setRateAndBufferSizeDetails (sr, B); p.prepareToPlay (sr, B);
+        auto& p = *copy; constexpr int B = 512; const double sr = reader->sampleRate; p.setRateAndBufferSizeDetails (sr, B); p.prepareToPlay (sr, B); OutputGuard guard; guard.prepare (sr);
         juce::TemporaryFile tmp (dest); juce::WavAudioFormat wav; std::unique_ptr<juce::OutputStream> os = tmp.getFile().createOutputStream(); if (os == nullptr) { error = "Couldn't write to " + dest.getFullPathName() + "."; return; }
         auto w = wav.createWriterFor (os, juce::AudioFormatWriterOptions().withSampleRate (sr).withNumChannels (2).withBitsPerSample (24)); if (w == nullptr) { error = "Couldn't create the WAV file."; return; }
         const auto total = reader->lengthInSamples + (juce::int64) (sr * (2 + p.effectsTail())); juce::AudioBuffer<float> b (2, B); juce::MidiBuffer m;       // with room for the last repeats and the reverb
@@ -88,7 +90,7 @@ public:
         {
             if (threadShouldExit()) return;
             b.clear(); if (pos < reader->lengthInSamples) reader->read (&b, 0, B, pos, true, true); if (reader->numChannels > 1) { b.addFrom (0, 0, b, 1, 0, B); b.applyGain (0, 0, B, 0.5f); } b.clear (1, 0, B);
-            p.processBlock (b, m); w->writeFromAudioSampleBuffer (b, 0, B); if ((pos / B) % 32 == 0) setProgress ((double) pos / (double) total);
+            p.processBlock (b, m); guard.process (b.getWritePointer (0), b.getWritePointer (1), B); w->writeFromAudioSampleBuffer (b, 0, B); if ((pos / B) % 32 == 0) setProgress ((double) pos / (double) total);
         }
         w.reset(); if (! tmp.overwriteTargetFileWithTemporary()) error = "Couldn't write to " + dest.getFullPathName() + "."; else done = true;
     }
