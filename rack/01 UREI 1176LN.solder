@@ -1,0 +1,376 @@
+solder 1
+title "UREI 1176LN"
+notes "The studio compressor, UREI's 1176LN. It plays after the cabinet, on the left and the right, and both follow the louder of the two, as two units do when their stereo connectors are joined.\n\nThere is no threshold knob: turn up Input for more compression and set the loudness with Output. Attack and Release are faster the further you turn them. The buttons choose the ratio. Press one, or hold Shift to press several: all four together is the famous trick that pumps and distorts, and with none pressed the sound only passes through the amplifier.\n\nFollows UREI's drawing of the 1176LN with the K after the serial number, with the voltages an owner measured written on it (gyraf.dk). 0 dBFS is 8.7 V peak, so -18 dBFS is 0 dBu, as European broadcasters set their converters.\n\nInput and Output follow the scale on the real panel: 12 o'clock is its 24, where the two together make unity gain while nothing is compressed. Start with Input around 2.5 and turn it up slowly, because every step adds about 5 dB. On short peaks the Release times are UREI's; after a loud passage it lets go more slowly, as the real one does.\n\nIts distortion comes mostly from the FET, not from the output transformer. The trimmer that straightens the FET is set so that a 1 kHz tone turned down by 10 dB distorts as measured on a real one (Austin Moore, 2020): about 0.25 % at 4:1 and several times that with all buttons in. A fast Release adds more on low notes. The output stage and its transformer only join in when Output is turned far up, above digital full scale.\n\nNot on the drawing and estimated: the taper of Attack and Release, the output transformer (its step-up is chosen for UREI's 45 dB of gain) and the FET, where UREI picked one that matched. The transistors and rectifier diodes are close relatives of the ones on the drawing. The other trimmers are set by the steps in UREI's manual.\n\nLeft out: the input stage, which only takes the balanced signal in; the meter's own amplifier, the needle shows the gain reduction as calculated; and the output stage's transistors, drawn here as an op-amp with two diodes (CL1 and CL2) that stop it where the transistors run out of voltage."
+kind rack
+sidechain C27 Q1 R6
+
+part IN IN1 4 20 r0 rs=50
+part C C33 9 20 r0 value=6.8u
+part POT R5 14 23 r3m value=10k taper=audio mid=8 knob=Input order=1 set=2.5
+part GND GND 14 26 r0
+part R R6 19 23 r0 value=27k
+part JFET Q1 24 27 r0 model=2N5457
+part NET NET 20 27 r3 value=Gate
+part R R8 24 35 r1 value=10k
+part GND GND 24 38 r0
+part C C2 32 31 r0 value=100u
+part C C1 30 23 r0 value=1u
+part R R10 35 23 r0 value=1k
+part R R11 39 20 r1 value=560k
+part NET NET 39 17 r0 value=Bias
+part BJT Q2 43 23 r0 model=2N5088 tweak="bf=300"
+part R R12 43 17 r1 value=1M
+part NET NET 43 13 r0 value=26V
+part R R13 43 29 r1 value=180
+part R R14 43 33 r1 value=180
+part GND GND 43 36 r0
+part R R15 49 40 r0 value=150
+part POT R16 56 40 r0m value=100 taper=linear set=4.3
+part R R21 64 40 r0 value=7.5k
+part NET NET 61 37 r0 value=Straighten
+part BJT Q3 59 19 r0 model=2N5088 tweak="bf=300"
+part R R19 59 23 r1 value=82
+part R R20 59 29 r1 value=1.8k
+part GND GND 59 32 r0
+part C C8 63 29 r1 value=100u
+part GND GND 63 32 r0
+part NET NET 55 27 r3 value=Bias
+part R R18 59 13 r1 value=22k
+part NET NET 59 9 r0 value=26V
+part BJT Q4 68 15 r0 model=2N5088 tweak="bf=300"
+part NET NET 68 9 r0 value=30V
+part C C9 74 19 r0 value=47u
+part NET NET 78 16 r0 value=Listen
+part POT R27 82 22 r3m value=100k taper=audio mid=8 knob=Output order=2 set=9
+part GND GND 82 25 r0
+part C C10 87 22 r0 value=1u
+part R R29 92 19 r1 value=1M
+part NET NET 92 15 r0 value=30V
+part R R30 92 26 r1 value=200k
+part GND GND 92 29 r0
+part OPAMP A1 98 23 r0 model=TL072 vcc=30 vee=0 limits="never reached"
+part R R34 99 34 r0 value=4.3k
+part D CL1 105 19 r3 model=1N4148
+part NET NET 105 15 r0 value=Top
+part D CL2 106 27 r3 model=1N4148
+part NET NET 106 31 r2 value=Bottom
+part R R32 94 38 r1 value=2k
+part GND GND 94 41 r0
+part R R33 87 36 r1 value=11k
+part C C13 87 40 r1 value=100u
+part GND GND 87 43 r0
+part C C15 108 23 r0 value=470u
+part XFMR T2 114 25 r0 zp=95 zs=600 lp=0.3 ll=0.05m rp=12 rs=40 cp=100p watts=0.25 fsat=30
+part GND GND 112 28 r0
+part GND GND 116 28 r0
+part R R84 119 27 r1 value=1k
+part GND GND 119 30 r0
+part OUT OUT1 128 23 r0 fs=8.7
+part NET NET 4 62 r3 value=Listen
+part R R26 8 62 r0 value=56k
+part R R25 16 62 r0 value=68k
+part R R24 24 62 r0 value=56k
+part R R22 32 62 r0 value=56k
+part R R23 40 62 r0 value=47k
+part GND GND 44 63 r0
+part SW S4B 12 65 r1 knob=20:1 order=8 set=open
+part SW S3B 20 65 r1 knob=12:1 order=7 set=open
+part SW S2B 28 65 r1 knob=8:1 order=6 set=open
+part SW S1B 36 65 r1 knob=4:1 order=5 set=closed
+part C C17 49 72 r0 value=1u
+part R R61 53 76 r1 value=470k
+part GND GND 53 79 r0
+part R R60 55 69 r1 value=1M
+part BJT Q12 59 72 r0 model=2N5088 tweak="bf=250"
+part R R62 59 63 r1 value=47k
+part NET NET 59 60 r0 value=28V
+part BJT Q13 66 68 r0 model=2N5088 tweak="bf=250"
+part NET NET 66 62 r0 value=30V
+part R R64 66 74 r1 value=2.4k
+part R R65 66 80 r1 value=270
+part GND GND 66 83 r0
+part R R63 62 77 r0 value=4.7k
+part R R68 74 88 r0 value=47k
+part R R66 72 72 r0 value=182k
+part R R67 76 75 r1 value=38.3k
+part BJT Q14 80 72 r0 model=2N5088 tweak="bf=250"
+part R R71 80 76 r1 value=7.68k
+part R R69 80 65 r1 value=44.2k
+part NET NET 80 61 r0 value=28V
+part BJT Q15 88 68 r0 model=2N5088 tweak="bf=250"
+part NET NET 88 62 r0 value=30V
+part R R72 88 74 r1 value=2.4k
+part R R73 88 81 r1 value=180
+part GND GND 88 84 r0
+part C C19 97 72 r0 value=6.8u
+part D CR3 105 72 r0 model=1N4148 tweak="is=1e-12 n=1.32"
+part C C20 97 92 r0 value=6.8u
+part D CR4 105 92 r0 model=1N4148 tweak="is=1e-12 n=1.32"
+part R R74 101 78 r1 value=47k
+part R R75 101 87 r1 value=47k
+part NET NET 107 81 r1 value=Threshold
+part C C21 105 84 r1 value=100u
+part GND GND 105 87 r0
+part POT R77 117 72 r0m value=25k taper="reverse audio" mid=85 knob=Attack order=3 set=3
+part R R76 115 78 r0 value=470
+part C C22 115 82 r0 value=0.022u
+part NET NET 122 69 r0 value=Control
+part C C27 125 76 r1 value=0.22u
+part GND GND 125 79 r0
+part POT R78 134 75 r3m value=5M taper="reverse audio" mid=85 knob=Release order=4 set=5
+part R R79 138 77 r1 value=270k
+part NET NET 134 83 r2 value=Q
+part NET NET 148 72 r3 value=Control
+part R R7 154 72 r0 value=2.2M
+part C C3 154 68 r0 value=200p
+part NET NET 160 69 r0 value=Gate
+part R R9 166 72 r0 value=2.2M
+part C C4 166 68 r0 value=200p
+part C C5 174 72 r0 value=0.22u
+part NET NET 178 72 r1 value=Straighten
+part NET NET 4 114 r3 value=-10V
+part R R45 8 114 r0 value=2.2k
+part R R44 16 114 r0 value=1.5k
+part R R43 24 114 r0 value=560
+part R R42 32 114 r0 value=470
+part SW S4A 12 117 r1 knob=20:1 order=8 set=open
+part SW S3A 20 117 r1 knob=12:1 order=7 set=open
+part SW S2A 28 117 r1 knob=8:1 order=6 set=open
+part SW S1A 36 117 r1 knob=4:1 order=5 set=closed
+part R R46 40 117 r1 value=10M
+part NET NET 46 121 r1 value=Threshold
+part R R87 44 114 r0 value=150
+part NET NET 48 114 r1 value=Q
+part GND GND 58 116 r0
+part POT R81 60 114 r0 value=2k taper=linear set=5.33
+part NET NET 60 118 r2 value=Q
+part R R83 65 118 r1 value=3.9k
+part GND GND 65 121 r0
+part R R82 70 114 r0 value=10k
+part NET NET 74 114 r1 value=-10V
+part NET NET 86 110 r0 value=30V
+part VDC V1 86 114 r0 value=30 rs=0.1
+part GND GND 86 117 r0
+part NET NET 94 110 r0 value=-10V
+part VDC V2 94 114 r0 value=-10 rs=0.1
+part GND GND 94 117 r0
+part NET NET 136 110 r0 value=Top
+part VDC V3 136 114 r0 value=27.2 rs=0.001
+part GND GND 136 117 r0
+part NET NET 144 110 r0 value=Bottom
+part VDC V4 144 114 r0 value=4.1 rs=0.001
+part GND GND 144 117 r0
+part NET NET 104 114 r3 value=30V
+part R R17 107 114 r0 value=6.8k
+part NET NET 113 114 r1 value=26V
+part C C7 111 118 r1 value=100u
+part GND GND 111 121 r0
+part NET NET 118 114 r3 value=30V
+part R R70 121 114 r0 value=4.7k
+part NET NET 127 114 r1 value=28V
+part C C18 125 118 r1 value=47u
+part GND GND 125 121 r0
+
+wire 6 20 7 20
+wire 11 20 14 20
+wire 14 20 14 21
+wire 14 25 14 26
+wire 16 23 17 23
+wire 21 23 28 23
+wire 24 23 24 25
+wire 22 27 20 27
+wire 24 29 24 31
+wire 24 31 24 33
+wire 24 37 24 38
+wire 24 31 30 31
+wire 34 31 43 31
+wire 32 23 33 23
+wire 37 23 41 23
+wire 39 23 39 22
+wire 39 18 39 17
+wire 43 21 43 19
+wire 43 15 43 13
+wire 43 25 43 27
+wire 43 35 43 36
+wire 43 26 46 26
+wire 46 26 46 40
+wire 46 40 47 40
+wire 51 40 54 40
+wire 56 42 56 43
+wire 56 43 60 43
+wire 60 43 60 40
+wire 58 40 62 40
+wire 66 40 70 40
+wire 70 40 70 19
+wire 61 40 61 37
+wire 43 19 57 19
+wire 59 25 59 27
+wire 59 31 59 32
+wire 59 27 63 27
+wire 63 31 63 32
+wire 59 27 55 27
+wire 59 17 59 15
+wire 59 11 59 9
+wire 59 15 66 15
+wire 68 13 68 9
+wire 68 17 68 19
+wire 68 19 72 19
+wire 76 19 82 19
+wire 82 19 82 20
+wire 78 19 78 16
+wire 82 24 82 25
+wire 84 22 85 22
+wire 89 22 95 22
+wire 92 22 92 21
+wire 92 17 92 15
+wire 92 22 92 24
+wire 92 28 92 29
+wire 95 24 94 24
+wire 94 24 94 34
+wire 94 34 97 34
+wire 101 34 104 34
+wire 104 34 104 23
+wire 101 23 106 23
+wire 105 23 105 21
+wire 105 17 105 15
+wire 106 23 106 25
+wire 106 29 106 31
+wire 94 34 94 36
+wire 94 40 94 41
+wire 94 34 87 34
+wire 87 42 87 43
+wire 110 23 112 23
+wire 112 27 112 28
+wire 116 27 116 28
+wire 116 23 126 23
+wire 119 23 119 25
+wire 119 29 119 30
+wire 4 62 6 62
+wire 10 62 14 62
+wire 18 62 22 62
+wire 26 62 30 62
+wire 34 62 38 62
+wire 42 62 44 62
+wire 44 62 44 63
+wire 12 62 12 63
+wire 12 67 12 69
+wire 20 62 20 63
+wire 20 67 20 69
+wire 28 62 28 63
+wire 28 67 28 69
+wire 36 62 36 63
+wire 36 67 36 69
+wire 12 69 36 69
+wire 36 69 46 69
+wire 46 69 46 72
+wire 46 72 47 72
+wire 51 72 57 72
+wire 53 72 53 74
+wire 53 78 53 79
+wire 55 72 55 71
+wire 55 67 55 66
+wire 55 66 59 66
+wire 59 70 59 65
+wire 59 61 59 60
+wire 59 68 64 68
+wire 66 66 66 62
+wire 66 70 66 72
+wire 66 76 66 78
+wire 66 82 66 83
+wire 59 74 59 88
+wire 59 88 72 88
+wire 59 77 60 77
+wire 64 77 66 77
+wire 76 88 92 88
+wire 92 88 92 72
+wire 66 72 70 72
+wire 74 72 78 72
+wire 76 72 76 73
+wire 76 77 76 79
+wire 76 79 88 79
+wire 80 78 80 79
+wire 80 70 80 67
+wire 80 63 80 61
+wire 80 68 86 68
+wire 88 66 88 62
+wire 88 70 88 72
+wire 88 76 88 79
+wire 88 83 88 84
+wire 88 72 95 72
+wire 99 72 103 72
+wire 69 72 69 92
+wire 69 92 95 92
+wire 99 92 103 92
+wire 107 92 110 92
+wire 110 92 110 72
+wire 107 72 115 72
+wire 101 72 101 76
+wire 101 80 101 85
+wire 101 89 101 92
+wire 101 81 107 81
+wire 105 81 105 82
+wire 105 86 105 87
+wire 113 72 113 82
+wire 117 74 117 82
+wire 119 72 134 72
+wire 134 72 134 73
+wire 122 72 122 69
+wire 125 72 125 74
+wire 125 78 125 79
+wire 136 75 138 75
+wire 138 79 138 81
+wire 138 81 134 81
+wire 134 77 134 83
+wire 148 72 152 72
+wire 156 72 164 72
+wire 150 72 150 68
+wire 150 68 152 68
+wire 156 68 158 68
+wire 158 68 158 72
+wire 160 72 160 69
+wire 168 72 172 72
+wire 162 72 162 68
+wire 162 68 164 68
+wire 168 68 170 68
+wire 170 68 170 72
+wire 176 72 178 72
+wire 4 114 6 114
+wire 10 114 14 114
+wire 18 114 22 114
+wire 26 114 30 114
+wire 34 114 42 114
+wire 12 114 12 115
+wire 12 119 12 121
+wire 20 114 20 115
+wire 20 119 20 121
+wire 28 114 28 115
+wire 28 119 28 121
+wire 36 114 36 115
+wire 36 119 36 121
+wire 12 121 36 121
+wire 40 114 40 115
+wire 40 119 40 121
+wire 36 121 46 121
+wire 46 114 48 114
+wire 58 116 58 114
+wire 60 116 60 118
+wire 62 114 68 114
+wire 65 114 65 116
+wire 65 120 65 121
+wire 72 114 74 114
+wire 86 110 86 112
+wire 86 116 86 117
+wire 94 110 94 112
+wire 94 116 94 117
+wire 136 110 136 112
+wire 136 116 136 117
+wire 144 110 144 112
+wire 144 116 144 117
+wire 104 114 105 114
+wire 109 114 113 114
+wire 111 114 111 116
+wire 111 120 111 121
+wire 118 114 119 114
+wire 123 114 127 114
+wire 125 114 125 116
+wire 125 120 125 121

@@ -2,7 +2,7 @@
 import copy, os
 
 class S:
-    def __init__(s,title,notes,cab=0,pedal=False,split=None): s.split=split; s.t=title; s.n=notes; s.cab=cab; s.pedal=pedal; s.p=[]; s.w=[]; s.dy=0; s.dx=0
+    def __init__(s,title,notes,cab=0,pedal=False,split=None,rack=None): s.split=split; s.rack=rack; s.t=title; s.n=notes; s.cab=cab; s.pedal=pedal; s.p=[]; s.w=[]; s.dy=0; s.dx=0
     def part(s,id,name,x,y,rot=0,m=False,**k):
         if id=='SPK': k={**k,'load':'cabinet page','coil':'lossy'}      # the values drawn are for other programs and for comparing with SPICE
         if '/' in k.get('rs',''): k['rs'],k['rp']=k['rs'].split('/')      # a transformer's winding and primary resistance
@@ -27,9 +27,9 @@ class S:
         t=[p[1] for p in s.p if p[0]=='PT']
         for p in s.p:
             if p[0]=='VAC' and t: p[6]['on']=t[0]       # the bias winding is on the same transformer
-        if not s.pedal and f[:2] in S.levels: [p for p in s.p if p[0]=='OUT' and p[6].get('side')!='right'][0][6]['level']=S.levels[f[:2]]
+        if not s.pedal and not s.rack and f[:2] in S.levels: [p for p in s.p if p[0]=='OUT' and p[6].get('side')!='right'][0][6]['level']=S.levels[f[:2]]
         q=lambda v:'"'+str(v).replace('\\','\\\\').replace('"','\\"').replace('\n','\\n')+'"' if (' ' in str(v) or str(v)=='' or '\n' in str(v) or '=' in str(v)) else str(v)
-        o=['solder 1','title '+q(s.t),'notes '+q(s.n),'kind pedal' if s.pedal else f'cab {s.cab}']+(['split '+' '.join(s.split)] if s.split else [])+['']
+        o=['solder 1','title '+q(s.t),'notes '+q(s.n),'kind rack' if s.rack else 'kind pedal' if s.pedal else f'cab {s.cab}']+(['sidechain '+' '.join(s.rack)] if s.rack else [])+(['split '+' '.join(s.split)] if s.split else [])+['']
         for id,n,x,y,r,m,k in s.p: o.append(f"part {id} {q(n)} {x} {y} r{r}{'m' if m else ''}"+''.join(f' {a}={q(b)}' for a,b in k.items()))
         o.append(''); o+=[f'wire {a} {b} {c} {d}' for a,b,c,d in s.w]
         os.makedirs(OUT,exist_ok=True); open(os.path.join(OUT,f),'w').write('\n'.join(o)+'\n')

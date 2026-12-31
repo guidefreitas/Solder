@@ -16,7 +16,7 @@ A guitar amp and pedal simulator that simulates the actual circuits. Every resis
 - **Cabinet, microphones and room, calculated from acoustics.** Choose the box size, open or closed back and one to four speakers, drag two mics around in front of it, add a room mic in a room you describe, and mix them. Your own impulse responses still work, alone or in the mix.
 - **In the room, for headphones.** Instead of listening through microphones, stand in the room with the amp: each ear hears the cabinet and every reflection from its own direction. Walk around on the floor plan and turn your head.
 - **Parametric equalizer** after the cabinet: up to ten points, drawn over live spectra of the sound before and after it.
-- **Delay and reverb** after the cabinet: digital or tape echoes that follow the DAW's tempo, a plate, a hall, or a reverb impulse response of your own.
+- **Effects rack** after the cabinet, in any order: a UREI 1176LN compressor simulated from its schematic like the amps, digital or tape echoes that follow the DAW's tempo, a plate, a hall, or a reverb impulse response of your own.
 - **Tuner** that mutes the sound while you tune.
 - **Standalone app** with three sources: your audio interface, an audio file (a real guitar DI is built in), or a signal generator.
 - **Tolerance and wear.** Real amps of the same model differ. Give every part a value within its tolerance, age it, and see which parts matter.
@@ -273,11 +273,28 @@ The settings are saved with the project, stay when you change amps, and can be a
 
 On the command line: `eq1type=1 eq1freq=800 eq1gain=-4 eq1q=1.5`, up to `eq10`. Types are 1 peak, 2 low shelf, 3 high shelf, 4 high pass, 5 low pass, 6 band pass, 7 notch; `eq1slope` is 0, 1 or 2.
 
-## Delay and reverb
+## Effects rack
 
-![The Effects page: dotted eighth tape echoes and a hall](docs/effects.png)
+![The Effects page: a 1176 compressor, dotted eighth tape echoes and a hall](docs/effects.png)
 
-The Effects page comes last, after the cabinet and the equalizer: first the delay, then the reverb, in stereo. Both are off in a new project and in projects saved before they existed, and the sound then passes untouched.
+The Effects page comes last, after the cabinet and the equalizer. It's a studio rack, in stereo: the sound runs through the units from top to bottom. In a new project the compressor, the delay and the reverb are in the rack but switched out, and the sound passes untouched.
+
+- **Drag** a unit by any bare spot to change the order. The arrows on its right do the same.
+- **IN** switches a unit in or out. The delay and the reverb ring out.
+- **x** takes a unit out of the rack, and the buttons in the empty space put it back. There is one of each. The order and what's in the rack belong to the project and to rigs.
+
+### Compressor
+
+A UREI 1176LN, solved from its schematic by the same engine as the amps. **Circuit** opens the schematic, and you can change any part, save your own version and open it again from the **...** button.
+
+- There is no threshold: turn up **Input** for more compression and set the loudness with **Output**. Both follow the real panel, so 12 o'clock is its 24. **Attack** and **Release** are faster clockwise.
+- The buttons choose the ratio. Press one, or hold Shift to press several. **All** presses all four. With none pressed the sound only passes through the amplifier.
+- The needle shows how many dB it is turning the sound down. Left and right follow the louder of the two.
+- The parts list and the voltages it's checked against come from [UREI's drawing](https://gyraf.dk/gy_pd/1176/1176sch.gif). The compression curves were compared by eye with UREI's published ones. Attack measures 20 to 330 microseconds and release 60 ms to 1.2 s on short peaks, against UREI's 20 to 800 microseconds and 50 ms to 1.1 s. After a loud passage it lets go more slowly, as the real one does.
+- Its distortion comes mostly from the FET that turns the sound down, and from a fast release on low notes, not from the output transformer. At 1 kHz, turned down 10 dB, ours measures 0.27 % at 4:1 and 1.1 % with all buttons, against 0.25 % and 1.6 % [measured on a real one](https://doi.org/10.3390/app10072350). For more of it, press **All**, turn Release and Input up and Output down.
+- The circuit's own notes say what is estimated and what is left out.
+
+### Delay and reverb
 
 - **Digital** repeats exactly what it hears. **Tape** loses highs and saturates a little with every repeat, wavers as much as **Wow, flutter** says, and slides in pitch when you change the time.
 - **Follow the tempo** sets the time as a note length, from 1/16 to 1/2, dotted and triplet too. The tempo comes from the DAW. In the app, or if the DAW gives none, set **Tempo** or press **Tap** in time. Without it, set the time in milliseconds, or drag the first repeat in the plot.
@@ -286,9 +303,9 @@ The Effects page comes last, after the cabinet and the equalizer: first the dela
 - **Impulse response** plays a recorded reverb. Choose **Load file**, or drop a WAV, AIFF or FLAC on the page: mono, stereo, or four channels for true stereo (left to left, left to right, right to left, right to right), up to 10 seconds. It is saved inside the project, so the project still opens without the file.
 - **Mix** leaves the dry sound at full level up to 50 %, and lowers it above that. At 100 % you hear only the effect.
 
-Switching either one off lets it ring out. NAM training and exported impulse responses leave both out. Rendering to WAV includes them.
+NAM training and exported impulse responses leave the whole rack out. Rendering to WAV includes it.
 
-On the command line: `delay=1 delayType=1 delayTime=420 delayFeedback=40 delayMix=30`, or `delaySync=1 delayNote=5 delayBpm=120` for a dotted eighth, and `reverb=1 reverbType=1 reverbDecay=2.8 reverbMix=30`. `delayType` is 0 digital or 1 tape. `reverbType` is 0 plate, 1 hall or 2 impulse response, and `reverbir=hall.wav` loads one. `delayNote` counts from 0: 1/16, 1/8 triplet, 1/16 dotted, 1/8, 1/4 triplet, 1/8 dotted, 1/4, 1/2 triplet, 1/4 dotted, 1/2.
+On the command line: `compressor=1 Input=4 Output=8 20:1=10 4:1=0` for the compressor and its knobs, `rack=delay,compressor` for what is in the rack from top to bottom, `delay=1 delayType=1 delayTime=420 delayFeedback=40 delayMix=30`, or `delaySync=1 delayNote=5 delayBpm=120` for a dotted eighth, and `reverb=1 reverbType=1 reverbDecay=2.8 reverbMix=30`. `delayType` is 0 digital or 1 tape. `reverbType` is 0 plate, 1 hall or 2 impulse response, and `reverbir=hall.wav` loads one. `delayNote` counts from 0: 1/16, 1/8 triplet, 1/16 dotted, 1/8, 1/4 triplet, 1/8 dotted, 1/4, 1/2 triplet, 1/4 dotted, 1/2.
 
 ## Tuner
 
@@ -415,12 +432,13 @@ Known limits:
 - In the room you hear with a dummy head's ears, not your own, and the sound turns with you when you move your head, because nothing tracks it. Some people will hear the amp too close, or confuse front and back; turning a little away from the amp helps. It assumes headphones tuned like most, for ordinary recordings, and hasn't been compared with a real room.
 - Listening in the room takes about 1.6 % of a core at 48 kHz on the test machine, and twice that with a stereo amp. With 64-sample buffers single buffers can take 15 % of the time there is, or 30 % at 96 kHz.
 - Two close mics and a stereo room mic in a large, bright room take about 2.5 % of a core at 48 kHz on the test machine, and 15 % at 192 kHz. With 64-sample buffers at 192 kHz single buffers can still take 70 % of the time there is, before the amp is added; use 256 there.
+- The compressor takes about 11 % of a core at 48 kHz on the test machine, and about 20 % when left and right differ, since each side then has its own circuit. It runs at the host's rate without oversampling, and its output stage never runs out of voltage.
 - The delay and reverb take at most 0.6 % of a core at 48 kHz each on the test machine, and a 3-second stereo impulse response about 2 %. At 96 kHz with 64-sample buffers, a single buffer of a long impulse response can take more than half of the time there is; use a larger buffer there. The tape delay and the reverbs aren't models of particular units.
 - Not modelled: switching on from cold, wall outlets that sag, the extra magnetizing current of a power transformer on 50 Hz (one made only for 60 Hz would run hot), transformer hysteresis, tube noise, even harmonics from a speaker's long low-note travel, the half-frequency tones some speakers make, a speaker coil whose inductance changes as it moves, a magnet that warms up over a long set.
 
 ## Files
 
-`core/` simulation engine (no dependencies) | `plugin/` plugin and UI | `app/` standalone and signal generator | `presets/` amps | `pedals/` pedals | `rigs/` ready-made rigs | `nam/` NAM trainer | `tools/` scripts that made the presets and pedals, tube fits and demo riff | `tests/`
+`core/` simulation engine (no dependencies) | `plugin/` plugin and UI | `app/` standalone and signal generator | `presets/` amps | `pedals/` pedals | `rack/` studio gear | `rigs/` ready-made rigs | `nam/` NAM trainer | `tools/` scripts that made the presets and pedals, tube fits and demo riff | `tests/`
 
 ## Licences
 

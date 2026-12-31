@@ -62,7 +62,7 @@ void WearPage::resized()
 static juce::String pctText (double esr) { const double p = 100 * esr; return p < 0.01 ? juce::String ("none") : juce::String (p, p < 1 ? 2 : 1) + "%"; }
 void WearPage::paint (juce::Graphics& g)
 {
-    g.fillAll (theme::enamel); g.setColour (theme::chalk); g.setFont (theme::font (20, 600)); g.drawText (proc.edit().isPedal() ? "One particular pedal" : "One particular amp", 24, 46, 300, 26, juce::Justification::centredLeft);
+    g.fillAll (theme::enamel); g.setColour (theme::chalk); g.setFont (theme::font (20, 600)); g.drawText (proc.edit().isPedal() ? "One particular pedal" : proc.edit().isRack() ? "One particular compressor" : "One particular amp", 24, 46, 300, 26, juce::Justification::centredLeft);
     const auto& u = proc.edit().schematic().unit; juce::String t = ! u.set() ? "No two are the same: parts are only made to within 5 to 20 percent, and they change with age. Roll a unit to hear one, or turn the knobs." : "Every part has a fixed value for this unit number, so you can always come back to it. It's saved with the circuit.";
     if (overall.esr >= 0) t = "Played side by side, this unit differs from the drawing by " + pctText (overall.esr) + ", and is " + (std::abs (overall.levelDb) < 0.1 ? juce::String ("as loud") : juce::String (std::abs (overall.levelDb), 1) + " dB " + (overall.levelDb > 0 ? "louder" : "quieter")) + ".\n\n" + t;
     g.setColour (theme::chalkDim); g.setFont (theme::font (14.5f)); g.drawFittedText (t, text, juce::Justification::topLeft, 12);

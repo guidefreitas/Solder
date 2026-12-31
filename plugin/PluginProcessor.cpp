@@ -44,6 +44,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout SolderProcessor::layout()
     l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID ("ampFeedback", 1), "Amp feedback", false));
     l.add (std::make_unique<F> (juce::ParameterID ("ampFeedbackDistance", 1), "Distance to the amp", R ((float) AmpFeedback::nearest, (float) AmpFeedback::furthest, 0.01f, 0.5f), 1.5f, juce::AudioParameterFloatAttributes().withLabel ("m").withStringFromValueFunction ([] (float v, int) { return juce::String (v, 2); })));
     l.add (std::make_unique<F> (juce::ParameterID ("ampFeedbackAmount", 1), "Amp feedback amount", R (0, 100, 1), 50.0f, juce::AudioParameterFloatAttributes().withLabel ("%").withStringFromValueFunction ([] (float v, int) { return juce::String (juce::roundToInt (v)); })));
+    { auto o = std::make_unique<juce::AudioParameterBool> (juce::ParameterID ("compressor", 1), "Compressor", false); compressorOn = o.get(); l.add (std::move (o)); }
+    for (int i = 0; i < pedalKnobs; ++i) { auto p = std::make_unique<KnobParameter> ("compressorKnob" + juce::String (i + 1), "Compressor knob " + juce::String (i + 1), "Compressor "); compressorParams[(size_t) i] = p.get(); l.add (std::move (p)); }
     return l;
 }
 
@@ -113,14 +115,14 @@ void SolderProcessor::addEffectParameters (juce::AudioProcessorValueTreeState::P
 solder::AmpFeedback::Settings SolderProcessor::feedbackSettings() const noexcept { return { pf.on->load() > 0.5f, pf.distance->load(), pf.amount->load() * 0.01 }; }
 DelaySettings SolderProcessor::delaySettings() const noexcept
 {
-    DelaySettings s; s.on = pd.on->load() > 0.5f; s.type = juce::roundToInt (pd.type->load()); s.seconds = pd.sync->load() > 0.5f ? DelaySettings::noteSeconds (juce::roundToInt (pd.note->load()), tempo()) : pd.time->load() * 0.001; s.feedback = pd.feedback->load() * 0.01; s.mix = pd.mix->load() * 0.01; s.ping = pd.ping->load() > 0.5f; s.wow = pd.wow->load() * 0.01; s.lowCut = pd.low->load(); s.highCut = pd.high->load(); return s;
+    DelaySettings s; s.on = pd.on->load() > 0.5f && inRack (delayFx); s.type = juce::roundToInt (pd.type->load()); s.seconds = pd.sync->load() > 0.5f ? DelaySettings::noteSeconds (juce::roundToInt (pd.note->load()), tempo()) : pd.time->load() * 0.001; s.feedback = pd.feedback->load() * 0.01; s.mix = pd.mix->load() * 0.01; s.ping = pd.ping->load() > 0.5f; s.wow = pd.wow->load() * 0.01; s.lowCut = pd.low->load(); s.highCut = pd.high->load(); return s;
 }
 ReverbSettings SolderProcessor::reverbSettings() const noexcept
 {
-    ReverbSettings s; s.on = pv.on->load() > 0.5f; s.type = juce::roundToInt (pv.type->load()); s.decay = pv.decay->load(); s.pre = pv.pre->load() * 0.001; s.damp = pv.damp->load() * 0.01; s.lowCut = pv.low->load(); s.highCut = pv.high->load(); s.width = pv.width->load() * 0.01; s.mix = pv.mix->load() * 0.01; return s;
+    ReverbSettings s; s.on = pv.on->load() > 0.5f && inRack (reverbFx); s.type = juce::roundToInt (pv.type->load()); s.decay = pv.decay->load(); s.pre = pv.pre->load() * 0.001; s.damp = pv.damp->load() * 0.01; s.lowCut = pv.low->load(); s.highCut = pv.high->load(); s.width = pv.width->load() * 0.01; s.mix = pv.mix->load() * 0.01; return s;
 }
 double SolderProcessor::effectsTail() const { const auto r = reverbSettings(); return delaySettings().tail() + (! r.on ? 0.0 : r.pre + (r.type == ReverbSettings::impulse ? reverb.impulseSeconds() : r.decay)); }
-juce::Result SolderProcessor::loadReverbIR (const juce::File& f) { const auto r = reverb.loadFile (f); if (r.wasOk()) { set ("reverbType", ReverbSettings::impulse); set ("reverb", 1); } return r; }
+juce::Result SolderProcessor::loadReverbIR (const juce::File& f) { const auto r = reverb.loadFile (f); if (r.wasOk()) { set ("reverbType", ReverbSettings::impulse); if (! inRack (reverbFx)) addToRack (reverbFx, numEffects); set ("reverb", 1); } return r; }
 
 Equalizer::Bands SolderProcessor::eqBands() const noexcept
 {
@@ -213,8 +215,9 @@ SolderProcessor::SolderProcessor()
     pd = { raw ("delay"), raw ("delayType"), raw ("delaySync"), raw ("delayNote"), raw ("delayTime"), raw ("delayBpm"), raw ("delayFeedback"), raw ("delayMix"), raw ("delayPing"), raw ("delayWow"), raw ("delayLow"), raw ("delayHigh") };
     pv = { raw ("reverb"), raw ("reverbType"), raw ("reverbDecay"), raw ("reverbPre"), raw ("reverbDamp"), raw ("reverbLow"), raw ("reverbHigh"), raw ("reverbWidth"), raw ("reverbMix") };
     pg.on = raw ("guitar"); pg.pickup = raw ("guitarPickup"); pg.volume = raw ("guitarVolume"); pg.tone = raw ("guitarTone"); pg.cable = raw ("guitarCable"); pg.mine = raw ("myPickup"); pg.myCable = raw ("myCable"); pg.input = raw ("myInput"); recallSetup();
-    slots[0] = std::make_unique<CircuitSlot> (0, std::vector<KnobParameter*> (knobParams.begin(), knobParams.end()), nullptr);
-    for (int d = 0; d < numPedals; ++d) { auto b = pedalParams.begin() + d * pedalKnobs; slots[(size_t) d + 1] = std::make_unique<CircuitSlot> (d + 1, std::vector<KnobParameter*> (b, b + pedalKnobs), pedalOn[(size_t) d]); }
+    slots[0] = std::make_unique<CircuitSlot> (0, CircuitSlot::ampKind, std::vector<KnobParameter*> (knobParams.begin(), knobParams.end()), nullptr);
+    for (int d = 0; d < numPedals; ++d) { auto b = pedalParams.begin() + d * pedalKnobs; slots[(size_t) d + 1] = std::make_unique<CircuitSlot> (d + 1, CircuitSlot::pedalKind, std::vector<KnobParameter*> (b, b + pedalKnobs), pedalOn[(size_t) d]); }
+    slots[(size_t) rackSlot] = std::make_unique<CircuitSlot> (rackSlot, CircuitSlot::rackKind, std::vector<KnobParameter*> (compressorParams.begin(), compressorParams.end()), compressorOn);
     for (auto& q : slots) { q->onChange = [this] { sendChangeMessage(); }; q->onLatency = [this] { tellLatency(); }; q->onRename = [this] { updateHostDisplay (ChangeDetails().withParameterInfoChanged (true)); }; }
     pf = { raw ("ampFeedback"), raw ("ampFeedbackDistance"), raw ("ampFeedbackAmount") };
     amp().engine.lineFrequency = params.getRawParameterValue ("lineFrequency");
@@ -223,12 +226,12 @@ SolderProcessor::SolderProcessor()
     amp().cabinetNow = [this] { return cabinetPreset(); };
     cab.useCurve (0);
     startTimerHz (30);
-    amp().setSchematic (factoryAmps().front().amp, CircuitSlot::newAmp);
+    amp().setSchematic (factoryAmps().front().amp, CircuitSlot::newAmp); compressor().setSchematic (factoryRack().front().amp, CircuitSlot::newAmp);
 }
 
-const std::vector<SolderProcessor::Factory>& SolderProcessor::library (bool pedals)
+const std::vector<SolderProcessor::Factory>& SolderProcessor::library (CircuitSlot::Kind kind)
 {
-    auto collect = [] (bool wantPedals)
+    auto collect = [] (CircuitSlot::Kind wanted)
     {
         std::vector<std::pair<juce::String, Factory>> v;
         for (int i = 0; i < BinaryData::namedResourceListSize; ++i)
@@ -237,28 +240,29 @@ const std::vector<SolderProcessor::Factory>& SolderProcessor::library (bool peda
             if (! file.endsWith (".solder")) continue;
             int size = 0; const char* d = BinaryData::getNamedResource (BinaryData::namedResourceList[i], size);
             Factory a; std::string err;
-            if (Schematic::fromText (std::string (d, (size_t) size), a.amp, err)) { if (a.amp.pedal != wantPedals) continue; a.name = juce::String::fromUTF8 (a.amp.title.c_str()); v.push_back ({ file, a }); }
+            if (Schematic::fromText (std::string (d, (size_t) size), a.amp, err)) { if ((a.amp.pedal ? CircuitSlot::pedalKind : a.amp.rack ? CircuitSlot::rackKind : CircuitSlot::ampKind) != wanted) continue; a.name = juce::String::fromUTF8 (a.amp.title.c_str()); v.push_back ({ file, a }); }
             else jassertfalse;
         }
         std::sort (v.begin(), v.end(), [] (auto& a, auto& b) { return a.first < b.first; });
-        if (wantPedals) std::stable_partition (v.begin(), v.end(), [] (auto& p) { return p.second.name != "Starter pedal"; });      // last, where the pedal menu expects it: new pedals start from it, and it isn't listed
+        if (wanted == CircuitSlot::pedalKind) std::stable_partition (v.begin(), v.end(), [] (auto& p) { return p.second.name != "Starter pedal"; });      // last, where the pedal menu expects it: new pedals start from it, and it isn't listed
         std::vector<Factory> r; for (auto& p : v) r.push_back (p.second);
         return r;
     };
-    static const auto amps = collect (false), boxes = collect (true);
-    return pedals ? boxes : amps;
+    static const auto amps = collect (CircuitSlot::ampKind), boxes = collect (CircuitSlot::pedalKind), gear = collect (CircuitSlot::rackKind);
+    return kind == CircuitSlot::pedalKind ? boxes : kind == CircuitSlot::rackKind ? gear : amps;
 }
-const std::vector<SolderProcessor::Factory>& SolderProcessor::factoryAmps() { return library (false); }
+const std::vector<SolderProcessor::Factory>& SolderProcessor::factoryAmps() { return library (CircuitSlot::ampKind); }
 const std::vector<const Schematic*>& SolderProcessor::originals() { static const auto all = [] { std::vector<const Schematic*> v; for (auto& f : factoryAmps()) v.push_back (&f.amp); return v; }(); return all; }
 const std::vector<Mod>& SolderProcessor::mods() { static const auto all = [] { std::vector<Mod> v; std::string err; if (! parseMods (std::string (BinaryData::mods_txt, (size_t) BinaryData::mods_txtSize), v, err)) jassertfalse; return v; }(); return all; }
-const std::vector<SolderProcessor::Factory>& SolderProcessor::factoryPedals() { return library (true); }
+const std::vector<SolderProcessor::Factory>& SolderProcessor::factoryPedals() { return library (CircuitSlot::pedalKind); }
+const std::vector<SolderProcessor::Factory>& SolderProcessor::factoryRack() { return library (CircuitSlot::rackKind); }
 
-juce::File SolderProcessor::userFolder (bool pedals) { return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile (pedals ? "Solder Pedals" : "Solder Amps"); }
+juce::File SolderProcessor::userFolder (CircuitSlot::Kind k) { return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile (k == CircuitSlot::pedalKind ? "Solder Pedals" : k == CircuitSlot::rackKind ? "Solder Rack" : "Solder Amps"); }
 int SolderProcessor::chainLatency() { int l = pedalsOnly ? 0 : amp().latency(); for (int i = 0; i < numPedals; ++i) l += pedal (i).latency(); return l; }
 
 void SolderProcessor::setFocus (int i)
 {
-    i = juce::jlimit (0, numPedals, i); if (! slot (i).loaded()) i = 0; if (i == focus) return;
+    i = juce::jlimit (0, numSlots - 1, i); if (! slot (i).loaded()) i = 0; if (i == focus) return;
     edit().engine.probeNode = 0; focus = i; sendChangeMessage();
 }
 
@@ -301,6 +305,7 @@ std::vector<SolderProcessor::Step> SolderProcessor::steps() const
 
 SimQuality SolderProcessor::qualityFor (const CircuitSlot& c) const
 {
+    if (c.isRack()) return { SimQuality::hostRate, false, 0, false };
     if (forced && ! c.isPedal()) { auto q = *forced; q.guitar = guitarOn(); return q; }
     SimQuality q { (int) pQuality->load(), pSplit->load() > 0.5f && ! c.isPedal(), 0, guitarOn() }; const int mode = modes->get(); if (mode == QualityMode::best || isNonRealtime() || hostRate <= 0) return q;
     if (mode == QualityMode::normal)
@@ -383,7 +388,7 @@ void SolderProcessor::processBlock (juce::AudioBuffer<float>& b, juce::MidiBuffe
         const int n = juce::jmin (total - pos, work.getNumSamples());
         float* m = work.getWritePointer (0);
         for (int c = 0; c < 2; ++c) { const float* x = b.getReadPointer (juce::jmin (c, inCh - 1), pos); float* d = dry.getWritePointer (c); auto& q = past[(size_t) c]; for (int i = 0; i < n; ++i) { const int at = (pastPos + i) & 511; q[(size_t) at] = x[i]; d[i] = q[(size_t) ((at - late0) & 511)]; } } pastPos = (pastPos + n) & 511;
-        if (wantBypass == 1.0f && bypassed == 1.0f) { feedback.rest(); cab.rest(); eq.rest(); delay.rest(); reverb.rest(); for (int c = 0; c < outCh; ++c) b.copyFrom (c, pos, dry, juce::jmin (c, 1), 0, n); pos += n; continue; }
+        if (wantBypass == 1.0f && bypassed == 1.0f) { feedback.rest(); cab.rest(); eq.rest(); compressor().restRack(); delay.rest(); reverb.rest(); for (int c = 0; c < outCh; ++c) b.copyFrom (c, pos, dry, juce::jmin (c, 1), 0, n); pos += n; continue; }
         juce::FloatVectorOperations::copy (m, b.getReadPointer (0, pos), n);
         if (inCh > 1) { juce::FloatVectorOperations::add (m, b.getReadPointer (1, pos), n); juce::FloatVectorOperations::multiply (m, 0.5f, n); }
         for (int i = 0; i < n; ++i) { const float x = std::isfinite (m[i]) ? m[i] : 0.0f; pkRaw = juce::jmax (pkRaw, std::abs (x)); m[i] = levelling ? level.process (juce::jlimit (-16.0f, 16.0f, x), autoVolts / voltsAtFullScale) : juce::jlimit (-16.0f, 16.0f, x * inGain.getNextValue()); pkIn = juce::jmax (pkIn, std::abs (m[i])); waves.put (0, i, m[i] * voltsAtFullScale); }
@@ -431,8 +436,8 @@ void SolderProcessor::processBlock (juce::AudioBuffer<float>& b, juce::MidiBuffe
         }
         auto tap = [&] (int ch) { for (int c = 0; c < 2; ++c) { const float* d = work.getReadPointer (c); for (int i = 0; i < n; ++i) eqWaves.put (ch + c, i, d[i]); } };
         tap (0); eq.process (work.getWritePointer (0), work.getWritePointer (1), n, points, eqOn(), pEqLevel->load()); tap (2); eqWaves.advance (n);
-        if (hushGain == 0 && hush.load (std::memory_order_relaxed)) { delay.rest(); reverb.rest(); }       // the last rig's echoes don't ring on into the next one
-        else { delay.process (work.getWritePointer (0), work.getWritePointer (1), n, echo); reverb.process (work.getWritePointer (0), work.getWritePointer (1), n, space); }
+        if (hushGain == 0 && hush.load (std::memory_order_relaxed)) { compressor().restRack(); delay.rest(); reverb.rest(); rackPlaying = rackOrder.load(); }       // the last rig's echoes don't ring on into the next one
+        else playRack (work.getWritePointer (0), work.getWritePointer (1), n, echo, space);
         for (int i = 0; i < n; ++i)
         {
             hushGain = juce::jlimit (0.0f, 1.0f, hushGain + (hush.load (std::memory_order_relaxed) ? -hushStep : hushStep)); const float g = outGain.getNextValue() * hushGain;
@@ -448,6 +453,39 @@ void SolderProcessor::processBlock (juce::AudioBuffer<float>& b, juce::MidiBuffe
     pkOut *= tuner.mute (b, outCh, total, hostRate, offline);        // after everything, bypass included
     auto hold = [] (std::atomic<float>& a, float v) { if (v > a.load (std::memory_order_relaxed)) a.store (v, std::memory_order_relaxed); };
     feedbackNow = feedback.strength(); hold (playing, pkIn); hold (inPeak, pkIn); hold (rawPeak, pkRaw); autoGain = level.gain(); autoLearning = levelling && level.learning(); hold (outPeak, pkOut);
+}
+
+// The effects rack
+juce::uint32 SolderProcessor::pack (const std::vector<int>& v) { juce::uint32 r = 0; for (size_t i = v.size(); i-- > 0;) r = r << 4 | (juce::uint32) (v[i] + 1); return r; }
+std::vector<int> SolderProcessor::unpack (juce::uint32 r) { std::vector<int> v; for (; r != 0; r >>= 4) v.push_back ((int) (r & 15) - 1); return v; }
+juce::String SolderProcessor::rackText() const { juce::StringArray a; for (int fx : rack()) a.add (effectNames[fx]); return a.isEmpty() ? juce::String ("empty") : a.joinIntoString (" "); }
+void SolderProcessor::setRack (const std::vector<int>& v) { rackOrder = pack (v); sendChangeMessage(); }
+void SolderProcessor::addToRack (int fx, int at)
+{
+    auto v = rack(); if (inRack (fx)) return; v.insert (v.begin() + juce::jlimit (0, (int) v.size(), at), fx);
+    if (fx == compressorFx && ! compressor().loaded()) { compressor().setSchematic (putAside.parts.empty() ? factoryRack().front().amp : putAside, CircuitSlot::newAmp); compressor().clearHistory(); }
+    set (effectNames[fx], 1); setRack (v);
+}
+void SolderProcessor::takeFromRack (int fx)
+{
+    auto v = rack(); if (! inRack (fx)) return; v.erase (std::find (v.begin(), v.end(), fx)); setRack (v); set (effectNames[fx], 0);
+    if (fx == compressorFx) { if (focus == rackSlot) setFocus (0); putAside = compressor().schematicWithKnobs(); compressor().clear(); }
+}
+void SolderProcessor::moveInRack (int fx, int to) { auto v = rack(); const auto was = v; const auto it = std::find (v.begin(), v.end(), fx); if (it == v.end()) return; v.erase (it); v.insert (v.begin() + juce::jlimit (0, (int) v.size(), to), fx); if (v != was) setRack (v); }
+
+void SolderProcessor::playRack (float* l, float* r, int n, const DelaySettings& echo, const ReverbSettings& space) noexcept
+{
+    // Another order comes in while nothing is heard for a moment, unless nothing in the rack is making a sound anyway
+    const auto wanted = rackOrder.load (std::memory_order_relaxed); auto has = [] (juce::uint32 q, int fx) { for (; q != 0; q >>= 4) if ((int) (q & 15) == fx + 1) return true; return false; };
+    if (rackPlaying != wanted && (rackGain == 0 || ! (compressor().playing() || echo.on || space.on || delay.isRinging() || reverb.isRinging())))
+    {
+        if (! has (wanted, compressorFx)) compressor().restRack(); if (! has (wanted, delayFx)) delay.rest(); if (! has (wanted, reverbFx)) reverb.rest(); rackPlaying = wanted;
+    }
+    // The fade is in front of every unit too: a jump there would come back as a click in the next echo
+    const float want = rackPlaying == wanted ? 1.0f : 0.0f, from = rackGain, step = (float) (1.0 / (0.012 * getSampleRate())) * (want > 0 ? 1.0f : -1.0f);
+    auto fade = [&] { if (from == 1 && want == 1) return; float k = from; for (int i = 0; i < n; ++i) { k = juce::jlimit (0.0f, 1.0f, k + step); l[i] *= k; r[i] *= k; } rackGain = k; };
+    for (auto q = rackPlaying; q != 0; q >>= 4) { fade(); switch ((int) (q & 15) - 1) { case compressorFx: compressor().processRack (l, r, n, rackVolts); break; case delayFx: delay.process (l, r, n, echo); break; case reverbFx: reverb.process (l, r, n, space); break; default: break; } }
+    fade();
 }
 
 void SolderProcessor::getStateInformation (juce::MemoryBlock& mb)
@@ -466,6 +504,7 @@ juce::ValueTree SolderProcessor::stateTree()
     t.setProperty ("cabBuiltIn", cab.curveIndex(), nullptr); t.setProperty ("roomPair", swappedPair.load() ? "right first" : "left first", nullptr);
     if (nam.loaded()) { juce::MemoryOutputStream z; { juce::GZIPCompressorOutputStream gz (z, 9); gz << nam.json(); } t.setProperty ("namName", nam.info.name, nullptr); t.setProperty ("namFile", nam.info.file.getFullPathName(), nullptr); t.setProperty ("namData", juce::Base64::toBase64 (z.getData(), z.getDataSize()), nullptr); t.setProperty ("namLite", nam.isLite(), nullptr); t.setProperty ("namRegion", nam.region.load(), nullptr); }
     if (cab.curveIndex() < 0) { t.setProperty ("cabName", cab.irName(), nullptr); t.setProperty ("cabData", juce::Base64::toBase64 (cab.fileData().getData(), cab.fileData().getSize()), nullptr); }
+    t.setProperty ("rack", rackText(), nullptr); if (compressor().loaded()) { t.setProperty ("compressor", juce::String::fromUTF8 (compressor().schematicWithKnobs().toText().c_str()), nullptr); t.setProperty ("compressorFile", compressor().file.getFullPathName(), nullptr); t.setProperty ("compressorModified", compressor().modified, nullptr); }
     if (reverb.loaded()) { t.setProperty ("reverbIRName", reverb.name(), nullptr); t.setProperty ("reverbIRData", reverb.savedText(), nullptr); }
     return t;
 }
@@ -484,14 +523,28 @@ void SolderProcessor::restoreState (juce::ValueTree t)
 {
     const juce::String ampText = t["amp"], cabData = t["cabData"], cabName = t["cabName"], namData = t["namData"], namName = t["namName"], namFile = t["namFile"], verbData = t["reverbIRData"], verbName = t["reverbIRName"]; const bool namLite = t["namLite"]; const int namRegion = t.getProperty ("namRegion", -1); const int bi = t.getProperty ("cabBuiltIn", 0);
     auto asFile = [&t] (const juce::String& k) { const auto p = t[juce::Identifier (k)].toString(); return juce::File::isAbsolutePath (p) ? juce::File (p) : juce::File(); };
-    bool edited[numPedals + 1] = { t["ampModified"] }; const auto ampPath = asFile ("ampFile"); juce::String text[numPedals]; juce::File path[numPedals]; for (int i = 0; i < numPedals; ++i) { const juce::String k = "pedal" + juce::String (i + 1); text[i] = t[juce::Identifier (k)].toString(); path[i] = asFile (k + "File"); t.removeProperty (k, nullptr); t.removeProperty (k + "File", nullptr); edited[i + 1] = t[juce::Identifier (k + "Modified")]; t.removeProperty (k + "Modified", nullptr); }
+    bool edited[numSlots] = { t["ampModified"] }; edited[rackSlot] = t["compressorModified"]; const juce::String gear = t["rack"], gearText = t["compressor"]; const auto gearPath = asFile ("compressorFile"); const auto ampPath = asFile ("ampFile"); juce::String text[numPedals]; juce::File path[numPedals]; for (int i = 0; i < numPedals; ++i) { const juce::String k = "pedal" + juce::String (i + 1); text[i] = t[juce::Identifier (k)].toString(); path[i] = asFile (k + "File"); t.removeProperty (k, nullptr); t.removeProperty (k + "File", nullptr); edited[i + 1] = t[juce::Identifier (k + "Modified")]; t.removeProperty (k + "Modified", nullptr); }
     // Up to 1.6.1 the room's stereo pair had left and right the wrong way round. A sound that was saved with it keeps it, until the pair is switched off
     { const auto pair = t.getChildWithProperty ("id", "roomStereo"); swappedPair = t["roomPair"].toString() != "left first" && pair.isValid() && (float) pair["value"] > 0.5f; }
-    for (auto* p : { "amp", "ampFile", "ampModified", "cabBuiltIn", "roomPair", "cabName", "cabData", "reverbIRName", "reverbIRData", "namName", "namFile", "namData", "namLite", "namRegion" }) t.removeProperty (p, nullptr);
+    for (auto* p : { "amp", "ampFile", "ampModified", "cabBuiltIn", "roomPair", "cabName", "cabData", "reverbIRName", "reverbIRData", "rack", "compressor", "compressorFile", "compressorModified", "namName", "namFile", "namData", "namLite", "namRegion" }) t.removeProperty (p, nullptr);
     Schematic s; std::string err;
     if (Schematic::fromText (ampText.toStdString(), s, err)) { for (auto& f : factoryAmps()) if (s.splitSignal.empty() && f.amp.title == s.title) { s.splitSignal = f.amp.splitSignal; s.splitSupply = f.amp.splitSupply; }        // saved before amps could be split
         amp().setSchematic (s, CircuitSlot::newAmp); amp().clearHistory(); } amp().file = ampPath;
     focus = 0; for (int i = 0; i < numPedals; ++i) { pedal (i).clear(); Schematic q; if (text[i].isNotEmpty() && Schematic::fromText (text[i].toStdString(), q, err)) { pedal (i).setSchematic (q, CircuitSlot::newAmp); pedal (i).clearHistory(); pedal (i).file = path[i]; } }
+    // Before there was a rack, the delay came before the reverb: the same as the full rack with the compressor switched out
+    {
+        std::vector<int> v; for (auto& n : juce::StringArray::fromTokens (gear, " ", "")) for (int fx = 0; fx < numEffects; ++fx) if (n == effectNames[fx] && std::find (v.begin(), v.end(), fx) == v.end()) v.push_back (fx); if (gear.isEmpty()) v = unpack (wholeRack); putAside = {};
+        Schematic q; if (std::find (v.begin(), v.end(), (int) compressorFx) == v.end()) compressor().clear(); else { const bool own = gearText.isNotEmpty() && Schematic::fromText (gearText.toStdString(), q, err);
+            // The first version's Input and Output opened up far too early. Where nobody changed its circuit, the corrected one takes its place, with both knobs moved to where they do the same as before
+            bool early = false; if (own && ! edited[rackSlot] && gearPath == juce::File()) if (const int i = q.findPart ("R5"); i >= 0) early = q.title == factoryRack().front().amp.title && q.parts[(size_t) i].get ("mid") == "15"; const bool keep = own && ! early;
+            compressor().setSchematic (keep ? q : factoryRack().front().amp, CircuitSlot::newAmp); compressor().clearHistory(); compressor().file = keep ? gearPath : juce::File();
+            if (early) for (int k = 0; k < 2; ++k) if (auto c = t.getChildWithProperty ("id", compressor().knobs[(size_t) k]->paramID); c.isValid())
+            {
+                auto base = [] (double mid) { return std::pow ((1 - mid) / mid, 2); }; const double was = base (0.15), now = base (0.08);
+                c.setProperty ("value", std::log1p ((std::pow (was, juce::jlimit (0.0, 1.0, (double) c["value"])) - 1) / (was - 1) * (now - 1)) / std::log (now), nullptr);
+            } }
+        rackOrder = pack (v);
+    }
     const bool beforeLine = ! t.getChildWithProperty ("id", "lineFrequency").isValid(), beforeVariac = ! t.getChildWithProperty ("id", "variac").isValid(), beforeMics = ! t.getChildWithProperty ("id", "micAon").isValid(), beforeGuitar = ! t.getChildWithProperty ("id", "myPickup").isValid();
     // Settings this state doesn't know yet get their defaults, not whatever was set before. Knobs keep what they have just taken from their circuits
     for (auto* q : getParameters()) if (auto* p = dynamic_cast<juce::RangedAudioParameter*> (q); p != nullptr && ! t.getChildWithProperty ("id", p->paramID).isValid()) { juce::ValueTree c ("PARAM"); c.setProperty ("id", p->paramID, nullptr); c.setProperty ("value", p->convertFrom0to1 (dynamic_cast<KnobParameter*> (q) != nullptr ? p->getValue() : p->getDefaultValue()), nullptr); t.appendChild (c, nullptr); }
@@ -518,9 +571,9 @@ bool SolderProcessor::Sound::operator== (const Sound& o) const
 }
 SolderProcessor::Sound SolderProcessor::sound() const
 {
-    Sound s; for (auto& q : slots) s.texts.add (q->loaded() ? juce::String::fromUTF8 (q->schematicWithKnobs().toText().c_str()) : juce::String()); s.texts.addArray ({ cab.irName(), juce::String (cab.curveIndex()), nam.loaded() ? nam.info.name : juce::String(), reverb.name() });
+    Sound s; for (auto& q : slots) s.texts.add (q->loaded() ? juce::String::fromUTF8 (q->schematicWithKnobs().toText().c_str()) : juce::String()); s.texts.addArray ({ cab.irName(), juce::String (cab.curveIndex()), nam.loaded() ? nam.info.name : juce::String(), reverb.name(), rackText() });
     for (auto* q : getParameters()) if (auto* p = dynamic_cast<juce::RangedAudioParameter*> (q); p != nullptr && dynamic_cast<KnobParameter*> (q) == nullptr && ! RigPreset::leavesAlone (p->paramID))
-    { bool empty = false; for (int i = 0; i < numPedals; ++i) empty = empty || (p == pedalOn[(size_t) i] && ! slots[(size_t) i + 1]->loaded()); s.values.push_back (empty ? 0.0f : p->getValue()); } return s;
+    { bool empty = false; for (int i = 0; i < numPedals; ++i) empty = empty || (p == pedalOn[(size_t) i] && ! slots[(size_t) i + 1]->loaded()); empty = empty || (p == compressorOn && ! inRack (compressorFx)); s.values.push_back (empty ? 0.0f : p->getValue()); } return s;
 }
 
 /** Another whole sound, but this player's own levels and this project's own quality. */
@@ -553,7 +606,7 @@ void SolderProcessor::goBack()
 juce::Result SolderProcessor::saveRig (const juce::File& f, const juce::String& name, const juce::String& group, const juce::String& about)
 {
     auto t = stateTree(); for (int i = t.getNumChildren(); --i >= 0;) if (RigPreset::leavesAlone (t.getChild (i)["id"].toString())) t.removeChild (i, nullptr);
-    juce::StringArray own { "ampFile", "ampModified", "namFile" }; for (int i = 1; i <= numPedals; ++i) own.addArray ({ "pedal" + juce::String (i) + "File", "pedal" + juce::String (i) + "Modified" }); for (auto& p : own) t.removeProperty (p, nullptr);       // paths on this computer: no use to anyone else
+    juce::StringArray own { "ampFile", "ampModified", "namFile", "compressorFile", "compressorModified" }; for (int i = 1; i <= numPedals; ++i) own.addArray ({ "pedal" + juce::String (i) + "File", "pedal" + juce::String (i) + "Modified" }); for (auto& p : own) t.removeProperty (p, nullptr);       // paths on this computer: no use to anyone else
     juce::XmlElement x ("rig"); x.setAttribute ("version", 1); x.setAttribute ("name", name); x.setAttribute ("group", group); if (about.isNotEmpty()) x.createNewChildElement ("about")->addTextElement (about);
     x.createNewChildElement ("amp")->setAttribute ("name", amp().title()); for (int i = 0; i < numPedals; ++i) if (pedal (i).loaded()) x.createNewChildElement ("pedal")->setAttribute ("name", pedal (i).title()); x.addChildElement (t.createXml().release());
     f.getParentDirectory().createDirectory(); juce::TemporaryFile tmp (f); if (! x.writeTo (tmp.getFile()) || ! tmp.overwriteTargetFileWithTemporary()) return juce::Result::fail ("Couldn't write to " + f.getFullPathName() + ".");

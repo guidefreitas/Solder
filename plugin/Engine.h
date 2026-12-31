@@ -8,6 +8,7 @@
 #include "../core/SpeakerLoad.h"
 #include "../core/Guitar.h"
 #include "../core/Mods.h"
+#include "../core/Rack.h"
 #include "HalfRate.h"
 #include "Quality.h"
 
@@ -49,7 +50,7 @@ public:
     static std::shared_ptr<Runner> create (const solder::Schematic&, double hostRate, const SimQuality&, std::vector<solder::Diagnostic>&, PowerLine line = {});
 
     /** One input; output in units of full scale. right: where the second output goes; without it, out gets both sides mixed. Amps with one output give the same on both. */
-    void process (const float* in, float* out, float* right, int n, const std::array<std::atomic<float>, 16>& knobs, double inputVolts, ScopeBuffer* scope, int probeNode, const GuitarPlug& plug, bool turnKnobs = true) noexcept;
+    void process (const float* in, float* out, float* right, int n, const std::array<std::atomic<float>, 16>& knobs, double inputVolts, ScopeBuffer* scope, int probeNode, const GuitarPlug& plug, bool turnKnobs = true, const float* inRight = nullptr) noexcept;
     void snapControls (const std::array<std::atomic<float>, 16>& knobs) noexcept;
     void setLine (PowerLine l) noexcept { circuit->setMains (l.volts); circuit->setMainsHz (l.hz); }
     /** Carries on mid-note where another build of the same drawing is. */
@@ -76,10 +77,13 @@ public:
     std::vector<std::unique_ptr<Tube>> tubes;
     std::string title;                                          // of the schematic it was built from
     std::atomic<int> failures { 0 };
+    std::atomic<float> reduction { 0 };                         // of a compressor: dB it is turning down now
 
 private:
     void setSlot (size_t) noexcept;
     std::unique_ptr<solder::SplitCircuit> circuit;
+    std::unique_ptr<solder::SplitCircuit> twin; solder::StereoPair pair;       // studio gear comes in twos: this one plays the right channel
+    bool same = true; int alike = 0;                                            // same: both channels have been equal so far, and one circuit does for both
     std::unique_ptr<juce::dsp::Oversampling<double>> os; std::unique_ptr<HalfRate> reducer;      // above the host's rate, or below it
     std::array<float, 128> heard {}; int heardPos = 0;                                              // the last of the input, in volts, for the filters of whoever takes over
     std::array<std::array<float, 64>, 2> past {}; int pastPos = 0, wait = 0;                      // evens out the delay between qualities
@@ -115,7 +119,7 @@ public:
     bool swapping() const noexcept { return swap != noSwap; }         // audio thread: another circuit is on its way in, and nothing useful comes out
 
     /** Returns true when out and right differ, false for one signal (then right, if given, is a copy). Without right, both sides are mixed into out. */
-    bool process (const float* in, float* out, int n, double inputVolts, float* right = nullptr) noexcept;
+    bool process (const float* in, float* out, int n, double inputVolts, float* right = nullptr, const float* inRight = nullptr) noexcept;       // inRight: for studio gear, which plays both channels
 
     std::array<std::atomic<float>, 16> knobs {};      // written from host parameters, 0..1
     // Where the amp has a Variac: its voltage for an amp wired for 120 V (one wired for 240 V has twice that on its Variac and the same in its circuit), and

@@ -1,7 +1,7 @@
 #include "CircuitSlot.h"
 using namespace solder;
 
-CircuitSlot::CircuitSlot (int i, std::vector<KnobParameter*> k, juce::AudioParameterBool* o) : index (i), knobs (std::move (k)), on (o)
+CircuitSlot::CircuitSlot (int i, Kind what, std::vector<KnobParameter*> k, juce::AudioParameterBool* o) : index (i), kind (what), knobs (std::move (k)), on (o)
 {
     engine.onNewRunner = [this] (Runner& r) { if (filled) alignKnobs (r); };        // a pedal taken off while it was being built mustn't name the empty place's knobs
     engine.onBuildFinished = [this] { if (onLatency) onLatency(); if (onChange) onChange(); };
@@ -62,7 +62,7 @@ void CircuitSlot::setSchematic (const Schematic& s, Edit e)
     }
     if (e == sameAmp)                       // a renamed pot or switch keeps its knob where it is
         for (auto& n : slotParts) if (const auto name = n.toStdString(); s.findPart (name) < 0) if (const int k = sch.findPart (name); k >= 0 && k < (int) s.parts.size() && s.parts[(size_t) k].type == sch.parts[(size_t) k].type && sch.findPart (s.parts[(size_t) k].name) < 0) n = juce::String::fromUTF8 (s.parts[(size_t) k].name.c_str());
-    sch = s; sch.pedal = isPedal(); if (isPedal()) sch.cab = -1;
+    sch = s; sch.pedal = isPedal(); sch.rack = isRack(); if (kind != ampKind) sch.cab = -1;
     if (e == newAmp)
     {
         ++drawing; if (onNew) onNew (s);
@@ -73,7 +73,7 @@ void CircuitSlot::setSchematic (const Schematic& s, Edit e)
         pullKnobs(); useDefaults = false;       // the knobs are set: whatever moves them from here on counts, even before the circuit has finished building
     }
     else modified = true;
-    other = false; filled = true; splittable = ! isPedal() && solder::canSplit (sch);
+    other = false; filled = true; splittable = kind == ampKind && solder::canSplit (sch);
     engine.setSchematic (sch);
     if (onChange) onChange();
 }
@@ -133,14 +133,14 @@ juce::Result CircuitSlot::read (const juce::File& f, Schematic& s)
 juce::Result CircuitSlot::load (const juce::File& f)
 {
     Schematic s; const auto r = read (f, s); if (r.failed()) return r;
-    if (s.pedal != isPedal()) return juce::Result::fail (f.getFileName() + (s.pedal ? " is a pedal. Open it from the Pedals page." : " is an amp. Open it from the amp's menu."));
+    if (s.pedal != isPedal() || s.rack != isRack()) return juce::Result::fail (f.getFileName() + (s.pedal ? " is a pedal. Open it from the Pedals page." : s.rack ? " is studio gear. Open it from the Effects page." : " is an amp. Open it from the amp's menu."));
     setSchematic (s, newAmp); file = f; modified = false; if (onChange) onChange();
     return juce::Result::ok();
 }
 juce::Result CircuitSlot::save (const juce::File& f, int cabinet)
 {
     f.getParentDirectory().createDirectory();
-    auto s = schematicWithKnobs(); if (! isPedal()) s.cab = cabinet;
+    auto s = schematicWithKnobs(); if (kind == ampKind) s.cab = cabinet;
     if (! f.replaceWithText (juce::String::fromUTF8 (s.toText().c_str()), false, false, "\n")) return juce::Result::fail ("Couldn't write to " + f.getFullPathName() + ".");
     sch = s; file = f; modified = false; if (onChange) onChange();
     return juce::Result::ok();
@@ -148,7 +148,7 @@ juce::Result CircuitSlot::save (const juce::File& f, int cabinet)
 
 void CircuitSlot::prepare (double rate, int block, const SimQuality& quality)
 {
-    pullKnobs(); wet.assign ((size_t) juce::jmax (64, block), 0.0f); past.fill (0); step = (float) (1.0 / (0.006 * rate)); mix = isOn() ? 1.0f : 0.0f;
+    pullKnobs(); wet.assign ((size_t) juce::jmax (64, block), 0.0f); wetRight = wet; past.fill (0); step = (float) (1.0 / (0.006 * rate)); mix = isOn() ? 1.0f : 0.0f;
     engine.prepare (rate, block, quality); if (const auto* r = engine.live(); r != nullptr && filled) lag = (float) juce::jmin (62, r->latencySamples()); else mix = lag = 0;
     if (removed.load() != engine.live()) removed = nullptr;       // it's gone, and a later circuit may get the same address
 }
@@ -170,4 +170,12 @@ void CircuitSlot::processPedal (float* x, int n, float volts) noexcept
         if (mix != want) mix = want > mix ? juce::jmin (want, mix + step) : juce::jmax (want, mix - step);
         x[i] = run ? dry + mix * (wet[(size_t) i] * g - dry) : dry;
     }
+}
+
+void CircuitSlot::processRack (float* l, float* r, int n, float volts) noexcept
+{
+    const bool on1 = filled.load (std::memory_order_relaxed) && isOn(); if ((! on1 && mix == 0) || n > (int) wet.size()) { engine.cpuLoad.store (0, std::memory_order_relaxed); return; }
+    engine.process (l, wet.data(), n, volts, wetRight.data(), r); const auto* now = engine.live(); if (now == nullptr) { mix = 0; return; }
+    const float want = on1 && ! engine.swapping() ? 1.0f : 0.0f, g = now->outputVolts() / volts;
+    for (int i = 0; i < n; ++i) { if (mix != want) mix = want > mix ? juce::jmin (want, mix + step) : juce::jmax (want, mix - step); l[i] += mix * (wet[(size_t) i] * g - l[i]); r[i] += mix * (wetRight[(size_t) i] * g - r[i]); }
 }
