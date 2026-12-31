@@ -7,7 +7,8 @@
 /** How one circuit is simulated. */
 struct SimQuality
 {
-    int oversampling = 0;       // the project's setting: about 96 kHz, 2x, 4x, 8x
+    int oversampling = 0;       // the project's setting: about 96 kHz, 2x, 4x, 8x. hostRate: none
+    static constexpr int hostRate = 4;       // for the effects rack: its circuits hardly distort, and there are two of each
     bool split = false;         // preamp and power amp apart, on amps that allow it
     int halvings = 0;           // how often the rate that oversampling gives is halved
     bool guitar = false;        // ready for the guitar model, see core/Guitar.h

@@ -33,10 +33,12 @@ class CircuitSlot
 {
 public:
     enum Edit { newAmp, sameAmp };
-    CircuitSlot (int index, std::vector<KnobParameter*> knobs, juce::AudioParameterBool* onSwitch);
+    enum Kind { ampKind, pedalKind, rackKind };
+    CircuitSlot (int index, Kind, std::vector<KnobParameter*> knobs, juce::AudioParameterBool* onSwitch);
 
-    const int index;                        // 0 = the amp, 1.. = pedals, in signal order
-    bool isPedal() const { return index > 0; }
+    const int index; const Kind kind;       // index: 0 = the amp, 1.. = pedals, in signal order, then the effects rack
+    bool isPedal() const { return kind == pedalKind; }
+    bool isRack() const { return kind == rackKind; }          // studio gear after the cabinet: two of the same, for left and right
     bool loaded() const { return filled.load(); }
     bool isOn() const { return on == nullptr || on->get(); }
     juce::String title() const { return juce::String::fromUTF8 (sch.title.c_str()); }
@@ -45,7 +47,7 @@ public:
     const solder::Schematic& schematic() const { return sch; }
     /** newAmp resets the knobs to the circuit's own settings; sameAmp keeps them where they are. */
     void setSchematic (const solder::Schematic&, Edit);
-    void clear();                           // pedals only: takes it off the board
+    void clear();                           // not for the amp: takes it off the board or out of the rack
     /** Plays another version of this circuit for comparing, without changing anything else; null, or any edit, brings the circuit itself back. */
     void audition (const solder::Schematic*);
     bool auditioning() const { return other; }
@@ -74,6 +76,10 @@ public:
     void prepare (double rate, int block, const SimQuality&);
     /** A pedal in line: 1.0 = volts, in and out. Switched off it passes the signal straight through, delayed to match. */
     void processPedal (float* x, int n, float volts) noexcept;
+    /** The same for studio gear, which plays both channels. Its circuits run at the host's rate, so nothing is delayed. */
+    void processRack (float* left, float* right, int n, float volts) noexcept;
+    bool playing() const noexcept { return mix > 0 || (loaded() && isOn()); }
+    void restRack() noexcept { mix = 0; }   // out of the rack: comes back with a fade
 
 private:
     void alignKnobs (Runner&);
@@ -84,5 +90,5 @@ private:
     std::vector<Step> undoStack, redoStack;
     std::vector<juce::String> slotParts;    // which part each knob slot belonged to
     bool useDefaults = true, restoring = false, other = false;
-    std::vector<float> wet; std::array<float, 64> past {}; std::atomic<const Runner*> removed { nullptr }; int pp = 0; float mix = 0, step = 0.004f, lag = 0;
+    std::vector<float> wet, wetRight; std::array<float, 64> past {}; std::atomic<const Runner*> removed { nullptr }; int pp = 0; float mix = 0, step = 0.004f, lag = 0;
 };

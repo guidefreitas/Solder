@@ -80,6 +80,8 @@ struct Schematic
     std::string title = "Untitled amp", notes;
     int cab = -1;                // suggested built-in cabinet, -1 = none
     bool pedal = false;          // a stompbox: goes in front of the amp
+    bool rack = false;           // studio gear: goes in the effects rack, after the cabinet. Two of them play side by side, one per channel
+    std::string control, controlFet, controlFeed;      // of a compressor: the capacitor that holds the control voltage, the FET it steers, and the resistor that feeds that. For the meter and for linking left and right
     Unit unit;
     bool guitar = false;         // simulation only, never saved: see plugIn() in Guitar.h
     std::string splitSignal, splitSupply;       // parts where the simulation may be cut in two, see SplitCircuit.h. Empty: nowhere

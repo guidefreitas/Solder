@@ -54,6 +54,11 @@ public:
     double inputAmps (double inputVolts) const noexcept { return (pre ? pre : main)->inputAmps (inputVolts); }
     void applyControls() noexcept { if (pre) pre->applyControls(); main->applyControls(); }
     const std::vector<ControlInfo>& controls() const { return infos; }
+    // For StereoPair, in a circuit that isn't split: see Circuit
+    int dcSource (const std::string& part) const { return main->dcSource (part); }
+    void setDcCurrent (int source, double amps) noexcept { main->setDcCurrent (source, amps); }
+    int capacitor (const std::string& part) const { return main->capacitor (part); }
+    double capacitorVolts (int state) const noexcept { return main->capacitorVolts (state); }
 
     int numNodes() const { return nodes; }
     void nodeVoltages (double* out) noexcept;

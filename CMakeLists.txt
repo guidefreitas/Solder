@@ -41,7 +41,7 @@ elseif (CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     target_compile_options (solder_core PRIVATE $<$<NOT:$<CONFIG:Debug>>:/clang:-O3>)
 endif()
 
-file (GLOB SOLDER_ASSETS CONFIGURE_DEPENDS presets/*.solder pedals/*.solder rigs/*.solderrig mods/mods.txt assets/*.ttf assets/*.flac nam/train_nam.py nam/run_trainer.sh)
+file (GLOB SOLDER_ASSETS CONFIGURE_DEPENDS presets/*.solder pedals/*.solder rack/*.solder rigs/*.solderrig mods/mods.txt assets/*.ttf assets/*.flac nam/train_nam.py nam/run_trainer.sh)
 juce_add_binary_data (solder_assets SOURCES ${SOLDER_ASSETS})
 set_target_properties (solder_assets PROPERTIES POSITION_INDEPENDENT_CODE ON)
 

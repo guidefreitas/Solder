@@ -30,8 +30,8 @@ struct Rig
     Rig (int quality = QualityMode::best) { ui ([this, quality] { p = std::make_unique<SolderProcessor>(); p->setQualityMode (quality); }); }
     ~Rig() { ui ([this] { p = nullptr; }); }
     void prepare (double r = 48000, int b = 256) { rate = r; block = b; ui ([&] { p->setRateAndBufferSizeDetails (r, b); p->prepareToPlay (r, b); }); }
-    bool building() { bool busy = false; ui ([&] { for (int k = 0; k <= SolderProcessor::numPedals; ++k) { auto& s = p->slot (k); busy |= s.loaded() && s.engine.isBuilding(); } busy |= p->cab.busy(); }); return busy; }
-    void settle() { for (int i = 0; i < 3000; ++i) { const bool busy = building(); ui ([&] { for (int k = 0; k <= SolderProcessor::numPedals; ++k) p->slot (k).engine.finishNow(); }); if (! busy) break; juce::Thread::sleep (5); } ui ([] {}); }
+    bool building() { bool busy = false; ui ([&] { for (int k = 0; k < SolderProcessor::numSlots; ++k) { auto& s = p->slot (k); busy |= s.loaded() && s.engine.isBuilding(); } busy |= p->cab.busy(); }); return busy; }
+    void settle() { for (int i = 0; i < 3000; ++i) { const bool busy = building(); ui ([&] { for (int k = 0; k < SolderProcessor::numSlots; ++k) p->slot (k).engine.finishNow(); }); if (! busy) break; juce::Thread::sleep (5); } ui ([] {}); }
     void amp (const Schematic& s) { ui ([&] { p->amp().setSchematic (s, CircuitSlot::newAmp); }); }
     /** in: one channel. Returns two. */
     Audio play (const std::vector<float>& in, size_t from = 0, size_t count = ~(size_t) 0)
@@ -99,7 +99,7 @@ template <class... T> static void say (T&&... t) { std::ostringstream s; s << st
 static const std::vector<SolderProcessor::Factory>& amps() { return SolderProcessor::factoryAmps(); }
 static const Schematic& find (const std::vector<SolderProcessor::Factory>& v, const juce::String& n) { for (auto& f : v) if (f.name.containsIgnoreCase (n)) return f.amp; std::cerr << "no " << n << std::endl; std::exit (1); }
 static void allKnobs (SolderProcessor& p, float v) { ui ([&] { for (auto* k : p.knobParams) if (k->getLabelOnly().isNotEmpty()) k->setValueNotifyingHost (v); }); }
-static int failures (Rig& r) { int n = 0; for (int i = 0; i <= SolderProcessor::numPedals; ++i) if (auto* q = r.p->slot (i).engine.live(); q != nullptr && r.p->slot (i).loaded()) n += q->failures.load(); return n; }
+static int failures (Rig& r) { int n = 0; for (int i = 0; i < SolderProcessor::numSlots; ++i) if (auto* q = r.p->slot (i).engine.live(); q != nullptr && r.p->slot (i).loaded()) n += q->failures.load(); return n; }
 
 static void levels()
 {

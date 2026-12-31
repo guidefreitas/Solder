@@ -44,10 +44,12 @@ public:
 
     // --- The signal chain: up to three pedals, then the amp ---------------------------------------
     static constexpr int numPedals = 3, pedalKnobs = 8;
+    static constexpr int rackSlot = numPedals + 1, numSlots = numPedals + 2;       // the compressor in the effects rack comes after the pedals
     CircuitSlot& amp() { return *slots[0]; }
+    CircuitSlot& compressor() { return *slots[(size_t) rackSlot]; }
     CircuitSlot& pedal (int i) { return *slots[(size_t) i + 1]; }
     CircuitSlot& slot (int i) { return *slots[(size_t) i]; }
-    /** The circuit being edited: what the Circuit and Parts pages show. 0 = amp, 1.. = pedals. */
+    /** The circuit being edited: what the Circuit and Parts pages show. 0 = amp, 1.. = pedals, rackSlot = the compressor. */
     CircuitSlot& edit() { return *slots[(size_t) focus]; }
     int focused() const { return focus; }
     void setFocus (int);
@@ -61,7 +63,9 @@ public:
     static const std::vector<const solder::Schematic*>& originals();        // the same amps' schematics
     static const std::vector<solder::Mod>& mods();
     static const std::vector<Factory>& factoryPedals();
-    static juce::File userFolder (bool pedals);
+    static const std::vector<Factory>& factoryRack();
+    static const std::vector<Factory>& factoryFor (const CircuitSlot& s) { return s.isPedal() ? factoryPedals() : s.isRack() ? factoryRack() : factoryAmps(); }
+    static juce::File userFolder (CircuitSlot::Kind);
     juce::Result saveSlot (CircuitSlot& s, const juce::File& f) { return s.save (f, cabinetPreset()); }
     int chainLatency();
     std::atomic<bool> swappedPair { false };                    // a sound from 1.6.1 or before, see restoreState()
@@ -102,7 +106,17 @@ public:
     solder::AmpFeedback::Settings feedbackSettings() const noexcept;
     std::atomic<float> feedbackNow { 0 };                       // how strongly it rings, 0 to 1
 
-    // --- Delay and reverb: after the equalizer, and over a NAM model just the same ----------------------
+    // --- The effects rack: after the equalizer, and over a NAM model just the same -----------------------
+    // Units play from top to bottom. Each kind fits in once; one that's taken out keeps its settings for when it comes back
+    enum Effect { compressorFx, delayFx, reverbFx, numEffects };
+    static constexpr const char *effectNames[numEffects] = { "compressor", "delay", "reverb" };       // in saved projects, and the parameter that switches each one in
+    std::vector<int> rack() const { return unpack (rackOrder.load()); }
+    bool inRack (int effect) const noexcept { for (auto r = rackOrder.load(); r != 0; r >>= 4) if ((int) (r & 15) == effect + 1) return true; return false; }
+    /** Puts a unit in at this position, 0 being the top, and switches it in. */
+    void addToRack (int effect, int position);
+    void takeFromRack (int effect);
+    void moveInRack (int effect, int position);                 // position: where it ends up
+    static constexpr float rackVolts = 8.7f;                    // at full scale: -18 dBFS is 0 dBu, as EBU R 68 has it
     DelaySettings delaySettings() const noexcept;               // with the time worked out from the tempo, if it follows that
     ReverbSettings reverbSettings() const noexcept;
     double tempo() const noexcept { const double t = hostTempo.load(); return t > 0 ? t : (double) pd.bpm->load(); }
@@ -114,6 +128,7 @@ public:
     Cabinet cab;
     NamPlayer nam;
     std::array<KnobParameter*, 16> knobParams {};     // filled while params is constructed: keep this order
+    std::array<KnobParameter*, (size_t) pedalKnobs> compressorParams {}; juce::AudioParameterBool* compressorOn = nullptr;
     std::array<KnobParameter*, (size_t) (numPedals * pedalKnobs)> pedalParams {}; std::array<juce::AudioParameterBool*, (size_t) numPedals> pedalOn {};
     juce::AudioParameterChoice* lineVoltage = nullptr;       // before params, whose texts read it
     juce::AudioProcessorValueTreeState params;
@@ -156,12 +171,16 @@ private:
     std::vector<Step> steps() const;                          // from the project's own settings down to the lightest
     juce::SharedResourcePointer<QualityMode> modes; AutoQuality autoQuality; Dropouts drops; std::array<float, 90> recent {}; size_t recentPos = 0; int lastDevice = -1, playedWith = 0; juce::uint32 lastTick = 0; std::atomic<juce::uint32> preparedAt { 0 }; std::atomic<float> playing { 0 }; bool offline = false;
     juce::AudioProcessorValueTreeState::ParameterLayout layout(); static void addCabinetParameters (juce::AudioProcessorValueTreeState::ParameterLayout&); static void addListenerParameters (juce::AudioProcessorValueTreeState::ParameterLayout&); static void addEqParameters (juce::AudioProcessorValueTreeState::ParameterLayout&); static void addEffectParameters (juce::AudioProcessorValueTreeState::ParameterLayout&);
-    static const std::vector<Factory>& library (bool pedals);
+    static const std::vector<Factory>& library (CircuitSlot::Kind);
+    static constexpr juce::uint32 wholeRack = (compressorFx + 1) | (delayFx + 1) << 4 | (reverbFx + 1) << 8;
+    static juce::uint32 pack (const std::vector<int>&); static std::vector<int> unpack (juce::uint32); juce::String rackText() const; void setRack (const std::vector<int>&);
+    void playRack (float* left, float* right, int n, const DelaySettings&, const ReverbSettings&) noexcept;
+    std::atomic<juce::uint32> rackOrder { wholeRack }; juce::uint32 rackPlaying = wholeRack; float rackGain = 1; solder::Schematic putAside;      // putAside: the compressor that was taken out
     /** Mixes a NAM model with the part of the chain it stands in for. */
     bool compare (const float* in, float* circuit, float* scratch, int n, int delay) noexcept;
 
     void splitMics(); void joinMics(); solder::CabinetSpec lastBox; std::vector<float> beforeSplit;       // the close microphones as they were before a stereo amp got one per side
-    std::array<std::unique_ptr<CircuitSlot>, (size_t) numPedals + 1> slots; int focus = 0;
+    std::array<std::unique_ptr<CircuitSlot>, (size_t) numSlots> slots; int focus = 0;
     std::atomic<float>*pIn, *pOut, *pCab, *pCabLevel, *pLow, *pHigh, *pQuality, *pBypass, *pSplit, *pAuto, *pEq, *pEqLevel; struct EqPointers { std::atomic<float> *type, *on, *freq, *gain, *q, *slope; }; std::array<EqPointers, Equalizer::numBands> pe {}; Equalizer eq;
     struct { std::atomic<float> *on, *pickup, *volume, *tone, *cable, *mine, *myCable, *input; } pg {}; GuitarStage guitarStage;
     struct DelayPointers { std::atomic<float> *on, *type, *sync, *note, *time, *bpm, *feedback, *mix, *ping, *wow, *low, *high; } pd {}; struct ReverbPointers { std::atomic<float> *on, *type, *decay, *pre, *damp, *low, *high, *width, *mix; } pv {}; StereoDelay delay; std::atomic<double> hostTempo { 0 };

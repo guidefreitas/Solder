@@ -202,7 +202,7 @@ void CabPage::exportMenu()
 void CabPage::exportIR (Cabinet::Export what)
 {
     const char* names[] = { "cabinet", "room", "cabinet and room" }; const int p = proc.cabinetPreset(); const juce::String name = (p >= 0 ? juce::String (cabinetPresets()[(size_t) p].name) : juce::String ("Custom cabinet")) + " - " + (what == Cabinet::Export::close ? "mics" : what == Cabinet::Export::room ? "room" : "mics and room") + ".wav";
-    chooser = std::make_unique<juce::FileChooser> ("Export the " + juce::String (names[(int) what]) + " impulse response", SolderProcessor::userFolder (false).getParentDirectory().getChildFile (juce::File::createLegalFileName (name)), "*.wav");
+    chooser = std::make_unique<juce::FileChooser> ("Export the " + juce::String (names[(int) what]) + " impulse response", SolderProcessor::userFolder (CircuitSlot::ampKind).getParentDirectory().getChildFile (juce::File::createLegalFileName (name)), "*.wav");
     chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting, [this, what] (auto& c)
     {
         auto f = c.getResult(); if (f == juce::File()) return; f = withEnding (f, "wav"); juce::MouseCursor::showWaitCursor();

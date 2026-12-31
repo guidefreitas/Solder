@@ -195,7 +195,7 @@ static std::vector<std::string> tokens (const std::string& line)
 std::string Schematic::toText() const
 {
     std::ostringstream o; o.imbue (std::locale::classic());
-    o << "solder 1\ntitle " << quote (title) << "\nnotes " << quote (notes) << "\n"; if (pedal) o << "kind pedal\n"; if (cab >= 0) o << "cab " << cab << "\n"; if (unit.set()) o << "unit " << unit.number << " " << formatValue (unit.tolerance, 4) << " " << formatValue (unit.wear, 4) << (unit.on ? "" : " off") << "\n"; if (! splitSignal.empty()) o << "split " << quote (splitSignal) << " " << quote (splitSupply) << "\n"; o << "\n";
+    o << "solder 1\ntitle " << quote (title) << "\nnotes " << quote (notes) << "\n"; if (pedal) o << "kind pedal\n"; if (rack) o << "kind rack\n"; if (! control.empty()) o << "sidechain " << quote (control) << " " << quote (controlFet) << " " << quote (controlFeed) << "\n"; if (cab >= 0) o << "cab " << cab << "\n"; if (unit.set()) o << "unit " << unit.number << " " << formatValue (unit.tolerance, 4) << " " << formatValue (unit.wear, 4) << (unit.on ? "" : " off") << "\n"; if (! splitSignal.empty()) o << "split " << quote (splitSignal) << " " << quote (splitSupply) << "\n"; o << "\n";
     for (auto& p : parts)
     {
         o << "part " << partDef (p.type).id << " " << quote (p.name) << " " << p.x << " " << p.y << " r" << (p.rot & 3) << (p.mirror ? "m" : "");
@@ -227,7 +227,8 @@ bool Schematic::fromText (const std::string& text, Schematic& out, std::string& 
         if (t[0] == "title") s.title = t.size() > 1 ? t[1] : "";
         else if (t[0] == "notes") s.notes = t.size() > 1 ? t[1] : "";
         else if (t[0] == "cab") { if (t.size() != 2 || ! toInt (t[1], s.cab) || s.cab < 0) return fail ("bad cabinet number"); }
-        else if (t[0] == "kind") { if (t.size() != 2 || (t[1] != "pedal" && t[1] != "amp")) return fail ("the kind has to be amp or pedal"); s.pedal = t[1] == "pedal"; }
+        else if (t[0] == "kind") { if (t.size() != 2 || (t[1] != "pedal" && t[1] != "amp" && t[1] != "rack")) return fail ("the kind has to be amp, pedal or rack"); s.pedal = t[1] == "pedal"; s.rack = t[1] == "rack"; }
+        else if (t[0] == "sidechain") { if (t.size() != 4 || t[1].empty() || t[2].empty() || t[3].empty()) return fail ("sidechain needs the names of a capacitor, a FET and a resistor"); s.control = t[1]; s.controlFet = t[2]; s.controlFeed = t[3]; }
         else if (t[0] == "unit") { if (t.size() < 4 || t.size() > 5 || ! toInt (t[1], s.unit.number) || ! parseValue (t[2], s.unit.tolerance) || ! parseValue (t[3], s.unit.wear) || s.unit.tolerance < 0 || s.unit.tolerance > 10 || s.unit.wear < 0 || s.unit.wear > 10) return fail ("bad unit setting"); s.unit.on = t.size() == 4 || t[4] != "off"; }
         else if (t[0] == "split") { if (t.size() != 3 || t[1].empty() || t[2].empty()) return fail ("split needs the names of two parts"); s.splitSignal = t[1]; s.splitSupply = t[2]; }
         else if (t[0] == "wire")
