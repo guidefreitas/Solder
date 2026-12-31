@@ -1,12 +1,12 @@
 solder 1
 title "UREI 1176LN"
-notes "The studio compressor, UREI's 1176LN. It plays after the cabinet, on the left and the right, and both follow the louder of the two, as two units do when their stereo connectors are joined.\n\nThere is no threshold knob: turn up Input for more compression and set the loudness with Output. Attack and Release are faster the further you turn them. The buttons choose the ratio. Press one, or hold Shift to press several: all four together is the famous trick that pumps and distorts, and with none pressed the sound only passes through the amplifier.\n\nFollows UREI's drawing of the 1176LN with the K after the serial number, with the voltages an owner measured written on it (gyraf.dk). 0 dBFS is 8.7 V peak, so -18 dBFS is 0 dBu, as European broadcasters set their converters.\n\nNot on the drawing and estimated: the taper of the knobs, the output transformer (its step-up is chosen for UREI's 45 dB of gain) and the FET, where UREI picked one that matched. The transistors and rectifier diodes are close relatives of the ones on the drawing. The trimmers are set by the steps in UREI's manual.\n\nLeft out: the input stage, which only takes the balanced signal in; the meter's own amplifier, the needle shows the gain reduction as calculated; and the output stage's transistors, drawn here as an op-amp that never runs out of voltage."
+notes "The studio compressor, UREI's 1176LN. It plays after the cabinet, on the left and the right, and both follow the louder of the two, as two units do when their stereo connectors are joined.\n\nThere is no threshold knob: turn up Input for more compression and set the loudness with Output. Attack and Release are faster the further you turn them. The buttons choose the ratio. Press one, or hold Shift to press several: all four together is the famous trick that pumps and distorts, and with none pressed the sound only passes through the amplifier.\n\nFollows UREI's drawing of the 1176LN with the K after the serial number, with the voltages an owner measured written on it (gyraf.dk). 0 dBFS is 8.7 V peak, so -18 dBFS is 0 dBu, as European broadcasters set their converters.\n\nInput and Output follow the scale on the real panel: 12 o'clock is its 24, where the two together make unity gain while nothing is compressed. Start with Input around 2.5 and turn it up slowly, because every step adds about 5 dB. On short peaks the Release times are UREI's; after a loud passage it lets go more slowly, as the real one does.\n\nIts distortion comes mostly from the FET, not from the output transformer. The trimmer that straightens the FET is set so that a 1 kHz tone turned down by 10 dB distorts as measured on a real one (Austin Moore, 2020): about 0.25 % at 4:1 and several times that with all buttons in. A fast Release adds more on low notes. The output stage and its transformer only join in when Output is turned far up, above digital full scale.\n\nNot on the drawing and estimated: the taper of Attack and Release, the output transformer (its step-up is chosen for UREI's 45 dB of gain) and the FET, where UREI picked one that matched. The transistors and rectifier diodes are close relatives of the ones on the drawing. The other trimmers are set by the steps in UREI's manual.\n\nLeft out: the input stage, which only takes the balanced signal in; the meter's own amplifier, the needle shows the gain reduction as calculated; and the output stage's transistors, drawn here as an op-amp with two diodes (CL1 and CL2) that stop it where the transistors run out of voltage."
 kind rack
 sidechain C27 Q1 R6
 
 part IN IN1 4 20 r0 rs=50
 part C C33 9 20 r0 value=6.8u
-part POT R5 14 23 r3m value=10k taper=audio mid=15 knob=Input order=1 set=1.5
+part POT R5 14 23 r3m value=10k taper=audio mid=8 knob=Input order=1 set=2.5
 part GND GND 14 26 r0
 part R R6 19 23 r0 value=27k
 part JFET Q1 24 27 r0 model=2N5457
@@ -25,7 +25,7 @@ part R R13 43 29 r1 value=180
 part R R14 43 33 r1 value=180
 part GND GND 43 36 r0
 part R R15 49 40 r0 value=150
-part POT R16 56 40 r0m value=100 taper=linear set=6.5
+part POT R16 56 40 r0m value=100 taper=linear set=4.3
 part R R21 64 40 r0 value=7.5k
 part NET NET 61 37 r0 value=Straighten
 part BJT Q3 59 19 r0 model=2N5088 tweak="bf=300"
@@ -41,7 +41,7 @@ part BJT Q4 68 15 r0 model=2N5088 tweak="bf=300"
 part NET NET 68 9 r0 value=30V
 part C C9 74 19 r0 value=47u
 part NET NET 78 16 r0 value=Listen
-part POT R27 82 22 r3m value=100k taper=audio mid=15 knob=Output order=2 set=8.5
+part POT R27 82 22 r3m value=100k taper=audio mid=8 knob=Output order=2 set=9
 part GND GND 82 25 r0
 part C C10 87 22 r0 value=1u
 part R R29 92 19 r1 value=1M
@@ -50,13 +50,17 @@ part R R30 92 26 r1 value=200k
 part GND GND 92 29 r0
 part OPAMP A1 98 23 r0 model=TL072 vcc=30 vee=0 limits="never reached"
 part R R34 99 34 r0 value=4.3k
+part D CL1 105 19 r3 model=1N4148
+part NET NET 105 15 r0 value=Top
+part D CL2 106 27 r3 model=1N4148
+part NET NET 106 31 r2 value=Bottom
 part R R32 94 38 r1 value=2k
 part GND GND 94 41 r0
 part R R33 87 36 r1 value=11k
 part C C13 87 40 r1 value=100u
 part GND GND 87 43 r0
 part C C15 108 23 r0 value=470u
-part XFMR T2 114 25 r0 zp=95 zs=600 lp=2 ll=0.05m rp=12 rs=40 cp=100p watts=1 fsat=20
+part XFMR T2 114 25 r0 zp=95 zs=600 lp=0.3 ll=0.05m rp=12 rs=40 cp=100p watts=0.25 fsat=30
 part GND GND 112 28 r0
 part GND GND 116 28 r0
 part R R84 119 27 r1 value=1k
@@ -107,7 +111,7 @@ part R R75 101 87 r1 value=47k
 part NET NET 107 81 r1 value=Threshold
 part C C21 105 84 r1 value=100u
 part GND GND 105 87 r0
-part POT R77 117 72 r0m value=25k taper="reverse audio" mid=85 knob=Attack order=3 set=5
+part POT R77 117 72 r0m value=25k taper="reverse audio" mid=85 knob=Attack order=3 set=3
 part R R76 115 78 r0 value=470
 part C C22 115 82 r0 value=0.022u
 part NET NET 122 69 r0 value=Control
@@ -150,6 +154,12 @@ part GND GND 86 117 r0
 part NET NET 94 110 r0 value=-10V
 part VDC V2 94 114 r0 value=-10 rs=0.1
 part GND GND 94 117 r0
+part NET NET 136 110 r0 value=Top
+part VDC V3 136 114 r0 value=27.2 rs=0.001
+part GND GND 136 117 r0
+part NET NET 144 110 r0 value=Bottom
+part VDC V4 144 114 r0 value=4.1 rs=0.001
+part GND GND 144 117 r0
 part NET NET 104 114 r3 value=30V
 part R R17 107 114 r0 value=6.8k
 part NET NET 113 114 r1 value=26V
@@ -221,6 +231,10 @@ wire 94 34 97 34
 wire 101 34 104 34
 wire 104 34 104 23
 wire 101 23 106 23
+wire 105 23 105 21
+wire 105 17 105 15
+wire 106 23 106 25
+wire 106 29 106 31
 wire 94 34 94 36
 wire 94 40 94 41
 wire 94 34 87 34
@@ -348,6 +362,10 @@ wire 86 110 86 112
 wire 86 116 86 117
 wire 94 110 94 112
 wire 94 116 94 117
+wire 136 110 136 112
+wire 136 116 136 117
+wire 144 110 144 112
+wire 144 116 144 117
 wire 104 114 105 114
 wire 109 114 113 114
 wire 111 114 111 116

@@ -114,7 +114,7 @@ public:
     {
         struct E { double order; juce::String part, label; bool sw; int steps; }; std::vector<E> e; juce::String sig; auto& s = proc.compressor(); for (auto& q : s.schematic().parts) if (isPanelControl (q.type) && ! q.get ("knob").empty()) e.push_back ({ juce::String (q.get ("order")).getDoubleValue(), juce::String (q.name), juce::String::fromUTF8 (q.get ("knob").c_str()), q.type == PartType::Switch, q.type == PartType::Pot ? 0 : SwitchSetting (q).steps });
         std::stable_sort (e.begin(), e.end(), [] (auto& a, auto& b) { return a.order < b.order; }); dropGanged (e); if (e.size() > s.knobs.size()) e.resize (s.knobs.size()); for (auto& x : e) sig << x.label << (int) x.sw << x.steps << ";"; repaint(); if (sig == signature) return; signature = sig; controls.clear();
-        const char* tips[][2] = { { "Input", "How hard the sound hits the compressor. Its threshold stays where it is, so more input is more compression." }, { "Output", "The loudness after it" }, { "Attack", "Faster clockwise, from about 330 to 20 millionths of a second" }, { "Release", "Faster clockwise, from about 1.3 s to 50 ms" } };
+        const char* tips[][2] = { { "Input", "How hard the sound hits the compressor. Its threshold stays where it is, so more input is more compression. 12 o'clock is 24 on the real one." }, { "Output", "The loudness after it. 12 o'clock is 24 on the real one." }, { "Attack", "Faster clockwise, from about 330 to 20 millionths of a second" }, { "Release", "Faster clockwise, from about 1.3 s to 50 ms" } };
         for (size_t i = 0; i < e.size(); ++i)
         {
             Control c; c.name = e[i].label; auto& prm = *s.knobs[i];

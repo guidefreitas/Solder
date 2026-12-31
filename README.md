@@ -287,10 +287,12 @@ The Effects page comes last, after the cabinet and the equalizer. It's a studio 
 
 A UREI 1176LN, solved from its schematic by the same engine as the amps. **Circuit** opens the schematic, and you can change any part, save your own version and open it again from the **...** button.
 
-- There is no threshold: turn up **Input** for more compression and set the loudness with **Output**. **Attack** and **Release** are faster clockwise.
+- There is no threshold: turn up **Input** for more compression and set the loudness with **Output**. Both follow the real panel, so 12 o'clock is its 24. **Attack** and **Release** are faster clockwise.
 - The buttons choose the ratio. Press one, or hold Shift to press several. **All** presses all four. With none pressed the sound only passes through the amplifier.
 - The needle shows how many dB it is turning the sound down. Left and right follow the louder of the two.
-- The parts list and the voltages it's checked against come from [UREI's drawing](https://gyraf.dk/gy_pd/1176/1176sch.gif). Attack measures 20 to 330 microseconds and release 50 ms to 1.3 s, against UREI's 20 to 800 microseconds and 50 ms to 1.1 s. The circuit's own notes say what is estimated and what is left out.
+- The parts list and the voltages it's checked against come from [UREI's drawing](https://gyraf.dk/gy_pd/1176/1176sch.gif). The compression curves were compared by eye with UREI's published ones. Attack measures 20 to 330 microseconds and release 60 ms to 1.2 s on short peaks, against UREI's 20 to 800 microseconds and 50 ms to 1.1 s. After a loud passage it lets go more slowly, as the real one does.
+- Its distortion comes mostly from the FET that turns the sound down, and from a fast release on low notes, not from the output transformer. At 1 kHz, turned down 10 dB, ours measures 0.27 % at 4:1 and 1.1 % with all buttons, against 0.25 % and 1.6 % [measured on a real one](https://doi.org/10.3390/app10072350). For more of it, press **All**, turn Release and Input up and Output down.
+- The circuit's own notes say what is estimated and what is left out.
 
 ### Delay and reverb
 

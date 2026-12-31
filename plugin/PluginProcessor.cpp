@@ -534,7 +534,15 @@ void SolderProcessor::restoreState (juce::ValueTree t)
     // Before there was a rack, the delay came before the reverb: the same as the full rack with the compressor switched out
     {
         std::vector<int> v; for (auto& n : juce::StringArray::fromTokens (gear, " ", "")) for (int fx = 0; fx < numEffects; ++fx) if (n == effectNames[fx] && std::find (v.begin(), v.end(), fx) == v.end()) v.push_back (fx); if (gear.isEmpty()) v = unpack (wholeRack); putAside = {};
-        Schematic q; if (std::find (v.begin(), v.end(), (int) compressorFx) == v.end()) compressor().clear(); else { const bool own = gearText.isNotEmpty() && Schematic::fromText (gearText.toStdString(), q, err); compressor().setSchematic (own ? q : factoryRack().front().amp, CircuitSlot::newAmp); compressor().clearHistory(); compressor().file = own ? gearPath : juce::File(); }
+        Schematic q; if (std::find (v.begin(), v.end(), (int) compressorFx) == v.end()) compressor().clear(); else { const bool own = gearText.isNotEmpty() && Schematic::fromText (gearText.toStdString(), q, err);
+            // The first version's Input and Output opened up far too early. Where nobody changed its circuit, the corrected one takes its place, with both knobs moved to where they do the same as before
+            bool early = false; if (own && ! edited[rackSlot] && gearPath == juce::File()) if (const int i = q.findPart ("R5"); i >= 0) early = q.title == factoryRack().front().amp.title && q.parts[(size_t) i].get ("mid") == "15"; const bool keep = own && ! early;
+            compressor().setSchematic (keep ? q : factoryRack().front().amp, CircuitSlot::newAmp); compressor().clearHistory(); compressor().file = keep ? gearPath : juce::File();
+            if (early) for (int k = 0; k < 2; ++k) if (auto c = t.getChildWithProperty ("id", compressor().knobs[(size_t) k]->paramID); c.isValid())
+            {
+                auto base = [] (double mid) { return std::pow ((1 - mid) / mid, 2); }; const double was = base (0.15), now = base (0.08);
+                c.setProperty ("value", std::log1p ((std::pow (was, juce::jlimit (0.0, 1.0, (double) c["value"])) - 1) / (was - 1) * (now - 1)) / std::log (now), nullptr);
+            } }
         rackOrder = pack (v);
     }
     const bool beforeLine = ! t.getChildWithProperty ("id", "lineFrequency").isValid(), beforeVariac = ! t.getChildWithProperty ("id", "variac").isValid(), beforeMics = ! t.getChildWithProperty ("id", "micAon").isValid(), beforeGuitar = ! t.getChildWithProperty ("id", "myPickup").isValid();
