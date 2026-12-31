@@ -45,7 +45,7 @@ void ReverbView::paint (juce::Graphics& g)
 // ------------------------------------------------------------------------------------------- Parts of a unit
 KnobSetting::KnobSetting (SolderProcessor& p, const juce::String& id, const juce::String& n, const juce::String& unit, const juce::String& tip) : name (n)
 {
-    knob.setTextValueSuffix (unit.isEmpty() ? juce::String() : " " + unit); knob.setTitle (n); knob.setTooltip (tip); knob.setWantsKeyboardFocus (true); addAndMakeVisible (knob);
+    knob.setTextValueSuffix (unit.isEmpty() ? juce::String() : " " + unit); knob.setTitle (n); knob.setTooltip (tip); knob.setWantsKeyboardFocus (true); addAndMakeVisible (knob); setInterceptsMouseClicks (false, true);        // around the knob, the faceplate can be dragged
     link = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (p.params, id, knob); if (auto* q = p.params.getParameter (id)) knob.setDoubleClickReturnValue (true, q->convertFrom0to1 (q->getDefaultValue()));
 }
 void KnobSetting::resized() { auto r = getLocalBounds().withTrimmedTop (17); knob.setTextBoxStyle (juce::Slider::TextBoxBelow, false, r.getWidth(), 17); knob.setBounds (r.withSizeKeepingCentre (r.getWidth(), juce::jmin (r.getHeight(), r.getWidth() + 17, 110))); }
