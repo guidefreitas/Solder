@@ -1,4 +1,4 @@
-// The ready-made rigs of Solder 1.6.1: name, group, signal chain, what it is based on, where it differs. Made from rigs/.
+// The ready-made rigs of Solder 1.12.0: name, group, signal chain, what it is based on, where it differs. Made from rigs/.
 window.RIGS=[
 [
 "Slash: Appetite lead",
@@ -192,13 +192,13 @@ window.RIGS=[
 "High gain",
 [
 "Dallas Rangemaster",
-"Marshall 1987 50 W Plexi",
+"Laney Supergroup LA100BL",
 "4x12 closed, G12M Greenback"
 ],
-"A treble booster into a British EL34 amp on 10, with the bass all the way down. Settings are the ones Guitar World lists for Iron Man.",
+"A treble booster into a 100 W Laney Supergroup, the amp Iommi played on the early Black Sabbath records, on 10 with the bass all the way down. Settings are the ones Guitar World lists for Iron Man.",
 [
-"He played a 100 W Laney Supergroup. Solder has none, so a Plexi takes its place.",
-"His Rangemaster was modified, and nobody wrote down how."
+"His Rangemaster was modified, and nobody wrote down how.",
+"Which of the Laney's two channels he used isn't known. This is the treble one."
 ]
 ],
 [
