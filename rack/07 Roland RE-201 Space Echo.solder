@@ -85,7 +85,7 @@ part C C36 177 20 r0 value=1u
 part R R48 182 20 r0 value=6.8k
 part L L21 187 20 r0 value=14m r=60
 part C C37 187 16 r0 value=470p
-part TAPE TAPE1 197 22 r0 d1=177m d2=337m d3=489m slow=1 fast=2.565 rrec=600 full=0.3m gain=13m rplay=600 top=4.5k wow=0.06 wowhz=1.3 flutter=0.09
+part TAPE TAPE1 197 22 r0 d1=177m d2=337m d3=489m slow=1 fast=2.565 rrec=600 full=0.3m gain=25.6m rplay=600 top=3.35k wow=0.06 wowhz=1.3 flutter=0.09
 part NET NET 191 22 r3 value=Motor
 part GND GND 193 25 r0
 part SW S1b 205 27 r1 at="1 5 8 10 11" knob=Mode order=1 steps=12 pos=2 names="1|2|3|2+3|1 R|2 R|3 R|1+2 R|2+3 R|1+3 R|All R|Reverb"

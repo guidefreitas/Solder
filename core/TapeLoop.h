@@ -42,7 +42,7 @@ public:
         if (spec.headSlides) move = std::clamp (move, -0.7 * h, 2.0 * h);       // the head can't run away from the tape
         pos += move; const double speed = (spec.headSlides ? 1 : pos) * steady, reach = spec.headSlides ? pos : 0;
         const size_t at = count & mask; x[at] = std::tanh (level); place[at] = ticks + reach;
-        const size_t oldest = count + 1 >= x.size() ? count + 1 - x.size() : 0; const double w = 6.283185307179586 * spec.top * speed * h, a = w / (1 + w), rate = spec.top * 1e-3 * speed;
+        const size_t oldest = count + 1 >= x.size() ? count + 1 - x.size() : 0; const double g = 3.141592653589793 * spec.top * speed * h, a = g / (1 + g), rate = spec.top * 1e-3 * speed;        // trapezoidal filters, which are right at every sample rate: otherwise the echoes are louder at a low one
         for (int k = 0; k < 4; ++k)
         {
             auto& q = heads[k]; if (k > 0 && (spec.headSlides || spec.delay[k] <= 0)) { out[k] = 0; continue; }
@@ -51,10 +51,13 @@ public:
             const double p0 = place[q.read & mask], p1 = place[(q.read + 1) & mask], f = std::clamp ((spot - p0) / (p1 - p0), 0.0, 1.0);
             const double i = x[(q.read - 1) & mask], j = x[q.read & mask], m = x[(q.read + 1) & mask], n = x[(q.read + 2) & mask];
             const double field = j + 0.5 * f * (m - i + f * (2 * i - 5 * j + 4 * m - n + f * (3 * (j - m) + n - i)));
-            const double change = (field - q.lp1) * rate; q.lp1 += a * (field - q.lp1); q.lp2 += a * (change - q.lp2); out[k] = q.lp2;
+            const double v = a * (field - q.lp1), low = q.lp1 + v; q.lp1 = low + v; const double change = (field - low) * rate, u = a * (change - q.lp2); out[k] = q.lp2 + u; q.lp2 = out[k] + u;
         }
         ++count; ticks += h * speed;
     }
+
+    /** Blank tape. What was on it before the unit was switched off shouldn't come back with it. No allocation. */
+    void erase() noexcept { std::fill (x.begin(), x.end(), 0.0); for (auto& q : heads) q.lp1 = q.lp2 = 0; }
 
     /** Carries on with another one's tape, which may have been written at another rate. No allocation. */
     void takeOver (const TapeLoop& o) noexcept

@@ -50,8 +50,9 @@ public:
     static std::shared_ptr<Runner> create (const solder::Schematic&, double hostRate, const SimQuality&, std::vector<solder::Diagnostic>&, PowerLine line = {});
 
     /** One input; output in units of full scale. right: where the second output goes; without it, out gets both sides mixed. Amps with one output give the same on both. */
-    void process (const float* in, float* out, float* right, int n, const std::array<std::atomic<float>, 16>& knobs, double inputVolts, ScopeBuffer* scope, int probeNode, const GuitarPlug& plug, bool turnKnobs = true, const float* inRight = nullptr) noexcept;
+    void process (const float* in, float* out, float* right, int n, const std::array<std::atomic<float>, 16>& knobs, double inputVolts, ScopeBuffer* scope, int probeNode, const GuitarPlug& plug, const std::atomic<int>* knobsFrom = nullptr, const float* inRight = nullptr) noexcept;        // knobsFrom: the first drawing that the knobs belong to, see AmpEngine::leaveKnobs()
     void snapControls (const std::array<std::atomic<float>, 16>& knobs) noexcept;
+    void eraseTapes() noexcept { circuit->eraseTapes(); if (twin) twin->eraseTapes(); }
     void setLine (PowerLine l) noexcept { circuit->setMains (l.volts); circuit->setMainsHz (l.hz); }
     /** Carries on mid-note where another build of the same drawing is. */
     void takeOver (Runner&) noexcept;
@@ -139,6 +140,7 @@ public:
     // Message thread
     std::shared_ptr<Runner> current() const { return shown; }
     const Runner* live() const noexcept { return cur; }        // audio thread only
+    void eraseTapes() noexcept { for (auto* r : { cur, prev, incoming }) if (r != nullptr) r->eraseTapes(); }        // audio thread only
     const std::vector<solder::Diagnostic>& diagnostics() const { return diags; }
     bool isBuilding() const { return building.load(); }
     void finishNow() { handleUpdateNowIfNeeded(); }            // message thread: take over a circuit that's already built, without waiting for the message loop
@@ -169,7 +171,6 @@ private:
     // thump. The old one fades out, the new one listens for a moment unheard, and then fades in
     enum Swap { noSwap, goingOut, listening }; Swap swap = noSwap; int swapPos = 0; bool wide = false; Runner* incoming = nullptr; std::atomic<int> knobsFrom { 0 };
     static constexpr double outSeconds = 0.005, listenSeconds = 0.04, inSeconds = 0.015;
-    bool follows (const Runner& r) const noexcept { return r.drawing == 0 || r.drawing >= knobsFrom.load(); }
     std::vector<float> fadeBuf, fadeRight;
     std::vector<std::shared_ptr<Runner>> alive;
     std::shared_ptr<Runner> shown;

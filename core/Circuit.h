@@ -86,6 +86,7 @@ public:
     double capacitorVolts (int state) const noexcept { return y[(size_t) (nn + state)]; }
 
     // For StereoPair: a light cell's conductance, and how much current a remote-cutoff tube's grid steers
+    void eraseTapes() noexcept { for (auto& t : tapes) { t.dsp.erase(); for (auto& v : t.out) v = 0; } }
     int lightCell (const std::string& part) const { for (size_t i = 0; i < devices.size(); ++i) if (devices[i].kind == Dev::Opto && devices[i].k[6] > 0 && devices[i].part == part) return (int) i; return -1; }
     void cellState (int cell, double* to) const noexcept { to[0] = devices[(size_t) cell].st[0]; to[1] = devices[(size_t) cell].st[1]; }
     void setCellState (int cell, const double* from) noexcept { devices[(size_t) cell].st[0] = from[0]; devices[(size_t) cell].st[1] = from[1]; }

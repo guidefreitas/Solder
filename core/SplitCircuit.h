@@ -59,6 +59,7 @@ public:
     void setDcCurrent (int source, double amps) noexcept { main->setDcCurrent (source, amps); }
     int capacitor (const std::string& part) const { return main->capacitor (part); }
     double capacitorVolts (int state) const noexcept { return main->capacitorVolts (state); }
+    void eraseTapes() noexcept { main->eraseTapes(); if (pre) pre->eraseTapes(); }
     int lightCell (const std::string& part) const { return main->lightCell (part); }
     void cellState (int cell, double* to) const noexcept { main->cellState (cell, to); }
     void setCellState (int cell, const double* from) noexcept { main->setCellState (cell, from); }

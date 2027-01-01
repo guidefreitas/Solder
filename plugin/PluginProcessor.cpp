@@ -389,7 +389,7 @@ static constexpr int smallestPiece = 16;
 void SolderProcessor::playPedals (float* x, int at, int n, GuitarPlug& ampPlug) noexcept
 {
     // Up to here this is what the strings do. From here on it's the voltage at the end of the cable
-    guitarStage.process (x, n, guitarSpec(), guitarOn()); const int first = guitarOn() ? pluggedInto() : -1; auto plug = [&] (int i) { return GuitarPlug { guitarStage.spec(), guitarStage.version(), i == first }; };
+    guitarStage.process (x, n, guitarSpec(), guitarOn()); const int first = guitarStage.here() ? pluggedInto() : -1; auto plug = [&] (int i) { return GuitarPlug { guitarStage.spec(), guitarStage.version(), i == first }; };
     ampPlug = plug (0); for (int i = 1; i <= numPedals; ++i) slots[(size_t) i]->engine.plug = plug (i);
     const auto& w = passage; float *guitar = w.side[0] + at, *mod = w.side[1] + at, *ampIn = w.side[2] + at; juce::FloatVectorOperations::copy (guitar, x, n);
     for (int i = 0; i < numPedals; ++i) pedal (i).processPedal (x, n, voltsAtFullScale);

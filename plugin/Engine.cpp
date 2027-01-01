@@ -85,14 +85,17 @@ void Runner::takeOver (Runner& o) noexcept
     for (size_t i = 0; i < tubes.size(); ++i) { auto &t = *tubes[i], &q = *o.tubes[i]; t.volts = q.volts.load(); t.amps = q.amps.load(); t.screen = q.screen.load(); t.watts = q.watts.load(); }
 }
 
-void Runner::process (const float* in, float* out, float* right, int n, const std::array<std::atomic<float>, 16>& knobs, double volts, ScopeBuffer* scope, int probe, const GuitarPlug& plug, bool turnKnobs, const float* inRight) noexcept
+void Runner::process (const float* in, float* out, float* right, int n, const std::array<std::atomic<float>, 16>& knobs, double volts, ScopeBuffer* scope, int probe, const GuitarPlug& plug, const std::atomic<int>* knobsFrom, const float* inRight) noexcept
 {
     while (n > 0)
     {
-        const int m = juce::jmin (n, 64); const float maxStep = (float) (m / (hostRate * 0.05));          // full sweep in 50 ms
-        if (turnKnobs) for (size_t i = 0; i < slots.size(); ++i)
+        // The knobs are given to another amp while this one still plays, maybe right now: read them first, and then whose they are
+        std::array<float, 16> wanted; bool turning = false; for (size_t i = 0; i < slots.size(); ++i) { wanted[i] = knobs[i].load (std::memory_order_acquire); turning = turning || (! slots[i].isSwitch && smooth[i] != wanted[i]); }
+        const bool ours = drawing == 0 || knobsFrom == nullptr || drawing >= knobsFrom->load();
+        const int m = juce::jmin (n, ours && turning ? 16 : 64); const float maxStep = (float) (m / (hostRate * 0.05));          // full sweep in 50 ms, in small steps: big ones are heard as a rustle
+        if (ours) for (size_t i = 0; i < slots.size(); ++i)
         {
-            const float target = knobs[i].load (std::memory_order_relaxed);
+            const float target = wanted[i];
             if (smooth[i] == target) continue;
             smooth[i] = slots[i].isSwitch ? target : smooth[i] + juce::jlimit (-maxStep, maxStep, target - smooth[i]);
             setSlot (i);
@@ -344,7 +347,12 @@ bool AmpEngine::process (const float* in, float* out, int n, double volts, float
         const int node = probe > 0 && probe < (int) cur->nodeVolts.size() ? probe : 0;
         if (swap != noSwap)
         {
-            const int end = swap == goingOut ? outLen : inLen, m = juce::jmin (n, end - swapPos); cur->process (in, out, right, m, knobs, volts, &scope, node, plug, follows (*cur), inRight);
+            const int end = swap == goingOut ? outLen : inLen, m = juce::jmin (n, end - swapPos, (int) fadeBuf.size()); const float *x = in, *y = inRight;
+            if (const int soft = listenLen / 3; swap == listening && swapPos < soft)        // it gets to hear the note gradually. All at once would be a click, which a spring or a tape echo gives back long after it has faded in
+            {
+                for (int i = 0; i < m; ++i) { const float t = juce::jmin (1.0f, (float) (swapPos + i) / (float) soft), k = t * t * (3 - 2 * t); fadeBuf[(size_t) i] = in[i] * k; if (inRight != nullptr) fadeRight[(size_t) i] = inRight[i] * k; } x = fadeBuf.data(); if (inRight != nullptr) y = fadeRight.data();
+            }
+            cur->process (x, out, right, m, knobs, volts, &scope, node, plug, &knobsFrom, y);
             for (int i = 0; i < m; ++i, ++swapPos) { const float g = swap == goingOut ? 1 - (float) (swapPos + 1) / (float) outLen : juce::jmax (0.0f, (float) (swapPos - listenLen) / (float) (inLen - listenLen)); out[i] *= g; if (right != nullptr) right[i] *= g; }
             if (swapPos >= end) { swapPos = 0; if (swap == goingOut) { cur->stage = Runner::retired; cur = std::exchange (incoming, nullptr); swap = listening; } else swap = noSwap; }
             in += m; out += m; n -= m; if (right != nullptr) right += m; if (inRight != nullptr) inRight += m; continue;
@@ -352,8 +360,8 @@ bool AmpEngine::process (const float* in, float* out, int n, double volts, float
         const int m = juce::jmin (n, (int) fadeBuf.size(), prev != nullptr ? juce::jmax (1, fadeLen - fadePos) : n);
         if (prev != nullptr)
         {
-            prev->process (in, fadeBuf.data(), right != nullptr ? fadeRight.data() : nullptr, m, knobs, volts, nullptr, 0, plug, follows (*prev), inRight);
-            cur->process (in, out, right, m, knobs, volts, &scope, node, plug, follows (*cur), inRight);
+            prev->process (in, fadeBuf.data(), right != nullptr ? fadeRight.data() : nullptr, m, knobs, volts, nullptr, 0, plug, &knobsFrom, inRight);
+            cur->process (in, out, right, m, knobs, volts, &scope, node, plug, &knobsFrom, inRight);
             for (int i = 0; i < m; ++i)
             {
                 const float g = juce::jlimit (0.0f, 1.0f, (float) (fadePos - settle) / (float) (fadeLen - settle));
@@ -362,7 +370,7 @@ bool AmpEngine::process (const float* in, float* out, int n, double volts, float
             }
             if (fadePos >= fadeLen) { prev->stage = Runner::retired; prev = nullptr; }
         }
-        else cur->process (in, out, right, m, knobs, volts, &scope, node, plug, follows (*cur), inRight);
+        else cur->process (in, out, right, m, knobs, volts, &scope, node, plug, &knobsFrom, inRight);
         in += m; out += m; n -= m; if (right != nullptr) right += m; if (inRight != nullptr) inRight += m;
     }
     const double el = juce::Time::highResolutionTicksToSeconds (juce::Time::getHighResolutionTicks() - t0);

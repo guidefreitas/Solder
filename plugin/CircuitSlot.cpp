@@ -148,7 +148,7 @@ juce::Result CircuitSlot::save (const juce::File& f, int cabinet)
 
 void CircuitSlot::prepare (double rate, int block, const SimQuality& quality)
 {
-    pullKnobs(); wet.assign ((size_t) juce::jmax (64, block), 0.0f); wetRight = wet; past.fill (0); step = (float) (1.0 / (0.006 * rate)); mix = isOn() ? 1.0f : 0.0f;
+    pullKnobs(); wet.assign ((size_t) juce::jmax (64, block), 0.0f); wetRight = wet; past.fill (0); step = (float) (1.0 / (0.006 * rate)); mix = send = isOn() ? 1.0f : 0.0f; settle = heard = (int) (0.025 * rate); calm = calmFor = (int) (1.5 * rate);
     engine.prepare (rate, block, quality); if (const auto* r = engine.live(); r != nullptr && filled) lag = (float) juce::jmin (62, r->latencySamples()); else mix = lag = 0;
     if (removed.load() != engine.live()) removed = nullptr;       // it's gone, and a later circuit may get the same address
 }
@@ -174,8 +174,22 @@ void CircuitSlot::processPedal (float* x, int n, float volts) noexcept
 
 void CircuitSlot::processRack (float* l, float* r, int n, float volts) noexcept
 {
-    const bool on1 = filled.load (std::memory_order_relaxed) && isOn(); if ((! on1 && mix == 0) || n > (int) wet.size()) { engine.cpuLoad.store (0, std::memory_order_relaxed); return; }
-    engine.process (l, wet.data(), n, volts, wetRight.data(), r); const auto* now = engine.live(); if (now == nullptr) { mix = 0; return; }
-    const float want = on1 && ! engine.swapping() ? 1.0f : 0.0f, g = now->outputVolts() * now->outputGain() / volts;        // volts at OUT, and its level
+    const bool there = filled.load (std::memory_order_relaxed), on1 = there && isOn(), fed = mix > 0 || send > 0; if (n > (int) wet.size() || (! on1 && ! fed && (! there || calm >= calmFor))) { engine.cpuLoad.store (0, std::memory_order_relaxed); return; }
+    // Between two notes it has to come to rest, with a blank tape: what was in it when it stopped would be a thump and an old echo when it starts again. That
+    // happens right after it's switched off, or before it starts if it was stopped at once
+    if (! fed && calm < (on1 ? calmFor / 15 : calmFor))
+    {
+        if (calm == 0) engine.eraseTapes(); std::fill (wet.begin(), wet.begin() + n, 0.0f); std::copy (wet.begin(), wet.begin() + n, wetRight.begin()); engine.process (wet.data(), wet.data(), n, volts, wetRight.data(), wetRight.data()); calm += n; return;
+    }
+    // The unit is fed first and heard after that, and the other way round on the way out. Starting in the middle of a note would be a click on a tape echo's
+    // tape, which comes back with every repeat, and a compressor needs a moment to get hold of the sound
+    const float *inL = l, *inR = r;
+    if (on1 ? send < 1 : mix == 0)
+    {
+        for (int i = 0; i < n; ++i) { send = juce::jlimit (0.0f, 1.0f, send + (on1 ? 0.5f : -0.5f) * step); const float k = send * send * (3 - 2 * send); wet[(size_t) i] = l[i] * k; wetRight[(size_t) i] = r[i] * k; } inL = wet.data(); inR = wetRight.data();
+    }
+    calm = 0; heard = send < 1 ? 0 : juce::jmin (settle, heard + n);
+    engine.process (inL, wet.data(), n, volts, wetRight.data(), inR); const auto* now = engine.live(); if (now == nullptr) { mix = 0; return; }
+    const float want = on1 && ! engine.swapping() && heard >= settle ? 1.0f : 0.0f, g = now->outputVolts() * now->outputGain() / volts;        // volts at OUT, and its level
     for (int i = 0; i < n; ++i) { if (mix != want) mix = want > mix ? juce::jmin (want, mix + step) : juce::jmax (want, mix - step); l[i] += mix * (wet[(size_t) i] * g - l[i]); r[i] += mix * (wetRight[(size_t) i] * g - r[i]); }
 }

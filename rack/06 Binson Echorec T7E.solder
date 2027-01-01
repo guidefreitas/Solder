@@ -56,7 +56,7 @@ part C CK2 30 54 r1 value=0.022u
 part GND GND 30 57 r0
 part C C9 32 44 r0 value=0.047u
 part R R11 37 44 r0 value=27k
-part TAPE DRUM 46 46 r0 d1=75m d2=150m d3=225m d4=300m slow=0.6 fast=1.4 rrec=400 full=0.16m gain=60m rplay=600 top=7.5k wow=0.08 wowhz=1.1 flutter=0.04
+part TAPE DRUM 46 46 r0 d1=75m d2=150m d3=225m d4=300m slow=0.6 fast=1.4 rrec=400 full=0.16m gain=117m rplay=600 top=5.7k wow=0.08 wowhz=1.1 flutter=0.04
 part NET NET 40 46 r3 value=Motor
 part GND GND 42 49 r0
 part NET NET 52 43 r1 value=H1

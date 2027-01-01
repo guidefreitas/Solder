@@ -72,14 +72,14 @@ public:
     std::function<void()> onChange, onLatency, onRename; std::function<void (const solder::Schematic&)> onNew; std::function<int()> cabinetNow;      // which cabinet preset is in use, or -1
 
     // Audio thread
-    void pullKnobs() noexcept { for (size_t i = 0; i < knobs.size(); ++i) engine.knobs[i].store (knobs[i]->get(), std::memory_order_relaxed); }
+    void pullKnobs() noexcept { for (size_t i = 0; i < knobs.size(); ++i) engine.knobs[i].store (knobs[i]->get(), std::memory_order_release); }
     void prepare (double rate, int block, const SimQuality&);
     /** A pedal in line: 1.0 = volts, in and out. Switched off it passes the signal straight through, delayed to match. */
     void processPedal (float* x, int n, float volts) noexcept;
     /** The same for studio gear, which plays both channels. Its circuits run at the host's rate, so nothing is delayed. */
     void processRack (float* left, float* right, int n, float volts) noexcept;
-    bool playing() const noexcept { return mix > 0 || (loaded() && isOn()); }
-    void restRack() noexcept { mix = 0; }   // out of the rack: comes back with a fade
+    bool playing() const noexcept { return mix > 0 || send > 0 || (loaded() && (isOn() || (isRack() && calm < calmFor))); }
+    void restRack() noexcept { mix = send = 0; heard = calm = 0; }   // out of the rack: comes back with a fade
 
 private:
     void alignKnobs (Runner&);
@@ -90,5 +90,5 @@ private:
     std::vector<Step> undoStack, redoStack;
     std::vector<juce::String> slotParts;    // which part each knob slot belonged to
     bool useDefaults = true, restoring = false, other = false;
-    std::vector<float> wet, wetRight; std::array<float, 64> past {}; std::atomic<const Runner*> removed { nullptr }; int pp = 0; float mix = 0, step = 0.004f, lag = 0;
+    std::vector<float> wet, wetRight; std::array<float, 64> past {}; std::atomic<const Runner*> removed { nullptr }; int pp = 0; float mix = 0, step = 0.004f, lag = 0, send = 0; int heard = 0, settle = 1200, calm = 0, calmFor = 0;       // for studio gear. send, heard: how much of the sound goes in, and for how long it has had all of it. calm: for how long it has had silence
 };

@@ -13,6 +13,10 @@
 //        params   jumps of every parameter during a note: clicks
 //        switches amps, pedals, rigs, cabinets, qualities changing during a note: clicks, bangs, gaps
 //        one      one change of amps, "from>to" as the name filter, saved to /tmp/change.wav
+//        alias    a high note through every amp, pedal and rack unit: tones that aren't its overtones
+//        gear     the studio gear by itself: level, noise, response, rates, everything up and down
+//        rack     rack units coming, going, moving and turning during a note
+//        long     every rig with the whole rack in, for a minute
 //        load     time per block, as part of its deadline. Run it alone
 #include "../plugin/PluginProcessor.h"
 #include <BinaryData.h>
@@ -264,10 +268,92 @@ static void load()
     }
 }
 
+// --- One circuit by itself, without the rest of the chain -------------------------------------------------------
+/** An amp, a pedal or studio gear, fed straight and heard straight. Input in volts, output in volts for pedals and gear and in full scale for amps. */
+struct Alone
+{
+    std::unique_ptr<AmpEngine> e; double rate; Schematic s; std::vector<KnobParameter*> none; std::vector<Runner::Slot> slots;
+    Alone (const Schematic& q, double fs, SimQuality quality) : rate (fs), s (q)
+    {
+        ui ([&] { e = std::make_unique<AmpEngine>(); if (q.rack) quality = { SimQuality::hostRate, false, 0, false }; e->setSchematic (q); e->onNewRunner = [this] (Runner& r) { if (slots.empty()) { slots = r.slots; for (size_t i = 0; i < slots.size(); ++i) e->knobs[i] = slots[i].def; } }; e->prepare (fs, 256, quality); });
+        for (int i = 0; i < 4000; ++i) { bool busy = false; ui ([&] { e->finishNow(); busy = e->isBuilding(); }); if (! busy) break; juce::Thread::sleep (5); } play (std::vector<float> ((size_t) fs / 4));
+    }
+    ~Alone() { ui ([this] { e = nullptr; }); }
+    void knobs (float v) { for (size_t i = 0; i < slots.size(); ++i) e->knobs[i] = v; }
+    void asDrawn() { for (size_t i = 0; i < slots.size(); ++i) e->knobs[i] = slots[i].def; }
+    int failures() const { const auto* r = e->live(); return r ? r->failures.load() : -1; }
+    Audio play (const std::vector<float>& in, const std::vector<float>* inRight = nullptr)
+    {
+        Audio out (2, (int) in.size()); for (size_t at = 0; at < in.size(); at += 256) { const int n = (int) std::min<size_t> (256, in.size() - at); e->process (in.data() + at, out.getWritePointer (0, (int) at), n, 1.0, out.getWritePointer (1, (int) at), s.rack ? (inRight ? inRight->data() : in.data()) + at : nullptr); }
+        const auto* r = e->live(); if (r != nullptr && (s.pedal || s.rack)) out.applyGain (r->outputVolts() * (s.rack ? r->outputGain() : 1.0f)); return out;
+    }
+};
+static std::vector<std::pair<juce::String, const Schematic*>> everything() { std::vector<std::pair<juce::String, const Schematic*>> v; for (auto& f : amps()) v.push_back ({ "amp: " + f.name, &f.amp }); for (auto& f : SolderProcessor::factoryPedals()) v.push_back ({ "pedal: " + f.name, &f.amp }); for (auto& f : SolderProcessor::factoryRack()) v.push_back ({ "rack: " + f.name, &f.amp }); return v; }
+
+/** Aliasing: what a single high note makes that isn't one of its overtones. Overtones too high for the sample rate come back as tones that don't belong to the note. */
+static void alias()
+{
+    say ("circuit", "note Hz", "volts", "simulated at", "overtones dB", "aliases below 5k dB", "aliases below 15k dB", "strongest dB", "at Hz", "noise and hum dB");
+    constexpr int order = 16, N = 1 << order; static juce::dsp::FFT fft (order);
+    for (auto& [name, s] : everything()) if (mine (name))
+    {
+        struct Q { const char* n; double fs; SimQuality q; }; std::vector<Q> all { { "48k", 48000, {} } }; if (! s->rack) { all.push_back ({ "48k Eco", 48000, { 0, false, 1, false } }); all.push_back ({ "48k 8x", 48000, { 3, false, 0, false } }); } else all.push_back ({ "96k", 96000, {} });
+        for (auto& q : all)
+        {
+            Alone a (*s, q.fs, q.q);
+            for (double about : { 660.0, 1245.0 }) for (float v : s->rack ? std::initializer_list<float> { 1.1f, 4.4f } : std::initializer_list<float> { 0.5f })
+            {
+                int bin = (int) std::round (about * N / q.fs); if (bin % 2 == 0) ++bin; const double hz = bin * q.fs / N; std::vector<float> x ((size_t) (N + q.fs)); for (size_t i = 0; i < x.size(); ++i) x[i] = v * (float) std::sin (juce::MathConstants<double>::twoPi * hz * (double) i / q.fs);
+                const auto b = a.play (x); std::vector<float> f (2 * N); for (int i = 0; i < N; ++i) { const double t = juce::MathConstants<double>::twoPi * i / N; f[(size_t) i] = b.getSample (0, b.getNumSamples() - N + i) * (float) (0.35875 - 0.48829 * std::cos (t) + 0.14128 * std::cos (2 * t) - 0.01168 * std::cos (3 * t)); } fft.performFrequencyOnlyForwardTransform (f.data());
+                auto line = [&] (int k) { double e = 0; for (int j = -3; j <= 3; ++j) if (k + j > 0 && k + j < N / 2) e += std::pow (f[(size_t) (k + j)], 2); return e; }; std::vector<char> taken ((size_t) N / 2); double own = 0; const int lowest = (int) (40 * N / q.fs); for (int k = bin; k < N / 2; k += bin) { own += line (k); for (int j = -4; j <= 4; ++j) if (k + j < N / 2) taken[(size_t) (k + j)] = 1; }
+                double low = 0, mid = 0, top = 0; int where = 0; for (int h = N / 2 / bin + 1; h < 400; ++h) { int k = (int) ((juce::int64) h * bin % N); if (k > N / 2) k = N - k; if (k < lowest || k >= N / 2 - 4 || taken[(size_t) k]) continue; for (int j = -4; j <= 4; ++j) taken[(size_t) (k + j)] = 2; const double e = line (k), rest = 0.5 * (line (k - 10) + line (k + 10)), net = std::max (0.0, e - rest), at = k * q.fs / N; if (at < 5000) low += net; if (at < 15000) { mid += net; if (net > top) { top = net; where = (int) at; } } }
+                double other = 0; for (int k = lowest; k < (int) (15000 * N / q.fs); ++k) if (! taken[(size_t) k]) other += std::pow (f[(size_t) k], 2); auto rel = [&] (double e) { return 10 * std::log10 (e / own + 1e-16); }; say (name, hz, v, q.n, 10 * std::log10 (own / std::max (1e-30, line (bin))), rel (low), rel (mid), rel (top), where, rel (other));
+            }
+        }
+    }
+}
+/** The studio gear by itself: level, noise, response, both channels, everything up and down, every rate. */
+static void gear()
+{
+    say ("gear", "rate", "case", "in LUFS", "out LUFS", "peak dBFS", "R-L dB", "DC dBFS", "silence dBFS", "40 Hz", "100", "3k", "10k", "15k", "failed", "finite");
+    const float volts = SolderProcessor::rackVolts;
+    for (auto& f : SolderProcessor::factoryRack()) if (mine (f.name)) for (double fs : { 48000.0, 44100.0, 96000.0, 192000.0 })
+    {
+        Alone a (f.amp, fs, {}); auto x = riff (fs, 0.06, 4, 0.5f * SolderProcessor::inputVolts); for (auto& v : x) v *= volts; Audio dry (2, (int) x.size()); for (int c = 0; c < 2; ++c) for (size_t i = 0; i < x.size(); ++i) dry.setSample (c, (int) i, x[i] / volts); const double was = lufs (dry, fs);
+        for (int k = 0; k < (fs == 48000 ? 3 : 1); ++k)
+        {
+            if (k) a.knobs (k == 1 ? 1.0f : 0.0f); a.play (std::vector<float> ((size_t) fs)); auto b = a.play (x); b.applyGain (1 / volts); auto q = a.play (std::vector<float> ((size_t) fs * 4)); q.applyGain (1 / volts); std::array<double, 6> r {}; int i = 0;
+            if (k == 0) for (double hz : { 1000.0, 40.0, 100.0, 3000.0, 10000.0, 15000.0 }) { std::vector<float> t ((size_t) (fs * 0.6)); for (size_t j = 0; j < t.size(); ++j) t[j] = 0.03f * (float) std::sin (juce::MathConstants<double>::twoPi * hz * (double) j / fs); r[(size_t) i++] = dB (rms (a.play (t), 0.4, fs)); }
+            say (f.name, (int) fs, k == 0 ? "as opened" : k == 1 ? "all 10" : "all 0", was, lufs (b, fs), dB (peak (b)), dB (b.getRMSLevel (1, 0, b.getNumSamples())) - dB (b.getRMSLevel (0, 0, b.getNumSamples())), dB (std::abs (mean (b, 0))), dB (rms (q, 3, fs)), r[1] - r[0], r[2] - r[0], r[3] - r[0], r[4] - r[0], r[5] - r[0], a.failures(), finite (b) && finite (q));
+        }
+    }
+}
+/** The rack while playing: units in, out, on, off, moved, knobs turned. */
+static void rackSwitches()
+{
+    head(); Rig r; auto& p = *r.p; r.amp (find (amps(), "Twin Reverb AB763")); r.prepare(); r.settle(); r.play (std::vector<float> (24000));
+    for (int fx = 0; fx < SolderProcessor::numOwn; ++fx) if (const juce::String n = SolderProcessor::effectTitles[fx]; mine (n))
+    {
+        ui ([&] { if (p.inRack (fx)) p.takeFromRack (fx); }); r.settle(); r.play (std::vector<float> (48000)); tell ("rack", n + " added", during (r, [&] { p.addToRack (fx, 0); })); tell ("rack", n + " off", during (r, [&] { p.set (SolderProcessor::effectNames[fx], 0); })); tell ("rack", n + " on", during (r, [&] { p.set (SolderProcessor::effectNames[fx], 1); })); tell ("rack", n + " moved", during (r, [&] { p.moveInRack (fx, (int) p.rack().size() - 1); }));
+        if (const int k = SolderProcessor::slotOf (fx); k >= 0) { for (auto& u : SolderProcessor::factoryUnits (fx)) { tell ("rack", n + " to " + u.name, during (r, [&] { p.gear (fx).setSchematic (u.amp, CircuitSlot::newAmp); })); for (auto* q : p.gear (fx).knobs) if (q->getLabelOnly().isNotEmpty()) { const float was = q->get(); for (float v : { 0.0f, 1.0f, was }) if (std::abs (q->get() - v) > 0.01f) tell ("rack knob", u.name + ": " + q->getLabelOnly() + " to " + juce::String (v * 10, 1), during (r, [&] { q->setValueNotifyingHost (v); }, 0.3)); } } }
+        tell ("rack", n + " taken out", during (r, [&] { p.takeFromRack (fx); }));
+    }
+}
+/** Each ready-made rig played for a while with the whole studio rack in: does anything drift, build up or fail? */
+static void longPlay()
+{
+    say ("rig", "from s", "LUFS", "peak dB", "R-L dB", "DC dB", "failed", "finite");
+    for (auto& q : RigLibrary::readyMade()) if (mine (q.name))
+    {
+        Rig r; ui ([&] { r.p->loadRig (q); for (int fx = 0; fx < SolderProcessor::numOwn; ++fx) if (! r.p->inRack (fx)) r.p->addToRack (fx, 0); else r.p->set (SolderProcessor::effectNames[fx], 1); }); r.prepare(); r.settle(); const auto x = riff (48000, 0, 15, 0.8f);
+        for (int i = 0; i < 4; ++i) { const auto b = r.play (x); say (q.name, i * 15, lufs (b, 48000), dB (peak (b)), dB (b.getRMSLevel (1, 0, b.getNumSamples())) - dB (b.getRMSLevel (0, 0, b.getNumSamples())), dB (std::abs (mean (b, 0))), failures (r), finite (b)); } const auto s = r.play (std::vector<float> (48000 * 12)); say (q.name, "silence", lufs (s, 48000, 11), dB (peak (s, 11)), 0, 0, failures (r), finite (s));
+    }
+}
+
 int main (int argc, char** argv)
 {
     const auto settings = juce::File::createTempFile (".settings"); QualityMode::file() = settings; juce::ScopedJuceInitialiser_GUI gui; const juce::String what (argc > 1 ? argv[1] : ""); if (argc > 2) { part = juce::String (argv[2]).getIntValue(); parts = juce::jmax (1, juce::String (argv[2]).fromFirstOccurrenceOf ("/", false, false).getIntValue()); } if (argc > 3) filter = argv[3];
-    struct T { const char* n; void (*f)(); }; const T all[] = { { "levels", levels }, { "knobs", knobs }, { "steady", steady }, { "pedals", pedals }, { "rigs", rigs }, { "silence", silence }, { "instability", instability }, { "rates", rates }, { "blocks", blocks }, { "quality", quality }, { "params", paramsJump }, { "switches", switches }, { "one", one }, { "load", load } };
-    void (*f)() = nullptr; for (auto& t : all) if (what == t.n) f = t.f; if (f == nullptr) { std::cout << "levels, knobs, steady, pedals, rigs, rates, blocks, quality, params, switches or load" << std::endl; return 1; }
+    struct T { const char* n; void (*f)(); }; const T all[] = { { "levels", levels }, { "knobs", knobs }, { "steady", steady }, { "pedals", pedals }, { "rigs", rigs }, { "silence", silence }, { "instability", instability }, { "rates", rates }, { "blocks", blocks }, { "quality", quality }, { "params", paramsJump }, { "switches", switches }, { "one", one }, { "load", load }, { "alias", alias }, { "gear", gear }, { "rack", rackSwitches }, { "long", longPlay } };
+    void (*f)() = nullptr; for (auto& t : all) if (what == t.n) f = t.f; if (f == nullptr) { std::cout << "levels, knobs, steady, pedals, rigs, rates, blocks, quality, params, switches, load, alias, gear, rack or long" << std::endl; return 1; }
     std::thread t ([&] { f(); juce::MessageManager::getInstance()->stopDispatchLoop(); }); juce::MessageManager::getInstance()->runDispatchLoop(); t.join(); settings.deleteFile(); return 0;
 }
