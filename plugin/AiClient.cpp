@@ -8,7 +8,9 @@ const std::vector<AiProvider>& AiProvider::all()
     // Model names as of December 2026. The list is refreshed from the provider when a key is saved, and any other name can be typed
     static const std::vector<AiProvider> p {
         { "claude", "Claude", "Anthropic", "https://api.anthropic.com/v1/", "https://platform.claude.com/settings/keys", "ANTHROPIC_API_KEY", true, { "claude-opus-5-6", "claude-fable-5-2", "claude-sonnet-5-6", "claude-haiku-5-5" } },
+       #if SOLDER_CLAUDE_CODE
         { "claudecode", "Claude Code", "Anthropic", "", "https://code.claude.com/docs/en/setup", "", true, { "opus", "fable", "sonnet", "haiku" } },
+       #endif
         { "openai", "OpenAI", "OpenAI", "https://api.openai.com/v1/", "https://platform.openai.com/api-keys", "OPENAI_API_KEY", false, { "gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6-sol", "gpt-6-luna" } },
         { "gemini", "Gemini", "Google", "https://generativelanguage.googleapis.com/v1beta/openai/", "https://aistudio.google.com/apikey", "GEMINI_API_KEY", false, { "gemini-3.8-flash" } },
         { "other", "Another or local", "the address you enter", "http://localhost:11434/v1/", "", "", false, {} } };

@@ -7,6 +7,8 @@ on:
     branches: [main]
     tags: ['v*']
   workflow_dispatch:
+env:
+  SOLDER_CLAUDE_CODE: 'OFF'        # not in the published builds until Anthropic has confirmed its terms for that
 jobs:
   mac:
     runs-on: macos-latest

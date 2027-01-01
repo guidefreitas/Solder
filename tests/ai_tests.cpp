@@ -93,6 +93,7 @@ static Service::Answer claude (const juce::String& text, const char* stop = "end
 }
 static Service::Answer openAi (const juce::String& text) { juce::String t; for (int i = 0; i < text.length(); i += 300) t << "data: {\"error\":null,\"choices\":[{\"delta\":{\"content\":" << quoted (text.substring (i, i + 300)) << "},\"finish_reason\":null}]}\r\n\r\n"; return { 200, t + "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\r\n\r\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":7,\"completion_tokens\":3}}\r\n\r\ndata: [DONE]\r\n\r\n" }; }
 static juce::String fenced (const std::string& parts, const juce::String& about = juce::String::fromUTF8 ("A small distortion, caf\xc3\xa9 style.")) { return about + "\n\n```circuit\n" + juce::String::fromUTF8 (parts.c_str()) + "```"; }
+static int at (const char* id) { auto& all = AiProvider::all(); for (size_t i = 0; i < all.size(); ++i) if (juce::String (id) == all[i].id) return (int) i; return -1; }
 static void use (int provider, const char* model, bool key = true) { auto c = AiChoice::load (provider); c.model = model; c.save(); if (key) keys::save (c.who().id, "test-key-123"); }
 static AiWriter::State wait (AiWriter& w) { for (int i = 0; i < 6000 && w.busy(); ++i) juce::Thread::sleep (10); check (! w.busy(), "comes to an end"); return w.state(); }
 static juce::String lines (const AiWriter::State& s) { juce::String t; for (auto& l : s.lines) t << l.text << "\n"; return t; }
@@ -114,7 +115,7 @@ static void conversation()
 
     // A change goes on from there. OK means the circuit stays. Another provider gets the text without Claude's blocks
     net.add (claude (fenced (good, "Darker."))); net.add (claude ("OK")); check (w.talking() && w.ask ("darker please", CircuitSlot::pedalKind), "a change"); s = wait (w); check (s.result.circuit.title == "Starter pedal" && s.result.about == "Darker." && ! lines (s).contains ("OK\n"), "accepted with OK"); check (net.seen()[4].body["messages"].size() == 9 && juce::String::fromUTF8 (s.result.circuit.notes.c_str()).contains ("last changed for \"darker please\""), "same conversation");
-    use (2, "gpt-test"); net.add (openAi (fenced (better))); net.add (openAi ("OK")); w.ask ("and back", CircuitSlot::pedalKind); s = wait (w); const auto o = net.seen()[6]; check (o.head.startsWith ("POST /v1/chat/completions") && o.head.containsIgnoreCase ("authorization: bearer test-key-123") && ! o.head.containsIgnoreCase ("x-api-key"), "the other protocol's headers"); check (o.body["messages"][0]["role"] == "system" && o.body["messages"][2]["content"].isString() && o.body["messages"][2]["content"].toString().contains ("```circuit") && ! o.body.hasProperty ("max_tokens"), "the other protocol's messages"); check (s.result.circuit.title == "Better pedal" && s.result.model == "gpt-test", "and its circuit: " + lines (s));
+    use (at ("openai"), "gpt-test"); net.add (openAi (fenced (better))); net.add (openAi ("OK")); w.ask ("and back", CircuitSlot::pedalKind); s = wait (w); const auto o = net.seen()[6]; check (o.head.startsWith ("POST /v1/chat/completions") && o.head.containsIgnoreCase ("authorization: bearer test-key-123") && ! o.head.containsIgnoreCase ("x-api-key"), "the other protocol's headers"); check (o.body["messages"][0]["role"] == "system" && o.body["messages"][2]["content"].isString() && o.body["messages"][2]["content"].toString().contains ("```circuit") && ! o.body.hasProperty ("max_tokens"), "the other protocol's messages"); check (s.result.circuit.title == "Better pedal" && s.result.model == "gpt-test", "and its circuit: " + lines (s));
     // Another kind starts over, as does a circuit to start from
     const auto& champ = factory (SolderProcessor::factoryAmps(), "Champ"); net.add (openAi (fenced (toNets (champ)))); net.add (openAi ("OK")); w.ask ("more gain", CircuitSlot::ampKind, &champ); s = wait (w); check (net.seen()[8].body["messages"].size() == 2 && net.seen()[8].body["messages"][1]["content"].toString().contains ("part PENTODE V2"), "starts from the amp that is loaded"); check (s.result.kind == CircuitSlot::ampKind && s.lines.front().text == "more gain", "only the new conversation"); double level = -99; for (auto& p : s.result.circuit.parts) if (p.type == PartType::Output) level = juce::String (p.get ("level")).getDoubleValue(); check (level > -6 && level < 5, "the amp's level is set: " + juce::String (level));
     w.startOver(); check (! w.talking() && ! w.state().result.valid(), "starts over");
@@ -133,7 +134,7 @@ static void trouble()
 }
 static void keysAndModels()
 {
-    Service net; use (3, "gemini-x"); const auto c = AiChoice::load(); check (c.provider == 3 && c.model == "gemini-x" && c.key() == "test-key-123", "remembers the provider, its model and its key"); check (! AiChoice::file().loadFileAsString().contains ("test-key"), "the key isn't in the settings"); check (AiChoice::load (0).model == "claude-opus-5-6", "each provider has its own model");
+    Service net; use (at ("gemini"), "gemini-x"); const auto c = AiChoice::load(); check (c.provider == at ("gemini") && c.model == "gemini-x" && c.key() == "test-key-123", "remembers the provider, its model and its key"); check (! AiChoice::file().loadFileAsString().contains ("test-key"), "the key isn't in the settings"); check (AiChoice::load (0).model == "claude-opus-5-6", "each provider has its own model");
     { const auto p = std::make_unique<SolderProcessor>();        // too big for the stack of a thread on a Mac
       juce::MemoryBlock m; p->getStateInformation (m); check (! m.toString().contains ("test-key") && ! m.toBase64Encoding().contains (juce::MemoryBlock ("test-key-123", 12).toBase64Encoding()), "nor in a project"); }
    #if ! JUCE_WINDOWS
@@ -145,7 +146,7 @@ static void keysAndModels()
     Schematic s; std::vector<std::string> w; const bool ok = fromNets (std::string (BinaryData::Tremolo_txt, (size_t) BinaryData::Tremolo_txtSize), s, w); check (ok, "the tremolo example can be drawn"); const auto r = solder::check (s); check (r.works() && r.report.find ("up and down by") != std::string::npos, "and moves");
     for (auto& q : s.parts) if (q.get ("knob") == "Speed") q.params["set"] = "1"; const auto slow = solder::check (s); check (slow.report.find ("up and down by") != std::string::npos, "and is timed when it's slow, too");
 }
-#if ! JUCE_WINDOWS
+#if SOLDER_CLAUDE_CODE && ! JUCE_WINDOWS
 /** Claude Code, played by a shell script that writes down what it gets and prints prepared answers. */
 struct Stand
 {
@@ -182,7 +183,7 @@ static void realClaudeCode()
     for (auto& r : q) std::cout << "      " << juce::String (r.head).upToFirstOccurrenceOf ("\r", false, false) << "  messages " << r.body["messages"].size() << ", tools " << r.body["tools"].size() << ", effort " << r.body["output_config"]["effort"].toString() << ", max_tokens " << r.body["max_tokens"].toString() << ", system " << juce::JSON::toString (r.body["system"], true).length() << std::endl; AiChoice::testProgram().clear();
 }
 #else
-static void claudeCode() {} static void realClaudeCode() {}
+static void claudeCode() { check ((at ("claudecode") >= 0) == (SOLDER_CLAUDE_CODE != 0), "Claude Code is only offered in builds that have it"); } static void realClaudeCode() {}
 #endif
 static void page()
 {
