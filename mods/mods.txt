@@ -531,7 +531,7 @@ for Marshall JCM800 2203
 for Marshall JCM800 2203 Zakk Wylde
 for Marshall 1959 Slash S.I.R. #34/#36
 for Marshall Silver Jubilee 2555
-about Model 1202-132, from the 1967 Plexis: more iron and a higher impedance than the Dagnall type. The low end holds together longer when pushed, and the top is a little darker. Inductance and leakage are estimates.
+about Model 1202-132, from the 1967 Plexis: more iron and a higher impedance than the Dagnall type. A subtle change: the lowest notes hold together longer when pushed very hard, with slightly less power. Inductance and leakage are estimates.
 source The 2 inch stack: The 1965-1967 Marshall Super 100. The 2.2k impedance: Aracom Amplifiers, history of early Marshalls
 link https://roef.folk.ntnu.no/JTM100.htm
 set T2 zp=2.2k
@@ -558,7 +558,7 @@ set RV1 set=2
 
 mod Early Drake output transformer
 for Marshall 1987 50 W Plexi
-about The early 50 W Drake with the PA winding: many more primary turns and low flux, so the low notes stay full when it is driven hard. The later 784-139 is rated like the one already in this amp. Most values are estimates.
+about The early 50 W Drake with the PA winding: many more primary turns and low flux. A subtle change: the lowest notes stay fuller when it is driven very hard. The later 784-139 is rated like the one already in this amp. Most values are estimates.
 source A rewinder's measurement of one from a 50 W Marshall tremolo amp, groupdiy.com. Its 3.5k impedance: Aracom Amplifiers, which lists it as 784-128
 link https://groupdiy.com/threads/drake-50-watt-opt.82774/
 set T2 zp=3.5k
@@ -580,7 +580,7 @@ set L1 r=110
 
 mod Drake output transformer
 for Marshall JTM45
-about Model 784-103, which replaced the Radiospares one in 1965. Its 8k impedance takes a little power and top end away: softer and rounder. Everything but the impedance is an estimate.
+about Model 784-103, which replaced the Radiospares one in 1965. Its 8k impedance takes a little power away. A subtle change. Everything but the impedance is an estimate.
 source The 1965-1967 Marshall Super 100
 link https://roef.folk.ntnu.no/JTM100.htm
 set T2 zp=8k
