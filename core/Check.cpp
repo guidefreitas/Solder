@@ -87,7 +87,7 @@ CircuitCheck check (const Schematic& drawn, const std::atomic<bool>* stop)
     const auto& nets = c.netlist();
     for (size_t i = 0; i < s.parts.size(); ++i)
     {
-        const auto& q = s.parts[i]; const auto& d = partDef (q.type); const bool active = (q.type >= PartType::Triode && q.type <= PartType::OpAmp && q.type != PartType::Diode) || q.type == PartType::VCA || q.type == PartType::BucketBrigade || q.type == PartType::Optocoupler; if (! active) continue;
+        const auto& q = s.parts[i]; const auto& d = partDef (q.type); const bool active = (q.type >= PartType::Triode && q.type <= PartType::OpAmp && q.type != PartType::Diode) || q.type == PartType::VCA || q.type == PartType::BucketBrigade || q.type == PartType::Optocoupler || q.type == PartType::Tape || q.type == PartType::LightCell; if (! active) continue;
         std::string t = "  " + q.name + " (" + (q.get ("model").empty() ? d.id : q.get ("model").c_str()) + ")"; std::vector<double> v; for (size_t k = 0; k < d.pins.size(); ++k) { v.push_back (node[(size_t) nets.pinNet[i][k]]); t += std::string (k ? ", " : ": ") + d.pins[k].name + " " + volts (v.back()); } line (t);
         if (q.type == PartType::Triode || q.type == PartType::Pentode)
         {

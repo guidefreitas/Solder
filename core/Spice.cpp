@@ -60,7 +60,7 @@ std::string exportSpice (const Schematic& s, const SpiceOptions& opt)
                 R (p.name + "_a", n[0], n[1], r * (1 - w) + rm); R (p.name + "_b", n[1], n[2], r * w + rm);
                 break;
             }
-            case PartType::Switch: { const bool inv = p.get ("on") == "open"; const SwitchSetting sw (p); const double x = control (sw.value); R (p.name, n[0], n[1], ((x > sw.threshold) != inv) ? 0.05 : 1e9); break; }
+            case PartType::Switch: { const bool inv = p.get ("on") == "open"; const SwitchSetting sw (p); const double x = control (sw.value); R (p.name, n[0], n[1], (sw.closed (x) != inv) ? 0.05 : 1e9); break; }
             case PartType::Rotary:
             {
                 const int last = (int) std::lround (val ("positions")) - 1, at = (int) std::lround (control (std::min (1.0, (std::round (val ("set")) - 1) / last)) * last);
@@ -99,6 +99,12 @@ std::string exportSpice (const Schematic& s, const SpiceOptions& opt)
             case PartType::Triode:
             {
                 const auto m = model (ModelKind::Triode); const double par = val ("par");
+                if (m.get ("remote") > 0)
+                {
+                    sub << ".subckt T" << id << " P G K\n.param gg=" << m.get ("gg") * par << " cg=" << m.get ("cg") << " xi=" << m.get ("xi") << "\n"
+                        << "BP P K I = " << m.get ("k") * par / m.get ("kg1") << "*pow(max(V(P,K),1u)," << m.get ("ep") << ")/(pow(max(" << m.get ("g0") << "-" << m.get ("g1") << "*V(G,K),0.15)," << m.get ("eg") << ")*(" << m.get ("s0") << "+exp(min(60,-" << m.get ("s1") << "*V(P,K)-" << m.get ("s2") << "*V(G,K))))) + 1e-9*V(P,K)\nBG G K I = " << grid << "\n.ends\n";
+                    o << "X" << id << " " << n[0] << " " << n[1] << " " << n[2] << " T" << id << "\n"; C (p.name + ".cgk", n[1], n[2], m.get ("cgk") * par); C (p.name + ".cgp", n[1], n[0], m.get ("cgp") * par); break;
+                }
                 sub << ".subckt T" << id << " P G K\n.param mu=" << m.get ("mu") << " ex=" << m.get ("ex") << " kg1=" << m.get ("kg1") / par << " kp=" << m.get ("kp") << " kvb=" << m.get ("kvb") << " vct=" << m.get ("vct")
                     << " gg=" << m.get ("gg") * par << " cg=" << m.get ("cg") << " xi=" << m.get ("xi") << "\n"
                     << "BE E 0 V = V(P,K) > 0 ? V(P,K)/kp*ln(1+exp(min(kp*(1/mu+(V(G,K)+vct)/sqrt(kvb+V(P,K)*V(P,K))),600))) : 0\n"
@@ -198,6 +204,8 @@ std::string exportSpice (const Schematic& s, const SpiceOptions& opt)
                 break;
             }
             case PartType::BucketBrigade: o << "* the bucket-brigade delay itself is not a SPICE element: its output is silent here\n"; R (p.name + "_ro", n[2], n[3], val ("rout")); R (p.name + "_in", n[0], n[3], 1e7); R (p.name + "_ck", n[1], n[3], 1e8); break;
+            case PartType::Tape: o << "* the tape itself is not a SPICE element: its playback heads are silent here\n"; R (p.name + "_rr", n[0], n[2], val ("rrec")); R (p.name + "_ck", n[1], n[2], 1e8); for (int k = 0; k < 4; ++k) R (p.name + "_h" + std::to_string (k + 1), n[(size_t) (3 + k)], n[2], val ("rplay")); break;
+            case PartType::LightCell: o << "* the cell is shown in the dark: what its panel does to it is not a SPICE element\n"; R (p.name + "_rp", n[0], n[1], val ("rpanel")); C (p.name + ".cp", n[0], n[1], val ("cpanel")); R (p.name + "_ldr", n[2], n[3], val ("rdark")); break;
             case PartType::Optocoupler:
             {
                 // A switch with hysteresis decides whether the gas is lit, a 50 us lag ionises it, and a 1 F capacitor holds the LDR's conductance

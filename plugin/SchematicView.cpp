@@ -66,6 +66,11 @@ void drawPartSymbol (juce::Graphics& g, const Part& part, PF org, float u, juce:
         case PartType::BucketBrigade: p.addRectangle (-2.4f, -1.7f, 4.8f, 3.4f); L ({ {-3,-1},{-2.4f,-1} }); L ({ {-3,1},{-2.4f,1} }); L ({ {3,-1},{2.4f,-1} }); L ({ {3,1},{2.4f,1} });
             for (float x : { -1.8f, -0.6f, 0.6f }) L ({ {x,-1.1f},{x + 0.15f,-0.1f},{x + 0.75f,-0.1f},{x + 0.9f,-1.1f} });       // buckets, and the clock that passes them on
             L ({ {-1.9f,1.1f},{-1.4f,1.1f},{-1.4f,0.5f},{-0.7f,0.5f},{-0.7f,1.1f},{0,1.1f},{0,0.5f},{0.7f,0.5f},{0.7f,1.1f},{1.4f,1.1f},{1.4f,0.5f},{1.9f,0.5f} }); break;
+        case PartType::Tape:
+            p.addRectangle (-3.2f, -3.6f, 6.4f, 7.2f); for (float y : { -2.0f, 0.0f, 2.0f }) L ({ {-4,y},{-3.2f,y} }); for (float y : { -3.0f, -1.0f, 1.0f, 3.0f }) L ({ {4,y},{3.2f,y} });
+            circle (-1.4f, 0.9f, 1.1f); circle (1.4f, 0.9f, 1.1f); circle (-1.4f, 0.9f, 0.25f); circle (1.4f, 0.9f, 0.25f); L ({ {-2.45f,0.6f},{-2.2f,-1.5f},{2.2f,-1.5f},{2.45f,0.6f} }); for (float x : { -1.8f, -0.6f, 0.4f, 1.4f }) { thick.startNewSubPath (x, -1.6f); thick.lineTo (x, -2.4f); } break;        // reels, and the tape over its heads
+        case PartType::LightCell: p.addRoundedRectangle (-1.9f, -1.6f, 3.8f, 3.2f, 1.2f); L ({ {-2,-2},{-1,-2},{-1,-0.25f} }); L ({ {-2,2},{-1,2},{-1,0.25f} }); thick.startNewSubPath (-1.5f, -0.25f); thick.lineTo (-0.5f, -0.25f); thick.startNewSubPath (-1.5f, 0.25f); thick.lineTo (-0.5f, 0.25f);
+            L ({ {2,-2},{1,-2},{1,-0.95f} }); L ({ {2,2},{1,2},{1,0.95f} }); p.addRectangle (0.65f, -0.95f, 0.7f, 1.9f); arrow ({ 0.45f, -0.5f }, { 1, 0 }, 0.4f); arrow ({ 0.45f, 0.5f }, { 1, 0 }, 0.4f); L ({ {-0.15f,-0.5f},{0.2f,-0.5f} }); L ({ {-0.15f,0.5f},{0.2f,0.5f} }); break;
         case PartType::Ground: L ({ {0,0},{0,0.6f} }); L ({ {-0.8f,0.6f},{0.8f,0.6f} }); L ({ {-0.5f,0.95f},{0.5f,0.95f} }); L ({ {-0.2f,1.3f},{0.2f,1.3f} }); break;
         case PartType::Label: L ({ {0,0},{0,-0.5f} }); circle (0, -0.75f, 0.25f); break;
         case PartType::NumTypes: break;
@@ -84,6 +89,7 @@ static juce::String valueText (const Part& p)
         case PartType::Pot: return juce::String (p.get ("value")) + (p.get ("taper") == "audio" ? " A" : (p.get ("taper") == "linear" ? " L" : (p.get ("taper") == "equalizer" ? " EQ" : " RA")));
         case PartType::Resistor: case PartType::Capacitor: case PartType::Inductor: return juce::String (p.get ("value"));
         case PartType::BucketBrigade: return juce::String (p.get ("dmin")) + " to " + juce::String (p.get ("dmax"));
+        case PartType::LightCell: return "T4"; case PartType::Tape: return p.get ("moves") == "the motor" ? "" : "sliding head";
         case PartType::VCA: return "gain " + juce::String (p.get ("gain"));
         case PartType::Output: return p.get ("side") == "right" ? "right speaker" : "";
         case PartType::VDC: return juce::String (p.get ("value")) + " V"; case PartType::VAC: return juce::String (p.get ("value")) + " V~";
@@ -264,7 +270,7 @@ void SchematicView::paint (juce::Graphics& g)
             const bool leftSide = (p.type == PartType::Pot && p.pin (1).x > p.x) || power;   // keep clear of the wiper
             float x = small ? toScreen ((float) p.x, 0).x + unit * 0.95f : sb.getRight() + unit * 0.1f; float y = small ? sb.getCentreY() - fs : sb.getY() - fs * 0.25f;
             if (p.type == PartType::Triode || p.type == PartType::Pentode || p.type == PartType::Rectifier) y = sb.getY() - fs * (power ? 0.95f : 0.8f);
-            if (p.type == PartType::OutputTransformer || p.type == PartType::UltralinearTransformer || p.type == PartType::Transformer || p.type == PartType::PowerTransformer || p.type == PartType::Speaker || p.type == PartType::SpringTank || p.type == PartType::Optocoupler || p.type == PartType::BucketBrigade || p.type == PartType::Input || p.type == PartType::Output) { x = sb.getX(); y = sb.getY() - fs * 2.1f; }
+            if (p.type == PartType::OutputTransformer || p.type == PartType::UltralinearTransformer || p.type == PartType::Transformer || p.type == PartType::PowerTransformer || p.type == PartType::Speaker || p.type == PartType::SpringTank || p.type == PartType::Optocoupler || p.type == PartType::LightCell || p.type == PartType::Tape || p.type == PartType::BucketBrigade || p.type == PartType::Input || p.type == PartType::Output) { x = sb.getX(); y = sb.getY() - fs * 2.1f; }
             if (p.type == PartType::BJT || p.type == PartType::JFET) { x += unit * 0.42f; y -= fs * 0.35f; }       // clear of the circle
             if (p.type == PartType::OpAmp || p.type == PartType::VCA) { x = sb.getCentreX() - unit * 0.6f; y = sb.getBottom() + fs * 0.15f; }
             const auto just = leftSide ? juce::Justification::centredRight : juce::Justification::centredLeft;

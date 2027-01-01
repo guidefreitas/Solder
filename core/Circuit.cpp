@@ -256,7 +256,7 @@ std::unique_ptr<Circuit> Circuit::build (const Schematic& sch, std::vector<Diagn
             if (p.type == PartType::Label || p.type == PartType::Ground) continue;
             auto& pins = partDef (p.type).pins;
             for (size_t k = 0; k < pins.size(); ++k)
-                if (c.nets.pinNet[i][k] != 0 && pinCount[(size_t) c.nets.pinNet[i][k]] < 2 && p.type != PartType::Pot && p.type != PartType::Rotary)
+                if (c.nets.pinNet[i][k] != 0 && pinCount[(size_t) c.nets.pinNet[i][k]] < 2 && p.type != PartType::Pot && p.type != PartType::Rotary && ! (p.type == PartType::Tape && k > 3))        // an echo needn't use all its heads
                     warn (p, std::string ("Pin ") + pins[k].name + " isn't connected to anything.");
         }
     }
@@ -401,7 +401,7 @@ std::unique_ptr<Circuit> Circuit::build (const Schematic& sch, std::vector<Diagn
                 if (bad) break;
                 const bool invert = p.get ("on") == "open"; const SwitchSetting sw (p);
                 c.controlInfos.push_back ({ p.name, p.get ("knob"), sw.value, order, true, sw.steps });
-                VarR vr { nt[0], nt[1], (int) c.controlInfos.size() - 1, 2, 0.05, 0.5, 0 }; vr.invert = invert; vr.threshold = sw.threshold;
+                VarR vr { nt[0], nt[1], (int) c.controlInfos.size() - 1, 2, 0.05, 0.5, 0 }; vr.invert = invert; vr.threshold = sw.threshold; if (sw.at != 0) { vr.role = 5; vr.contact = (int) sw.at; vr.last = sw.steps - 1; }
                 c.vars.push_back (vr);
                 break;
             }
@@ -444,9 +444,14 @@ std::unique_ptr<Circuit> Circuit::build (const Schematic& sch, std::vector<Diagn
             {
                 DeviceModel m; model (ModelKind::Triode, m); const double par = val ("par", 0.1, 16) * group[idx];
                 if (bad) break;
-                const int P = nt[0], Gr = nt[1], Kc = nt[2];
-                Device d (Dev::Triode, port (Gr, Kc)); port (P, Kc);
+                const int P = nt[0], Gr = nt[1], Kc = nt[2]; const bool remote = m.get ("remote") > 0;
+                Device d (remote ? Dev::Remote : Dev::Triode, port (Gr, Kc)); port (P, Kc);
                 d.part = p.name; d.pmax = m.get ("pmax", 1) * par / group[idx];
+                if (remote)
+                {
+                    const double kk[] = { m.get ("k") * par / m.get ("kg1"), m.get ("ep"), m.get ("g0"), m.get ("g1"), m.get ("eg"), 0, m.get ("gg") * par, m.get ("cg"), m.get ("xi"), 0, m.get ("s0"), m.get ("s1"), m.get ("s2") };
+                    std::copy (std::begin (kk), std::end (kk), d.k); c.devices.push_back (d); C (Gr, Kc, m.get ("cgk") * par, p.name + ".cgk"); C (Gr, P, m.get ("cgp") * par, p.name + ".cgp"); break;
+                }
                 const double kk[] = { 1 / m.get ("mu"), m.get ("ex"), 2 * par / m.get ("kg1"), m.get ("kp"), m.get ("kvb"), m.get ("vct"), m.get ("gg") * par, m.get ("cg"), m.get ("xi") };
                 std::copy (std::begin (kk), std::end (kk), d.k);
                 c.devices.push_back (d);
@@ -604,6 +609,30 @@ std::unique_ptr<Circuit> Circuit::build (const Schematic& sch, std::vector<Diagn
                 c.devices.push_back (d);
                 break;
             }
+            case PartType::Tape:
+            {
+                Circuit::Tape t {}; t.record = nt[0]; t.control = nt[1]; t.ref = nt[2]; auto& q = t.spec; const char* each[] = { "d1", "d2", "d3", "d4" }; for (int k = 0; k < 4; ++k) q.delay[k] = val (each[k], 0, 2);
+                q.headSlides = p.get ("moves") == "the record head"; q.at0 = val ("slow", 0.02, 10); q.at1 = val ("fast", 0.02, 10); q.top = val ("top", 500, 40000); q.wow = val ("wow", 0, 10) / 100; q.wowHz = val ("wowhz", 0.01, 100); q.flutter = val ("flutter", 0, 10) / 100;
+                const double rr = val ("rrec", 1, 1e7), full = val ("full", 1e-9, 10), rp = val ("rplay", 0.1, 1e6); t.gain = val ("gain", 0, 1000); if (bad) break;
+                if (q.headSlides) q.delay[0] = 0;
+                if (q.longest() > 4) { error (p, "The longest delay is over 4 seconds."); break; }
+                if (! q.headSlides && q.delay[0] < 1e-3) { error (p, "Head 1 needs a delay of at least a millisecond."); break; }
+                t.scale = 1 / (rr * full); R (nt[0], nt[2], rr); R (nt[1], nt[2], 1e8);
+                for (int k = 0; k < 4; ++k) if (k == 0 || (! q.headSlides && q.delay[k] > 0)) vsrc (nt[(size_t) (3 + k)], nt[2], rp, Src::Tape, 1.0, 0, 4 * (int) c.tapes.size() + k, p.name); else R (nt[(size_t) (3 + k)], nt[2], rp);
+                c.tapes.push_back (std::move (t));
+                break;
+            }
+            case PartType::LightCell:
+            {
+                const double lit = val ("rlit", 1, 1e8), at = val ("vlit", 1e-3, 1e4), law = val ("law", 0.2, 8), dark = val ("rdark", 100, 1e10), attack = val ("attack", 1e-5, 10), release = val ("release", 1e-5, 10), memory = val ("memory", 1e-3, 100), rest = val ("rest", 0, 95), cap = val ("cpanel", 0, 1e-6), leak = val ("rpanel", 1, 1e12);
+                if (bad) break;
+                if (lit >= dark) { error (p, "The LDR has to have less resistance in the light than in the dark."); break; }
+                R (nt[0], nt[1], leak); C (nt[0], nt[1], cap, p.name + ".cp");
+                Device d (Dev::Opto, port (nt[0], nt[1])); port (nt[2], nt[3]);         // k[1] = 0: no lamp, the panel is the R and C above
+                d.part = p.name; d.k[0] = 1e9; d.k[2] = 1e9; d.k[3] = 1 / lit; d.k[4] = 1 / dark; d.k[6] = 1; d.k[7] = 1 / at; d.k[8] = law; d.k[9] = attack; d.k[10] = release; d.k[11] = memory; d.k[12] = rest / 100; d.st[0] = d.k[4];
+                c.devices.push_back (d);
+                break;
+            }
             case PartType::Ground: case PartType::Label: case PartType::NumTypes: break;
         }
     }
@@ -635,6 +664,7 @@ double Circuit::varConductance (const VarR& r) const
     if (r.role == 4) return 1 / (inputOhms + guitarOhms) - 1 / inputOhms;       // next to the input's own resistance, together they are the two in series
     const double x = std::min (1.0, std::max (0.0, controlValues[(size_t) r.control]));
     if (r.role == 2) return ((x > r.threshold) != r.invert) ? 1.0 / r.r : 1.0 / r.offR;
+    if (r.role == 5) return (((r.contact >> std::lround (x * r.last)) & 1) != 0) != r.invert ? 1.0 / r.r : 1.0 / r.offR;
     if (r.role == 3) return (int) std::lround (x * r.last) == r.contact ? 1.0 / r.r : 1.0 / r.offR;
     double w = x;                                      // fraction of the track below the wiper
     if (r.taper == 3) w = equalizerTaper (x);
@@ -717,7 +747,7 @@ void Circuit::buildMatrices (double step, double th)
     Xfull.assign ((size_t) (nTotal * cols), 0.0);
     std::copy (B.begin(), B.begin() + (nTotal - 1) * cols, Xfull.begin() + cols);
 
-    const int nw = (int) springs.size() + 2 * (int) buckets.size();
+    const int nw = (int) springs.size() + 2 * (int) (buckets.size() + tapes.size());
     nRows = nn + ns + no + nw; nCols = nn + ns + nu;
     const int rowsAll = nRows + nv;
     Z0.assign ((size_t) (rowsAll * cols), 0.0);
@@ -729,6 +759,7 @@ void Circuit::buildMatrices (double step, double th)
     row (rr++, outNode, 0); if (stereo()) row (rr++, outRight, 0);
     for (auto& s : springs) row (rr++, s.senseA, s.senseB);
     for (auto& b : buckets) { row (rr++, b.in, b.ref); row (rr++, b.control, b.ref); }
+    for (auto& t : tapes) { row (rr++, t.record, t.ref); row (rr++, t.control, t.ref); }
     for (auto& vr : vars)  row (rr++, vr.a, vr.b);
 
     stride = (nRows + 7) & ~7; nStride = (nn + 7) & ~7;
@@ -736,7 +767,7 @@ void Circuit::buildMatrices (double step, double th)
     Znn.assign ((size_t) (nStride * nn), 0.0); ZnnCol = Znn; zAct = Znn; active.assign ((size_t) nn, 0); zMax.assign ((size_t) nn, 0.0);
     J.assign ((size_t) nCols, 0.0); Jv.assign ((size_t) nv, 0.0); y.assign ((size_t) stride, 0.0);
     v.resize ((size_t) nStride, 0.0); vPrev.resize ((size_t) nStride, 0.0); vPrev2.resize ((size_t) nStride, 0.0); cur.resize ((size_t) nStride, 0.0); tmpV.assign ((size_t) nStride, 0.0); vBase = tmpV; vStep = tmpV; vGood = tmpV; portWeight.assign ((size_t) nStride, 1.0);
-    for (auto& d : devices) if (d.kind == Dev::Opto) portWeight[(size_t) d.port] = portWeight[(size_t) d.port + 1] = 0.02; else if (d.kind == Dev::Triode || d.kind == Dev::Pentode) { portWeight[(size_t) d.port + 1] = 0.02; if (d.kind == Dev::Pentode) portWeight[(size_t) d.port + 2] = 0.1; }
+    for (auto& d : devices) if (d.kind == Dev::Opto) portWeight[(size_t) d.port] = portWeight[(size_t) d.port + 1] = 0.02; else if (d.kind == Dev::Triode || d.kind == Dev::Remote || d.kind == Dev::Pentode) { portWeight[(size_t) d.port + 1] = 0.02; if (d.kind == Dev::Pentode) portWeight[(size_t) d.port + 2] = 0.1; }
     D.assign ((size_t) (nn * 3), 0.0); A.assign ((size_t) (nStride * nn), 0.0); rhs.assign ((size_t) nStride, 0.0); perm.assign ((size_t) nn, 0);
     Kv.assign ((size_t) (nv * nv * 3 + nv * (nCols + 1) + 1), 0.0);
     controlsDirty = true;
@@ -833,6 +864,7 @@ void Circuit::prepare (double fs, double th)
     loadPhysical();
     for (auto& s : springs) { s.dsp.prepare (fs, s.decay); s.out = 0; }
     for (auto& b : buckets) { b.dsp.prepare (fs, b.clock, b.limit); b.out = b.bias; }
+    for (auto& t : tapes) { t.dsp.prepare (fs, t.spec); std::fill (std::begin (t.out), std::end (t.out), 0.0); }
     snapJ = J;
     samples = iterations = 0; badStreak = 0;
 }
@@ -844,6 +876,7 @@ void Circuit::warmUp (double seconds)
     savePhysical();
     for (auto& s : springs) s.dsp.prepare (4000, s.decay);
     for (auto& b : buckets) b.dsp.prepare (4000, b.clock, b.limit);
+    for (auto& t : tapes) t.dsp.prepare (4000, t.spec);
     buildMatrices (1.0 / 4000, 1.0);
     loadPhysical();
     const int n = (int) (seconds * 4000);
@@ -854,7 +887,9 @@ void Circuit::warmUp (double seconds)
     loadPhysical();
     for (auto& s : springs) { s.dsp.prepare (fs, s.decay); s.out = 0; }
     for (auto& b : buckets) { b.dsp.prepare (fs, b.clock, b.limit); b.out = b.bias; }
+    for (auto& t : tapes) { t.dsp.prepare (fs, t.spec); std::fill (std::begin (t.out), std::end (t.out), 0.0); }
     for (int i = 0; i < (int) (fs * 0.1); ++i) process (0.0);
+    for (auto& t : tapes) { t.dsp.prepare (fs, t.spec); std::fill (std::begin (t.out), std::end (t.out), 0.0); }        // what switching on wrote on the tape would come round again and again
     snapJ = J;
     samples = iterations = failures = 0;
 }
@@ -875,18 +910,18 @@ std::map<std::string, double> Circuit::electricalState() const
 Circuit::Snapshot Circuit::snapshot() const
 {
     Snapshot s; s.elements.resize ((size_t) ns); s.devices.resize (devices.size()); s.phases.assign ((size_t) nu, 0.0);
-    s.springs.assign (springs.size(), nullptr); s.springOut.assign (springs.size(), 0.0); s.buckets.assign (buckets.size(), nullptr); s.bucketOut.assign (buckets.size(), 0.0); s.cones.assign (cones.size(), {});
+    s.springs.assign (springs.size(), nullptr); s.springOut.assign (springs.size(), 0.0); s.buckets.assign (buckets.size(), nullptr); s.bucketOut.assign (buckets.size(), 0.0); s.tapes.assign (tapes.size(), nullptr); s.cones.assign (cones.size(), {});
     std::map<std::string, int> seen; for (auto& e : states) s.names.push_back (std::hash<std::string>() (e.key + "#" + std::to_string (seen[e.key]++)));
     return s;
 }
 
 bool Circuit::Snapshot::take (const Snapshot& o) noexcept
 {
-    if (o.devices.size() != devices.size() || o.phases.size() != phases.size() || o.springs.size() != springs.size() || o.buckets.size() != buckets.size() || o.cones.size() != cones.size()) return false;
+    if (o.devices.size() != devices.size() || o.phases.size() != phases.size() || o.springs.size() != springs.size() || o.buckets.size() != buckets.size() || o.tapes.size() != tapes.size() || o.cones.size() != cones.size()) return false;
     mains = o.mains; heat = o.heat;
     size_t at = 0; const size_t m = o.names.size();       // both lists are in the same order but for the odd one, so the next is nearly always the right one
     for (size_t i = 0; i < names.size(); ++i) { elements[i] = {}; for (size_t n = 0; n < m; ++n) { const size_t j = (at + n) % m; if (o.names[j] == names[i]) { elements[i] = o.elements[j]; at = j + 1; break; } } }
-    std::copy (o.devices.begin(), o.devices.end(), devices.begin()); std::copy (o.phases.begin(), o.phases.end(), phases.begin()); std::copy (o.springs.begin(), o.springs.end(), springs.begin()); std::copy (o.buckets.begin(), o.buckets.end(), buckets.begin());
+    std::copy (o.devices.begin(), o.devices.end(), devices.begin()); std::copy (o.phases.begin(), o.phases.end(), phases.begin()); std::copy (o.springs.begin(), o.springs.end(), springs.begin()); std::copy (o.buckets.begin(), o.buckets.end(), buckets.begin()); std::copy (o.tapes.begin(), o.tapes.end(), tapes.begin());
     std::copy (o.springOut.begin(), o.springOut.end(), springOut.begin()); std::copy (o.bucketOut.begin(), o.bucketOut.end(), bucketOut.begin()); std::copy (o.cones.begin(), o.cones.end(), cones.begin());
     return true;
 }
@@ -904,8 +939,8 @@ void Circuit::alignWith (const Circuit& w)
     place.devices = match (devices, w.devices, [] (const Device& d) { return d.part + "/" + std::to_string ((int) d.kind); });
     place.sources = match (sources, w.sources, [] (const Source& s) { return s.part + "/" + std::to_string ((int) s.kind); });
     place.cones = match (cones, w.cones, [] (const Cone& k) { return k.part; });
-    place.springs.assign (springs.size(), -1); place.buckets.assign (buckets.size(), -1);
-    for (size_t i = 0; i < sources.size(); ++i) if (const int k = place.sources[i]; k >= 0) { auto& s = sources[i]; if (s.kind == Src::Spring) place.springs[(size_t) s.index] = w.sources[(size_t) k].index; if (s.kind == Src::Bucket) place.buckets[(size_t) s.index] = w.sources[(size_t) k].index; }
+    place.springs.assign (springs.size(), -1); place.buckets.assign (buckets.size(), -1); place.tapes.assign (tapes.size(), -1);
+    for (size_t i = 0; i < sources.size(); ++i) if (const int k = place.sources[i]; k >= 0) { auto& s = sources[i]; if (s.kind == Src::Spring) place.springs[(size_t) s.index] = w.sources[(size_t) k].index; if (s.kind == Src::Bucket) place.buckets[(size_t) s.index] = w.sources[(size_t) k].index; if (s.kind == Src::Tape) place.tapes[(size_t) s.index / 4] = w.sources[(size_t) k].index / 4; }
 }
 
 void Circuit::save (Snapshot& s) const noexcept
@@ -927,6 +962,7 @@ void Circuit::save (Snapshot& s) const noexcept
     for (int i = 0; i < nu; ++i) if (const int k = place.sources[(size_t) i]; k >= 0) s.phases[(size_t) k] = phase[(size_t) i];
     for (size_t i = 0; i < springs.size(); ++i) if (const int k = place.springs[i]; k >= 0) { s.springs[(size_t) k] = &springs[i].dsp; s.springOut[(size_t) k] = springs[i].out; }
     for (size_t i = 0; i < buckets.size(); ++i) if (const int k = place.buckets[i]; k >= 0) { s.buckets[(size_t) k] = &buckets[i].dsp; s.bucketOut[(size_t) k] = buckets[i].out; }
+    for (size_t i = 0; i < tapes.size(); ++i) if (const int k = place.tapes[i]; k >= 0) s.tapes[(size_t) k] = &tapes[i].dsp;
     for (size_t i = 0; i < cones.size(); ++i) if (const int k = place.cones[i]; k >= 0) s.cones[(size_t) k] = cones[i].now;
 }
 
@@ -949,6 +985,7 @@ void Circuit::load (const Snapshot& s) noexcept
     for (int i = 0; i < nu; ++i) if (const int k = place.sources[(size_t) i]; k >= 0) phase[(size_t) i] = s.phases[(size_t) k];
     for (size_t i = 0; i < springs.size(); ++i) if (const int k = place.springs[i]; k >= 0 && s.springs[(size_t) k] != nullptr) { springs[i].dsp.takeOver (*s.springs[(size_t) k]); springs[i].out = s.springOut[(size_t) k]; }
     for (size_t i = 0; i < buckets.size(); ++i) if (const int k = place.buckets[i]; k >= 0 && s.buckets[(size_t) k] != nullptr) { buckets[i].dsp.takeOver (*s.buckets[(size_t) k]); buckets[i].out = s.bucketOut[(size_t) k]; }
+    for (size_t i = 0; i < tapes.size(); ++i) if (const int k = place.tapes[i]; k >= 0 && s.tapes[(size_t) k] != nullptr) tapes[i].dsp.takeOver (*s.tapes[(size_t) k]);
     for (size_t i = 0; i < cones.size(); ++i) if (const int k = place.cones[i]; k >= 0) cones[i].resume (s.cones[(size_t) k], h);
     std::copy (J.begin(), J.end(), Jused.begin()); badStreak = 0;
 }
@@ -995,7 +1032,7 @@ void Circuit::applyMains() noexcept
     const double shift = heat - 1, emission = std::pow (3.0, 10 * (std::pow (std::max (heat, 0.05), 0.4) - 1)), missing = std::min (1e6, std::max (0.0, 1 / emission - 1));
     for (auto& d : devices)
     {
-        if (d.kind == Dev::Triode) d.k[9] = shift;
+        if (d.kind == Dev::Triode || d.kind == Dev::Remote) d.k[9] = shift;
         else if (d.kind == Dev::Pentode) { d.k[11] = shift; d.k[12] = missing / (0.1 * d.pmax * (double) (1 + d.twins.size())); }
         else if (d.kind == Dev::VacDiode) d.k[1] = d.k[0] > 0.1 ? 0 : missing / 3.0;          // the solid-state plug-in has no heater
         else if (d.kind == Dev::OpAmp && d.follows && d.k[6] <= 0) restRails (d, mains);
@@ -1138,6 +1175,17 @@ void Circuit::evalDevice (Device& d, const double* pv, double* i, double* Dm, in
             i[1] = d.st[0] * pv[1]; Dm[3] = 0; Dm[4] = d.st[0];
             return;
         }
+        case Dev::Remote:
+        {
+            // A remote-cutoff triode, whose grid is wound unevenly: the current never quite stops, it only gets smaller and smaller. The
+            // equation is Raffensperger's, fitted to the 6386's data sheet (DAFx 2012): Ia = k vp^ep / ((g0 - g1 vg)^eg (s0 + exp (-s1 vp - s2 vg)))
+            const double vg = pv[0] + k[9], vp = pv[1]; gridCurrent (vg, k[6], k[7], k[8], i[0], Dm[0]); Dm[1] = 0;
+            if (vp <= 1e-3) { i[1] = vp * 1e-9; Dm[3] = 0; Dm[4] = 1e-9; return; }
+            constexpr double w = 0.5; double over, dOver; softplus ((k[2] - 0.15 - k[3] * vg) / (w * k[3]), over, dOver); const double b = 0.15 + over * w * k[3], db = -k[3] * dOver;      // well above 0 V the formula has a pole: level off before it
+            const double e = fexp (std::min (60.0, -k[11] * vp - k[12] * vg)), s = 1 / (k[10] + e), ip = k[0] * fexp (k[1] * flog (vp) - k[4] * flog (b)) * s;
+            i[1] = ip + vp * 1e-9; Dm[3] = ip * (k[12] * e * s - k[4] * db / b); Dm[4] = ip * (k[1] / vp + k[11] * e * s) + 1e-9;
+            return;
+        }
         case Dev::VCA:
         {
             // Output current = input current x control, which bottoms out softly at zero (about -100 dB). Near a rail the output stage runs out of volts.
@@ -1152,7 +1200,7 @@ void Circuit::evalDevice (Device& d, const double* pv, double* i, double* Dm, in
     }
 }
 
-static SOLDER_INLINE int portsOf (int kind) noexcept { static const int n[] = { 2, 3, 1, 1, 2, 2, 2, 1, 2, 3 }; return n[kind]; }
+static SOLDER_INLINE int portsOf (int kind) noexcept { static const int n[] = { 2, 3, 1, 1, 2, 2, 2, 1, 2, 3, 2 }; return n[kind]; }
 
 // Newton-Raphson on  v = p - Znn * i(v).
 // Solved for the port currents: (I + D Z) di = -D F, dv = -F - Z di. A port whose current isn't moving (an idle grid,
@@ -1343,6 +1391,7 @@ double Circuit::process (double in) noexcept
             case Src::In: x = s.amp * in; break;
             case Src::Spring: x = s.amp * springs[(size_t) s.index].out; break;
             case Src::Bucket: x = s.amp * buckets[(size_t) s.index].out; break;
+            case Src::Tape: { auto& t = tapes[(size_t) s.index / 4]; x = s.amp * t.gain * t.out[s.index & 3]; break; }
             case Src::Cone: x = s.amp * cones[(size_t) s.index / 2].next (s.index & 1); break;
             case Src::AC:
             {
@@ -1422,6 +1471,13 @@ double Circuit::process (double in) noexcept
             }
             d.st[0] = volts - d.k[3]; d.st[1] = std::tanh (d.k[0] * pv[0]);
         }
+        else if (d.kind == Dev::Opto && d.k[6] > 0)
+        {
+            // The panel's light follows the sound, both halves of every wave. The cell answers quickly and lets go in two steps, because
+            // some of the carriers are caught on the way and come out slowly: st[1] is how many, and it fills while the cell is lit.
+            const double u = std::abs (pv[0]) * d.k[7], light = u > 1e-6 ? d.k[3] * fexp (d.k[8] * flog (u)) : 0, goal = d.k[4] + light + d.k[12] * d.st[1];
+            d.st[0] += (goal - d.st[0]) * h / (goal > d.st[0] ? d.k[9] : d.k[10]); d.st[1] += (d.st[0] - d.k[4] - d.st[1]) * h / d.k[11];
+        }
         else if (d.kind == Dev::Opto)
         {
             // The lamp strikes at one voltage and goes out when its current has nearly stopped. The gas takes about 50 us to follow.
@@ -1431,12 +1487,13 @@ double Circuit::process (double in) noexcept
             double goal = d.k[4]; if (amps > 1e-7) goal += d.k[3] * fexp (0.7 * flog (amps * 1e3));
             const double q = h * d.k[5]; d.st[0] = (std::sqrt (1 + 4 * q * (d.st[0] + q * goal * goal)) - 1) / (2 * q);
         }
-        else if (d.kind == Dev::Triode)  { d.avgV += avg * (pv[1] - d.avgV); d.avgI += avg * (pi_[1] - d.avgI); d.avgP += avg * (pv[1] * pi_[1] - d.avgP); }
+        else if (d.kind == Dev::Triode || d.kind == Dev::Remote)  { d.avgV += avg * (pv[1] - d.avgV); d.avgI += avg * (pi_[1] - d.avgI); d.avgP += avg * (pv[1] * pi_[1] - d.avgP); }
         else if (d.kind == Dev::Pentode) { d.avgV += avg * (pv[1] - d.avgV); d.avgI += avg * (pi_[1] - d.avgI); d.avgP += avg * (pv[1] * pi_[1] - d.avgP); d.avgS += avg * (pi_[2] - d.avgS); }
     }
     int rr = nn + ns + no;
     for (auto& s : springs) s.out = 1e-3 * s.gain * 1e3 * s.dsp.process (yy[rr++] / s.senseR);   // mV per mA
     for (auto& b : buckets) { b.out = b.bias + b.dsp.process (yy[rr] - b.bias, yy[rr + 1]); rr += 2; }
+    for (auto& t : tapes) { t.dsp.process (yy[rr] * t.scale, yy[rr + 1], t.out); rr += 2; }
     if (stereo()) { lastRight = yy[nn + ns + 1] + extraRight; if (! std::isfinite (lastRight)) lastRight = 0; }
     return out;
 }

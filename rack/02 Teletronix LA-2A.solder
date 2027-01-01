@@ -1,0 +1,231 @@
+solder 1
+title "Teletronix LA-2A"
+notes "The smooth one: Teletronix's LA-2A levelling amplifier. A glowing panel shines on a light-dependent resistor, and that resistor turns the sound down. It catches a note within about 10 milliseconds and lets go in two steps: half of the way at once, the rest over seconds, and more slowly the longer and harder it has been working. That is why it is hard to make it sound wrong.\n\nTurn up Peak Reduction until the needle moves as much as you like, then set the loudness with Gain. Limit holds the peaks more tightly than Compress. Emphasis is the small screw on the real front: turned down, it makes the unit listen mostly to the treble. Engineers like it behind the 1176: that one catches the peaks, this one evens out the rest.\n\nFollows Teletronix's drawing S-1014-1J of 1965, third revision (steampoweredradio.com), with the voltages printed on it. 0 dBFS is 8.7 V peak, so -18 dBFS is 0 dBu.\n\nNot on the drawing and estimated: how much light the T4 cell's panel gives and how its resistor answers, set to the published 10 ms attack, 60 ms to half the release and 0.5 to 5 s for the rest, and to compression that begins near -30 dBu with Peak Reduction up; the two transformers, from their makers' ratings; and the Limit switch, which Teletronix added later and which here lets the detector hear some of the sound before it is turned down.\n\nLeft out: the needle's own circuit, the gain reduction shown is calculated. Left and right share the cells' light, as two units do when their stereo connectors are joined."
+kind rack
+sidechain C9 T4A R6
+
+part IN IN1 4 20 r0 rs=50
+part XFMR T1 10 22 r0 zp=600 zs=50k lp=12 ll=0.4m rp=35 rs=2.5k cp=200p watts=0.05 fsat=20
+part GND GND 8 25 r0
+part GND GND 12 25 r0
+part R R5 15 24 r1 value=68k
+part GND GND 15 27 r0
+part NET NET 17 17 r0 value=Before
+part R R6 20 20 r0 value=68k
+part NET NET 24 17 r0 value=After
+part R R7 28 20 r0 value=2.7k
+part CELL T4A 33 25 r0m rlit=18k vlit=100 law=3.5 rdark=5M attack=14m release=42m memory=1.6 rest=42
+part GND GND 31 28 r0
+part NET NET 36 23 r1 value=Panel
+part GND GND 35 28 r0
+part POT R1 40 23 r3m value=100k taper=audio mid=8 knob=Gain order=2 set=2.7
+part GND GND 40 26 r0
+part TRIODE V1A 47 23 r0 model=12AX7
+part R R9 47 16 r1 value=220k
+part NET NET 47 13 r0 value=B2
+part R R10 47 30 r1 value=1.5k
+part GND GND 47 33 r0
+part R R11 53 33 r0 value=68k
+part NET NET 57 33 r1 value=Feedback
+part C C1 52 19 r0 value=0.02u
+part R R12 56 27 r1 value=470k
+part GND GND 56 30 r0
+part TRIODE V1B 60 23 r0 model=12AX7
+part R R13 60 16 r1 value=220k
+part NET NET 60 13 r0 value=B2
+part R R14 60 30 r1 value=2.7k
+part GND GND 60 33 r0
+part C C2 65 19 r0 value=0.1u
+part TRIODE V2A 74 19 r0 model=12BH7
+part R R17 74 12 r1 value=10k
+part NET NET 74 9 r0 value=B+
+part R R15 69 23 r1 value=470k
+part R R18 74 24 r1 value=1k
+part TRIODE V2B 74 31 r0 model=12BH7
+part R R20 74 37 r1 value=1k
+part GND GND 74 40 r0
+part C C3 80 15 r0 value=0.1u
+part NET NET 84 15 r1 value=Lower
+part NET NET 66 31 r3 value=Lower
+part R R19 68 35 r1 value=470k
+part GND GND 68 38 r0
+part C C5 84 27 r0 value=10u
+part XFMR T2 90 29 r0 zp=15k zs=600 lp=150 ll=30m rp=900 rs=40 cp=200p watts=0.3 fsat=25
+part GND GND 88 32 r0
+part GND GND 92 32 r0
+part R RL 97 31 r1 value=600
+part GND GND 97 34 r0
+part OUT OUT1 106 27 r0 fs=8.7
+part R R21 82 37 r0 value=100k
+part NET NET 94 37 r1 value=Feedback
+part R R22 86 41 r1 value=33k
+part GND GND 86 44 r0
+part C C4 91 41 r1 value=130p
+part GND GND 91 44 r0
+part NET NET 4 62 r3 value=After
+part POT R37 10 62 r0m value=1M taper=linear knob=Emphasis order=4 set=10
+part C C12 10 58 r0 value=0.001u
+part R RS1 15 62 r0 value=10k
+part POT R2 18 65 r3m value=100k taper=audio mid=10 knob="Peak Reduction" order=1 set=3
+part GND GND 18 68 r0
+part NET NET 4 55 r3 value=Before
+part SW S1 8 55 r0 knob=Limit order=3 set=open
+part R RS2 14 55 r0 value=180k
+part TRIODE V3 26 65 r0 model=12AX7 par=2
+part R R33 26 58 r1 value=220k
+part NET NET 26 55 r0 value=B+
+part R R31 26 72 r1 value=1k
+part GND GND 26 75 r0
+part C C8 30 72 r1 value=0.03u
+part GND GND 30 75 r0
+part C C9 33 61 r0 value=0.02u
+part R R3 39 69 r1 value=1M
+part GND GND 39 72 r0
+part PENTODE V4 47 65 r0 model=6AQ5
+part R R34 47 58 r1 value=22k
+part NET NET 47 55 r0 value=B+
+part R R36 47 72 r1 value=1k
+part GND GND 47 75 r0
+part C C10 51 72 r1 value=50u
+part GND GND 51 75 r0
+part R R35 54 60 r1 value=220k
+part NET NET 54 55 r0 value=B+
+part C C7D 56 69 r1 value=30u
+part GND GND 56 72 r0
+part NET NET 50 61 r1 value=Glow
+part NET NET 58 58 r3 value=Glow
+part C C11 61 58 r0 value=0.01u
+part NET NET 66 58 r1 value=Panel
+part NET NET 80 58 r0 value=HT
+part VDC V5 80 62 r0 value=355 rs=150
+part GND GND 80 65 r0
+part NET NET 90 62 r3 value=HT
+part R R29 93 62 r0 value=4.7k
+part NET NET 99 62 r1 value=B+
+part C C7B 97 66 r1 value=40u
+part GND GND 97 69 r0
+part NET NET 104 62 r3 value=B+
+part R R16 107 62 r0 value=68k
+part NET NET 113 62 r1 value=B2
+part C C7C 111 66 r1 value=10u
+part GND GND 111 69 r0
+
+wire 6 20 8 20
+wire 8 24 8 25
+wire 12 24 12 25
+wire 12 20 18 20
+wire 15 20 15 22
+wire 15 26 15 27
+wire 17 20 17 17
+wire 22 20 26 20
+wire 24 20 24 17
+wire 30 20 40 20
+wire 40 20 40 21
+wire 31 23 31 20
+wire 31 27 31 28
+wire 35 23 36 23
+wire 35 27 35 28
+wire 40 25 40 26
+wire 42 23 44 23
+wire 47 18 47 20
+wire 47 14 47 13
+wire 47 26 47 28
+wire 47 32 47 33
+wire 47 27 50 27
+wire 50 27 50 33
+wire 50 33 51 33
+wire 55 33 57 33
+wire 47 19 50 19
+wire 54 19 56 19
+wire 56 19 56 23
+wire 56 23 57 23
+wire 56 23 56 25
+wire 56 29 56 30
+wire 60 18 60 20
+wire 60 14 60 13
+wire 60 26 60 28
+wire 60 32 60 33
+wire 60 19 63 19
+wire 67 19 71 19
+wire 74 14 74 16
+wire 74 10 74 9
+wire 69 19 69 21
+wire 69 25 69 26
+wire 69 26 74 26
+wire 74 26 74 28
+wire 74 34 74 35
+wire 74 39 74 40
+wire 74 15 78 15
+wire 82 15 84 15
+wire 66 31 71 31
+wire 68 31 68 33
+wire 68 37 68 38
+wire 74 27 82 27
+wire 86 27 88 27
+wire 88 31 88 32
+wire 92 31 92 32
+wire 92 27 104 27
+wire 97 27 97 29
+wire 97 33 97 34
+wire 78 27 78 37
+wire 78 37 80 37
+wire 84 37 94 37
+wire 86 37 86 39
+wire 86 43 86 44
+wire 91 37 91 39
+wire 91 43 91 44
+wire 4 62 8 62
+wire 10 64 10 65
+wire 10 65 6 65
+wire 6 65 6 62
+wire 7 62 7 58
+wire 7 58 8 58
+wire 12 58 13 58
+wire 13 58 13 62
+wire 12 62 13 62
+wire 17 62 18 62
+wire 18 62 18 63
+wire 18 67 18 68
+wire 4 55 6 55
+wire 10 55 12 55
+wire 16 55 18 55
+wire 18 55 18 62
+wire 20 65 23 65
+wire 26 60 26 62
+wire 26 56 26 55
+wire 26 68 26 70
+wire 26 74 26 75
+wire 26 69 30 69
+wire 30 69 30 70
+wire 30 74 30 75
+wire 26 61 31 61
+wire 35 61 39 61
+wire 39 61 39 65
+wire 39 65 44 65
+wire 39 65 39 67
+wire 39 71 39 72
+wire 47 60 47 62
+wire 47 56 47 55
+wire 47 68 47 70
+wire 47 74 47 75
+wire 47 69 51 69
+wire 51 69 51 70
+wire 51 74 51 75
+wire 50 65 56 65
+wire 54 65 54 62
+wire 54 58 54 55
+wire 56 65 56 67
+wire 56 71 56 72
+wire 47 61 50 61
+wire 58 58 59 58
+wire 63 58 66 58
+wire 80 58 80 60
+wire 80 64 80 65
+wire 90 62 91 62
+wire 95 62 99 62
+wire 97 62 97 64
+wire 97 68 97 69
+wire 104 62 105 62
+wire 109 62 113 62
+wire 111 62 111 64
+wire 111 68 111 69

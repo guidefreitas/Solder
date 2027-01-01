@@ -8,7 +8,7 @@
 namespace solder {
 
 enum class PartType { Resistor, Capacitor, Inductor, Pot, Switch, VDC, VAC, Input, Output, Triode, Pentode, Rectifier,
-                      Diode, BJT, JFET, OpAmp, OutputTransformer, Transformer, PowerTransformer, Speaker, SpringTank, Optocoupler, Rotary, BucketBrigade, VCA, UltralinearTransformer,
+                      Diode, BJT, JFET, OpAmp, OutputTransformer, Transformer, PowerTransformer, Speaker, SpringTank, Optocoupler, Rotary, BucketBrigade, VCA, UltralinearTransformer, Tape, LightCell,
                       Ground, Label, NumTypes };
 inline bool isPanelControl (PartType t) { return t == PartType::Pot || t == PartType::Switch || t == PartType::Rotary; }
 
@@ -53,6 +53,8 @@ struct Wire { int x1 = 0, y1 = 0, x2 = 0, y2 = 0; };
 struct SwitchSetting
 {
     int steps = 2; double threshold = 0.5, value = 0;   // value: the saved setting, 0..1
+    unsigned at = 0;             // of a rotary switch: bit k for every position, from 0, in which this contact is closed. 0: from the threshold up
+    bool closed (double x) const;      // at this setting of the knob
     explicit SwitchSetting (const Part&);
 };
 

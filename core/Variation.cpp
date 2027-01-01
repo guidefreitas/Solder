@@ -109,6 +109,8 @@ Schematic applyUnit (const Schematic& in, std::vector<Change>* out, const std::s
             case PartType::SpringTank: scale ("gain", 1 + 0.10 * t * d.bell()); main ("decay", "Decay time", 1 + 0.15 * t * d.bell()); break;
             case PartType::BucketBrigade: { const double f = 1 + 0.10 * t * d.bell(); scale ("d1", f); scale ("d2", f); scale ("dmin", f); main ("dmax", "Clock", f); break; }
             case PartType::VCA: { const double z = num ("zero"); p.params["zero"] = formatValue (z + 0.02 * t * d.bell(), 5); main ("gain", "Gain", 1 + 0.10 * t * d.bell()); break; }      // the data sheet allows -1 to +2 dB
+            case PartType::Tape: main ("top", "Treble", (1 + 0.15 * t * d.bell()) * (1 - 0.5 * w * (0.3 + 0.7 * d.uniform()))); scale ("gain", 1 + 0.10 * t * d.bell()); scale ("full", 1 + 0.10 * t * d.bell()); break;      // heads wear, and get dirty
+            case PartType::LightCell: scale ("release", 1 + 0.30 * t * d.bell()); scale ("memory", 1 + 0.30 * t * d.bell()); main ("rlit", "Lit resistance", (1 + 0.25 * t * d.bell()) * (1 + 1.5 * w * d.uniform())); break;       // the panel fades with the years
             case PartType::Optocoupler:           // hand-made parts; the neon slowly blackens its own glass
             {
                 const double v = 1 + 0.10 * t * d.bell(); scale ("strike", v); scale ("burn", v); scale ("rise", 1 + 0.30 * t * d.bell());

@@ -1,0 +1,316 @@
+solder 1
+title "Fairchild 670"
+notes "The legend: Fairchild's 670, twenty tubes and 30 kg, on the Beatles' drums and voices and on most records cut in the sixties. It has no part that turns the sound down. The amplifier's own tubes do it: their grids are wound unevenly, so their gain falls smoothly as the control voltage pushes them further down, and it takes more and more of it.\n\nTurn up Input Gain or Threshold for more limiting. DC Threshold decides how: turned down it starts early and softly, at about 2:1, turned up it waits and then holds tightly. Time Constant goes from quick to slow: 1 lets go in 0.3 seconds, 2 in 0.8, 3 in 2 and 4 in 5. 5 and 6 recover quickly after a single peak and slowly, over 10 to 25 seconds, after a long loud passage.\n\nFollows Fairchild's drawing of the 660, which is one channel of the 670, in its manual (archive.org). The equation of the 6386 tube is the one Peter Raffensperger fitted to General Electric's curves (DAFx 2012). 0 dBFS is 8.7 V peak, so -18 dBFS is 0 dBu.\n\nNot on the drawing and estimated: most of the transformers; the supply of the side chain and the resting points of its tubes; how the DC Threshold control is wired in detail. The four tube pairs of each channel are drawn as one pair (par=4).\n\nOutput is not on the original, which has no such control. Left out: the meter, whose needle here shows the gain reduction as calculated, the balance trimmers, and the switch that links the channels: here left and right always turn down together. So is its other mode, which limits the middle and the sides of a stereo record instead of left and right."
+kind rack
+sidechain C7 V1 R3
+
+part IN IN1 4 20 r0 rs=50
+part POT P1 8 23 r3m value=1k taper=audio mid=32 knob="Input Gain" order=1 set=7
+part GND GND 8 26 r0
+part OT T1 16 25 r0m zp=48.6k zs=600 lp=143 ll=20m rp=1.5k rs=30 cp=40p watts=0.3 fsat=20
+part GND GND 14 28 r0
+part NET NET 26 25 r1 value=Control
+part R R1 22 19 r1 value=100k
+part R R2 22 31 r1 value=100k
+part TRIODE V1 32 14 r0 model=6386 par=4
+part R R4 32 20 r1 value=1.8k
+part NET NET 32 23 r2 value=Tail
+part R R6 38 10 r0 value=30
+part TRIODE V2 32 36 r0 model=6386 par=4
+part R R5 32 42 r1 value=1.8k
+part NET NET 32 45 r2 value=Tail
+part R R7 38 32 r0 value=30
+part R R3 36 18 r0 value=500
+part NET NET 39 18 r1 value=K2
+part NET NET 35 40 r1 value=K2
+part OT T2 48 25 r0 zp=8k zs=300 lp=40 ll=8m rp=150 rs=25 cp=200p watts=2 fsat=25
+part NET NET 43 25 r3 value=B240
+part GND GND 50 28 r0
+part R RL 54 27 r1 value=600
+part GND GND 54 30 r0
+part NET NET 57 20 r0 value=Line
+part POT P2 62 26 r3m value=10k taper=audio mid=32 knob=Output order=5 set=7.5
+part GND GND 62 29 r0
+part OUT OUT1 70 26 r0 fs=8.7 level=0
+part NET NET 4 66 r3 value=Line
+part XFMR T7 10 68 r0 zp=600 zs=173k lp=5.7 ll=0.5m rp=20 rs=3k cp=0 watts=1 fsat=25
+part GND GND 8 71 r0
+part R R8 16 62 r0 value=24k
+part R R9 16 85 r0 value=24k
+part POT R10A 22 65 r3m value=180k taper=audio mid=15 knob=Threshold order=2 set=5
+part NET NET 22 68 r2 value=Mid
+part POT R10B 22 89 r3m value=180k taper=audio mid=15 knob=Threshold order=2 set=5
+part NET NET 22 92 r2 value=Mid
+part TRIODE V5A 30 65 r0 model=12AX7
+part R R12 30 58 r1 value=100k
+part NET NET 30 55 r0 value=B2
+part NET NET 30 69 r2 value=K
+part C C3 36 61 r0 value=0.05u
+part R R17 40 69 r1 value=1M
+part GND GND 40 72 r0
+part TRIODE V6A 47 65 r0 model=12BH7
+part R R19 47 58 r1 value=100k
+part NET NET 47 55 r0 value=B2
+part R R21 47 72 r1 value=1k
+part GND GND 47 75 r0
+part R R23 52 69 r0 value=2.7k
+part NET NET 56 69 r1 value=W1
+part C C5 54 61 r0 value=0.1u
+part R R25 60 69 r1 value=330k
+part NET NET 60 72 r2 value=Bias
+part PENTODE V7 67 65 r0 model=6V6GT
+part GND GND 67 69 r0
+part R R27 73 65 r0 value=560
+part NET NET 76 65 r1 value=B3
+part TRIODE V5B 30 89 r0 model=12AX7
+part R R13 30 82 r1 value=100k
+part NET NET 30 79 r0 value=B2
+part NET NET 30 93 r2 value=K
+part C C4 36 85 r0 value=0.05u
+part R R18 40 93 r1 value=1M
+part GND GND 40 96 r0
+part TRIODE V6B 47 89 r0 model=12BH7
+part R R20 47 82 r1 value=100k
+part NET NET 47 79 r0 value=B2
+part R R22 47 96 r1 value=1k
+part GND GND 47 99 r0
+part R R24 52 93 r0 value=2.7k
+part NET NET 56 93 r1 value=W2
+part C C6 54 85 r0 value=0.1u
+part R R26 60 93 r1 value=330k
+part NET NET 60 96 r2 value=Bias
+part PENTODE V8 67 89 r0 model=6V6GT
+part GND GND 67 93 r0
+part R R28 73 89 r0 value=560
+part NET NET 76 89 r1 value=B3
+part NET NET 79 58 r0 value=PA
+part NET NET 79 85 r2 value=PB
+part OT T3 84 77 r0 zp=8k zs=130 lp=20 ll=15m rp=250 rs=3 cp=200p watts=12 fsat=30
+part NET NET 80 77 r3 value=B3
+part NET NET 94 75 r1 value=A1
+part NET NET 94 79 r1 value=A2
+part R R31 90 77 r1 value=3.9k
+part NET NET 86 87 r3 value=PA
+part NET NET 86 91 r3 value=PB
+part XFMR T3F 90 89 r0 zp=200k zs=600 lp=500 ll=100m rp=500 rs=20 cp=0 watts=5 fsat=20
+part NET NET 94 87 r1 value=W1
+part NET NET 94 91 r1 value=W2
+part NET NET 7 114 r3 value=Control
+part D D1 10 114 r0 model=1N4007
+part NET NET 13 114 r1 value=A1
+part NET NET 19 114 r3 value=Control
+part D D2 22 114 r0 model=1N4007
+part NET NET 25 114 r1 value=A2
+part NET NET 31 114 r3 value=A1
+part D D3 34 114 r0 model=1N4007
+part NET NET 37 114 r1 value=Rest
+part NET NET 43 114 r3 value=A2
+part D D4 46 114 r0 model=1N4007
+part NET NET 49 114 r1 value=Rest
+part NET NET 6 120 r3 value=Control
+part NET NET 6 134 r3 value=Rest
+part C C7 8 124 r1 value=2u
+part R R32 14 124 r1 value=220k
+part SW S1a 22 123 r1 at=1 knob="Time Constant" order=4 steps=6 pos=2 names="0.3 s|0.8 s|2 s|5 s|Auto|Auto slow"
+part R R33 22 127 r1 value=68k
+part SW S1b 30 123 r1 at=2 knob="Time Constant" order=4 steps=6 pos=2 names="0.3 s|0.8 s|2 s|5 s|Auto|Auto slow"
+part R R34 30 127 r1 value=470k
+part SW S1c 38 123 r1 at="3 4 5" knob="Time Constant" order=4 steps=6 pos=2 names="0.3 s|0.8 s|2 s|5 s|Auto|Auto slow"
+part C C8 38 127 r1 value=2u
+part SW S1d 46 123 r1 at=4 knob="Time Constant" order=4 steps=6 pos=2 names="0.3 s|0.8 s|2 s|5 s|Auto|Auto slow"
+part C C9 46 127 r1 value=4u
+part SW S1e 54 123 r1 at="5 6" knob="Time Constant" order=4 steps=6 pos=2 names="0.3 s|0.8 s|2 s|5 s|Auto|Auto slow"
+part R R35 54 127 r1 value=100k
+part C C10 54 131 r1 value=8u
+part SW S1f 62 123 r1 at=6 knob="Time Constant" order=4 steps=6 pos=2 names="0.3 s|0.8 s|2 s|5 s|Auto|Auto slow"
+part R R36 62 127 r1 value=100k
+part C C11 62 131 r1 value=20u
+part NET NET 74 120 r3 value=K
+part R R14 77 120 r0 value=18k
+part POT P3 84 120 r1 value=100k taper=linear knob="DC Threshold" order=3 set=3
+part R R15 84 115 r1 value=1M
+part NET NET 84 112 r0 value=B2
+part GND GND 84 123 r0
+part NET NET 74 126 r3 value=Mid
+part R R11 76 130 r1 value=24k
+part GND GND 76 133 r0
+part NET NET 94 112 r0 value=B240
+part VDC VA 94 116 r0 value=240 rs=33
+part GND GND 94 119 r0
+part NET NET 104 112 r0 value=Rest
+part VDC VB 104 116 r0 value=-7.2 rs=10
+part GND GND 104 119 r0
+part NET NET 114 112 r0 value=Tail
+part VDC VC 114 116 r0 value=-3.1 rs=1
+part GND GND 114 119 r0
+part NET NET 124 112 r0 value=Bias
+part VDC VD 124 116 r0 value=-14 rs=1k
+part GND GND 124 119 r0
+part NET NET 134 112 r0 value=B2
+part VDC VE 134 116 r0 value=240 rs=100
+part GND GND 134 119 r0
+part NET NET 144 112 r0 value=B3
+part VDC VF 144 116 r0 value=240 rs=100
+part GND GND 144 119 r0
+
+wire 6 20 8 20
+wire 8 20 8 21
+wire 8 25 8 26
+wire 10 23 14 23
+wire 14 27 14 28
+wire 18 22 18 14
+wire 18 14 29 14
+wire 18 28 18 36
+wire 18 36 29 36
+wire 18 25 26 25
+wire 22 14 22 17
+wire 22 21 22 25
+wire 22 25 22 29
+wire 22 33 22 36
+wire 32 17 32 18
+wire 32 22 32 23
+wire 32 11 32 10
+wire 32 10 36 10
+wire 32 39 32 40
+wire 32 44 32 45
+wire 32 33 32 32
+wire 32 32 36 32
+wire 32 18 34 18
+wire 38 18 39 18
+wire 32 40 35 40
+wire 40 10 46 10
+wire 46 10 46 22
+wire 40 32 46 32
+wire 46 32 46 28
+wire 46 25 43 25
+wire 50 27 50 28
+wire 50 23 62 23
+wire 62 23 62 24
+wire 54 23 54 25
+wire 54 29 54 30
+wire 57 23 57 20
+wire 62 28 62 29
+wire 64 26 68 26
+wire 4 66 8 66
+wire 8 70 8 71
+wire 12 66 12 62
+wire 12 62 14 62
+wire 18 62 22 62
+wire 22 62 22 63
+wire 12 70 12 85
+wire 12 85 14 85
+wire 18 85 22 85
+wire 22 85 22 87
+wire 22 67 22 68
+wire 24 65 27 65
+wire 22 91 22 92
+wire 24 89 27 89
+wire 30 62 30 60
+wire 30 56 30 55
+wire 30 68 30 69
+wire 30 61 34 61
+wire 38 61 40 61
+wire 40 61 40 65
+wire 40 65 44 65
+wire 40 65 40 67
+wire 40 71 40 72
+wire 47 62 47 60
+wire 47 56 47 55
+wire 47 68 47 70
+wire 47 74 47 75
+wire 47 69 50 69
+wire 54 69 56 69
+wire 47 61 52 61
+wire 56 61 60 61
+wire 60 61 60 65
+wire 60 65 64 65
+wire 60 65 60 67
+wire 60 71 60 72
+wire 67 68 67 69
+wire 70 65 71 65
+wire 75 65 76 65
+wire 30 86 30 84
+wire 30 80 30 79
+wire 30 92 30 93
+wire 30 85 34 85
+wire 38 85 40 85
+wire 40 85 40 89
+wire 40 89 44 89
+wire 40 89 40 91
+wire 40 95 40 96
+wire 47 86 47 84
+wire 47 80 47 79
+wire 47 92 47 94
+wire 47 98 47 99
+wire 47 93 50 93
+wire 54 93 56 93
+wire 47 85 52 85
+wire 56 85 60 85
+wire 60 85 60 89
+wire 60 89 64 89
+wire 60 89 60 91
+wire 60 95 60 96
+wire 67 92 67 93
+wire 70 89 71 89
+wire 75 89 76 89
+wire 67 62 67 60
+wire 67 60 82 60
+wire 82 60 82 74
+wire 67 86 67 83
+wire 67 83 82 83
+wire 82 83 82 80
+wire 79 58 79 60
+wire 79 85 79 83
+wire 82 77 80 77
+wire 86 75 94 75
+wire 86 79 94 79
+wire 86 87 88 87
+wire 86 91 88 91
+wire 92 87 94 87
+wire 92 91 94 91
+wire 7 114 8 114
+wire 12 114 13 114
+wire 19 114 20 114
+wire 24 114 25 114
+wire 31 114 32 114
+wire 36 114 37 114
+wire 43 114 44 114
+wire 48 114 49 114
+wire 6 120 64 120
+wire 6 134 64 134
+wire 8 120 8 122
+wire 8 126 8 134
+wire 14 120 14 122
+wire 14 126 14 134
+wire 22 120 22 121
+wire 22 129 22 134
+wire 30 120 30 121
+wire 30 129 30 134
+wire 38 120 38 121
+wire 38 129 38 134
+wire 46 120 46 121
+wire 46 129 46 134
+wire 54 120 54 121
+wire 54 133 54 134
+wire 62 120 62 121
+wire 62 133 62 134
+wire 74 120 75 120
+wire 79 120 82 120
+wire 84 118 84 117
+wire 84 113 84 112
+wire 84 122 84 123
+wire 74 126 76 126
+wire 76 126 76 128
+wire 76 132 76 133
+wire 94 112 94 114
+wire 94 118 94 119
+wire 104 112 104 114
+wire 104 118 104 119
+wire 114 112 114 114
+wire 114 118 114 119
+wire 124 112 124 114
+wire 124 118 124 119
+wire 134 112 134 114
+wire 134 118 134 119
+wire 144 112 144 114
+wire 144 118 144 119

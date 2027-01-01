@@ -17,7 +17,7 @@ struct Palette::Item : public juce::Button
         const float u = juce::jmin (6.5f, juce::jmin (area.getWidth() / (w + 1.0f), area.getHeight() / (h + 1.2f)));
         drawPartSymbol (g, p, area.getCentre() - juce::Point<float> ((float) (d.x0 + d.x1) / 2, (float) (d.y0 + d.y1) / 2 + (type == PartType::Ground ? 0.3f : 0.0f)) * u, u, theme::ink, 1.2f);
         g.setFont (theme::font (11.5f, 500)); g.setColour (theme::ink);
-        static const std::map<PartType, const char*> shortName { { PartType::OutputTransformer, "Push-pull OT" }, { PartType::UltralinearTransformer, "Ultralinear OT" }, { PartType::Transformer, "Transformer" }, { PartType::PowerTransformer, "Power trans." }, { PartType::Pentode, "Pentode" }, { PartType::BucketBrigade, "Delay chip" }, { PartType::VCA, "VCA" }, { PartType::Rectifier, "Rectifier" }, { PartType::Pot, "Pot" }, { PartType::BJT, "BJT" }, { PartType::SpringTank, "Spring tank" }, { PartType::Speaker, "Speaker" }, { PartType::Optocoupler, "Optocoupler" } };
+        static const std::map<PartType, const char*> shortName { { PartType::OutputTransformer, "Push-pull OT" }, { PartType::UltralinearTransformer, "Ultralinear OT" }, { PartType::Transformer, "Transformer" }, { PartType::PowerTransformer, "Power trans." }, { PartType::Pentode, "Pentode" }, { PartType::BucketBrigade, "Delay chip" }, { PartType::VCA, "VCA" }, { PartType::Rectifier, "Rectifier" }, { PartType::Pot, "Pot" }, { PartType::BJT, "BJT" }, { PartType::SpringTank, "Spring tank" }, { PartType::Speaker, "Speaker" }, { PartType::Optocoupler, "Optocoupler" }, { PartType::Tape, "Tape echo" }, { PartType::LightCell, "Light cell" } };
         auto it = shortName.find (type);
         g.drawText (it != shortName.end() ? it->second : d.title, r, juce::Justification::centred, false);
     }
@@ -42,7 +42,7 @@ struct Palette::Content : public juce::Component
 Palette::Palette (std::function<void (PartType)> cb) : content (std::make_unique<Content>())
 {
     static const PartType order[] = { PartType::Resistor, PartType::Capacitor, PartType::Inductor, PartType::Pot, PartType::Switch, PartType::Rotary, PartType::Triode, PartType::Pentode, PartType::Rectifier, PartType::Ground, PartType::Label,
-        PartType::OutputTransformer, PartType::UltralinearTransformer, PartType::Transformer, PartType::PowerTransformer, PartType::VDC, PartType::VAC, PartType::Input, PartType::Output, PartType::Speaker, PartType::SpringTank, PartType::Diode, PartType::BJT, PartType::JFET, PartType::OpAmp, PartType::Optocoupler, PartType::BucketBrigade, PartType::VCA };
+        PartType::OutputTransformer, PartType::UltralinearTransformer, PartType::Transformer, PartType::PowerTransformer, PartType::VDC, PartType::VAC, PartType::Input, PartType::Output, PartType::Speaker, PartType::SpringTank, PartType::Diode, PartType::BJT, PartType::JFET, PartType::OpAmp, PartType::Optocoupler, PartType::LightCell, PartType::BucketBrigade, PartType::Tape, PartType::VCA };
     for (auto t : order) { auto i = std::make_unique<Item> (t); i->onClick = [cb, t] { cb (t); }; content->addAndMakeVisible (*i); content->items.push_back (std::move (i)); }
     vp.setViewedComponent (content.get(), false); vp.setScrollBarsShown (true, false); vp.setScrollBarThickness (8); addAndMakeVisible (vp);
 }

@@ -14,6 +14,7 @@
 #include "Schematic.h"
 #include "SpringTank.h"
 #include "BucketBrigade.h"
+#include "TapeLoop.h"
 #include "Cone.h"
 
 namespace solder {
@@ -53,7 +54,7 @@ public:
         struct Element { double volts = 0, amps = 0; };                 // of a capacitor or inductor
         struct Port    { double v[3] = {}, i[3] = {}, st[2] = {}, avg[4] = {}, rail[2] = {}; };
         double mains = 1, heat = 1; std::vector<Element> elements; std::vector<Port> devices; std::vector<double> phases;
-        std::vector<const SpringTank*> springs; std::vector<const BucketBrigade*> buckets; std::vector<double> springOut, bucketOut; std::vector<Cone::Memory> cones;
+        std::vector<const SpringTank*> springs; std::vector<const BucketBrigade*> buckets; std::vector<double> springOut, bucketOut; std::vector<const TapeLoop*> tapes; std::vector<Cone::Memory> cones;
         std::vector<size_t> names;                                      // which element each one is. Another cabinet can have one more or less: an open back is a mass of air as well as a spring
         /** Takes on what another drawing's snapshot holds, element by element. False when the two are too different. No allocation. */
         bool take (const Snapshot&) noexcept;
@@ -84,6 +85,13 @@ public:
     int capacitor (const std::string& part) const { for (size_t i = 0; i < states.size(); ++i) if (states[i].key == part) return (int) i; return -1; }
     double capacitorVolts (int state) const noexcept { return y[(size_t) (nn + state)]; }
 
+    // For StereoPair: a light cell's conductance, and how much current a remote-cutoff tube's grid steers
+    int lightCell (const std::string& part) const { for (size_t i = 0; i < devices.size(); ++i) if (devices[i].kind == Dev::Opto && devices[i].k[6] > 0 && devices[i].part == part) return (int) i; return -1; }
+    void cellState (int cell, double* to) const noexcept { to[0] = devices[(size_t) cell].st[0]; to[1] = devices[(size_t) cell].st[1]; }
+    void setCellState (int cell, const double* from) noexcept { devices[(size_t) cell].st[0] = from[0]; devices[(size_t) cell].st[1] = from[1]; }
+    int remoteTube (const std::string& part) const { for (size_t i = 0; i < devices.size(); ++i) if (devices[i].kind == Dev::Remote && devices[i].part == part) return (int) i; return -1; }
+    double steepness (int tube, double grid, double plate) noexcept { const double v[2] = { grid, plate }; double i[2], d[6]; evalDevice (devices[(size_t) tube], v, i, d, 0); return d[3]; }
+
     int numNodes() const { return nNodes; }                // including ground (index 0)
     void nodeVoltages (double* out) const noexcept;        // numNodes() values
     double probe (int node) const noexcept;
@@ -102,19 +110,20 @@ public:
 private:
     Circuit() = default;
 
-    enum class Dev { Triode, Pentode, VacDiode, Diode, BJT, JFET, OpAmp, Core, Opto, VCA };
+    enum class Dev { Triode, Pentode, VacDiode, Diode, BJT, JFET, OpAmp, Core, Opto, VCA, Remote };
     struct Device { Device (Dev kd, int p) : kind (kd), port (p) {} Dev kind; int port = 0; double k[16] = {}; double st[2] = {}; double rail[2] = {}; bool follows = false; std::string part; std::vector<std::string> twins; double avgV = 0, avgI = 0, avgS = 0, avgP = 0, pmax = 0; };
     struct TriodeBatch { int port[4]; double k[40]; };          // four tubes, solved side by side: k[n * 4 + tube]
     struct Port   { int a, b; };
     struct State  { int a, b; bool inductor; double value; std::string key; double phys = 0; };
     struct VarR   { int a, b; int control; int role; double r, mid; int taper; double offR = 1e9; bool invert = false; double threshold = 0.5; int contact = 0, last = 0; };   // contact, last: rotary switch, from 0
-    enum class Src { DC, AC, In, Spring, Bucket, Cone };
+    enum class Src { DC, AC, In, Spring, Bucket, Cone, Tape };
     struct Source { int a, b; Src kind; double amp; double freq; int index; std::string part; bool follows = false; double drawnHz = 0; };  // Norton current amp*x injected into a, out of b. drawnHz: the frequency of a supply on the power line, else 0
     struct Cond   { int a, b; double g; };
     struct Gain   { int out, plus, minus; double g; };           // an op-amp without limits: g times its input voltage, as a current into its output resistance
     struct Winding{ int a, b, core; double n, r; };
     struct Spring { int senseA, senseB; double senseR, decay, gain; SpringTank dsp; double out = 0; };
     struct Bucket { int in, control, ref; BucketClock clock; double bias, limit; BucketBrigade dsp; double out = 0; };
+    struct Tape { int record, control, ref; double scale, gain; TapeSpec spec; TapeLoop dsp; double out[4] = {}; };     // scale: 1 over the volts that fill the tape
 
     int node() { return nTotal++; }
     void buildMatrices (double h, double theta);
@@ -141,6 +150,7 @@ private:
     std::vector<Winding> windings;
     std::vector<Spring> springs;
     std::vector<Bucket> buckets;
+    std::vector<Tape> tapes;
     std::vector<Cone> cones;
     std::vector<ControlInfo> controlInfos;
     std::vector<double> controlValues;
@@ -162,7 +172,7 @@ private:
     Vec zAct;                        // Znn with only the active ports' columns
     std::vector<int> perm, active;
     int numActive = -1;
-    struct { std::vector<int> states, devices, sources, springs, buckets, cones; } place;      // in a Snapshot, -1: not there
+    struct { std::vector<int> states, devices, sources, springs, buckets, tapes, cones; } place;      // in a Snapshot, -1: not there
     long samples = 0, iterations = 0, failures = 0;
     int badStreak = 0;
 };

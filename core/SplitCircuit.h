@@ -59,6 +59,11 @@ public:
     void setDcCurrent (int source, double amps) noexcept { main->setDcCurrent (source, amps); }
     int capacitor (const std::string& part) const { return main->capacitor (part); }
     double capacitorVolts (int state) const noexcept { return main->capacitorVolts (state); }
+    int lightCell (const std::string& part) const { return main->lightCell (part); }
+    void cellState (int cell, double* to) const noexcept { main->cellState (cell, to); }
+    void setCellState (int cell, const double* from) noexcept { main->setCellState (cell, from); }
+    int remoteTube (const std::string& part) const { return main->remoteTube (part); }
+    double steepness (int tube, double grid, double plate) noexcept { return main->steepness (tube, grid, plate); }
 
     int numNodes() const { return nodes; }
     void nodeVoltages (double* out) noexcept;

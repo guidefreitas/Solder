@@ -1,0 +1,262 @@
+solder 1
+title "Maestro Echoplex EP-3"
+notes "The tape echo of Jimmy Page, Brian May and Eddie Van Halen: Maestro's solid-state Echoplex EP-3. A loop of tape runs at one speed. Echo Delay slides the record head along it, so the delay glides when you move it, and new notes bend while it moves.\n\nEcho Sustain sets how many repeats there are, and far up they feed themselves until they run away into a howl, limited by the tape. Echo Volume goes from the dry sound to the echo alone. The preamp colours the dry sound as well, with the unit in the rack and Echo Volume down. Record Level is the trimmer inside: higher is thicker and more distorted.\n\nFollows the circuit in Maestro's service manual for serial numbers 9451 to 12960 (archive.org), with the voltages printed on it. Delay from 80 to 700 ms.\n\nEstimated: what the heads give and when the tape is full, set so that the record amplifier runs out of room just after the tape does; the wobble, within the manual's 0.3 %; and the transistors, close relatives of the ones on the drawing.\n\nLeft out: the bias oscillator, the erase head, sound-on-sound and tape noise. A pad in front and a level at the end, which the real one doesn't have, fit its instrument level to the studio level in the rack."
+cab 0
+
+part IN IN1 4 20 r0 rs=50
+part R PAD1 9 20 r0 value=10k
+part R PAD2 13 24 r1 value=1.5k
+part GND GND 13 27 r0
+part C C1 17 20 r0 value=0.047u
+part R R1 22 20 r0 value=100k
+part R R2 27 24 r1 value=1M
+part GND GND 27 27 r0
+part C C2 31 24 r1 value=100p
+part GND GND 31 27 r0
+part JFET Q5 36 20 r0 model=2N5457
+part R R3 36 14 r1 value=22k
+part NET NET 36 10 r0 value=VP
+part R R4 36 25 r1 value=3.3k
+part GND GND 36 28 r0
+part C C3 41 17 r0 value=0.1u
+part NET NET 45 15 r0 value=Pre
+part R R5 49 17 r0 value=100k
+part POT P3 60 21 r3m value=500k taper=audio mid=15 knob="Echo Volume" order=3 set=4.5
+part GND GND 63 22 r0
+part NET NET 50 25 r3 value=Echo
+part R R6 54 25 r0 value=220k
+part C C4 58 29 r1 value=470p
+part GND GND 58 32 r0
+part R R7 64 29 r1 value=100k
+part GND GND 64 32 r0
+part R R8 68 17 r0 value=100k
+part R R9 68 25 r0 value=100k
+part R RL 76 21 r1 value=470k
+part GND GND 76 24 r0
+part OUT OUT1 80 17 r0 fs=8.7 level=16
+part NET NET 88 17 r3 value=Echo
+part POT P2 90 21 r3m value=500k taper=audio mid=15 knob="Echo Sustain" order=2 set=5
+part GND GND 90 24 r0
+part NET NET 94 21 r1 value=Sustain
+part NET NET 4 50 r3 value=Pre
+part POT P4 8 53 r3m value=500k taper=audio mid=15 knob="Record Level" order=4 set=6
+part GND GND 8 56 r0
+part R R10 15 53 r0 value=47k
+part C C5 15 50 r0 value=0.002u
+part NET NET 9 60 r3 value=Sustain
+part C C6 11 64 r1 value=100p
+part GND GND 11 67 r0
+part C C7 15 60 r0 value=0.0015u
+part R R11 20 60 r0 value=470k
+part C C8 32 53 r0 value=0.1u
+part R R12 37 57 r1 value=47k
+part GND GND 37 60 r0
+part BJT Q3 44 53 r0 model=2N5088 tweak="bf=250"
+part R R13 44 43 r1 value=22k
+part NET NET 44 40 r0 value=VR
+part R R14 42 49 r0 value=470k
+part R R15 44 59 r1 value=1k
+part GND GND 44 62 r0
+part C C9 48 59 r1 value=100u
+part GND GND 48 62 r0
+part C C10 52 48 r0 value=0.1u
+part R R16 58 48 r0 value=22k
+part C C11 58 44 r0 value=0.002u
+part R R17 64 44 r1 value=4.7M
+part NET NET 64 40 r0 value=VR
+part C C12 67 51 r1 value=0.33u
+part R R18 67 56 r1 value=10k
+part GND GND 67 59 r0
+part BJT Q4 72 48 r0 model=2N5088 tweak="bf=175"
+part R R19 72 42 r1 value=10k
+part NET NET 72 38 r0 value=VR
+part R R20 72 54 r1 value=2.2k
+part GND GND 72 57 r0
+part C C13 76 54 r1 value=0.003u
+part L L1 76 59 r1 value=18m r=40
+part GND GND 76 62 r0
+part R R21 80 59 r1 value=3.3k
+part GND GND 80 62 r0
+part C C14 80 45 r0 value=1u
+part L L2 86 45 r0 value=18m r=40
+part C C15 86 41 r0 value=200p
+part TAPE TAPE1 97 47 r0 d1=0 moves="the record head" slow=0.08 fast=0.7 rrec=70 full=0.22m gain=3m rplay=395 top=7k wow=0.06 wowhz=0.9 flutter=0.07
+part NET NET 91 47 r3 value=Slide
+part GND GND 93 50 r0
+part C C16 106 44 r0 value=1u
+part R R22 111 48 r1 value=470k
+part NET NET 111 51 r2 value=E2
+part BJT Q1 116 44 r0 model=2N5088 tweak="bf=400"
+part R R23 116 38 r1 value=22k
+part NET NET 116 34 r0 value=VQ
+part R R24 116 49 r1 value=1k
+part R R25 116 54 r1 value=100
+part GND GND 116 57 r0
+part C C17 120 49 r1 value=100u
+part NET NET 122 51 r1 value=FBK
+part BJT Q2 125 41 r0 model=2N5088 tweak="bf=400"
+part R R26 125 35 r1 value=10k
+part NET NET 125 31 r0 value=VP
+part R R27 125 48 r1 value=3.3k
+part GND GND 125 51 r0
+part NET NET 131 45 r1 value=E2
+part C C18 129 48 r1 value=100u
+part GND GND 129 51 r0
+part R R28 132 38 r0 value=18k
+part C C19 137 38 r0 value=0.003u
+part NET NET 141 38 r1 value=FBK
+part C C20 132 35 r0 value=0.02u
+part NET NET 136 35 r1 value=Echo
+part NET NET 10 82 r0 value=VR
+part VDC V1 10 86 r0 value=22 rs=20
+part GND GND 10 89 r0
+part NET NET 20 86 r3 value=VR
+part R R29 23 86 r0 value=1k
+part NET NET 29 86 r1 value=VP
+part C C21 27 90 r1 value=35u
+part GND GND 27 93 r0
+part NET NET 36 86 r3 value=VP
+part R R30 39 86 r0 value=10k
+part NET NET 45 86 r1 value=VQ
+part C C22 43 90 r1 value=35u
+part GND GND 43 93 r0
+part NET NET 60 82 r0 value=Ref
+part VDC V2 60 86 r0 value=1 rs=1
+part GND GND 60 89 r0
+part NET NET 70 84 r0 value=Ref
+part POT P1 70 87 r3m value=10k taper=linear knob="Echo Delay" order=1 set=4.5
+part GND GND 70 90 r0
+part NET NET 75 87 r1 value=Slide
+
+wire 6 20 7 20
+wire 11 20 15 20
+wire 13 20 13 22
+wire 13 26 13 27
+wire 19 20 20 20
+wire 24 20 34 20
+wire 27 20 27 22
+wire 27 26 27 27
+wire 31 20 31 22
+wire 31 26 31 27
+wire 36 18 36 16
+wire 36 12 36 10
+wire 36 22 36 23
+wire 36 27 36 28
+wire 36 17 39 17
+wire 43 17 47 17
+wire 45 17 45 15
+wire 51 17 66 17
+wire 60 17 60 19
+wire 62 21 63 21
+wire 63 21 63 22
+wire 60 23 60 25
+wire 50 25 52 25
+wire 56 25 66 25
+wire 58 25 58 27
+wire 58 31 58 32
+wire 64 25 64 27
+wire 64 31 64 32
+wire 70 25 73 25
+wire 73 25 73 17
+wire 70 17 78 17
+wire 76 17 76 19
+wire 76 23 76 24
+wire 88 17 90 17
+wire 90 17 90 19
+wire 90 23 90 24
+wire 92 21 94 21
+wire 4 50 13 50
+wire 8 50 8 51
+wire 8 55 8 56
+wire 10 53 13 53
+wire 17 50 17 53
+wire 17 53 30 53
+wire 9 60 13 60
+wire 11 60 11 62
+wire 11 66 11 67
+wire 17 60 18 60
+wire 22 60 24 60
+wire 24 60 24 53
+wire 34 53 42 53
+wire 37 53 37 55
+wire 37 59 37 60
+wire 44 51 44 45
+wire 44 41 44 40
+wire 40 49 40 53
+wire 44 55 44 57
+wire 44 61 44 62
+wire 44 56 48 56
+wire 48 56 48 57
+wire 48 61 48 62
+wire 44 48 50 48
+wire 54 48 56 48
+wire 55 48 55 44
+wire 55 44 56 44
+wire 60 44 61 44
+wire 61 44 61 48
+wire 60 48 70 48
+wire 64 48 64 46
+wire 64 42 64 40
+wire 67 48 67 49
+wire 67 53 67 54
+wire 67 58 67 59
+wire 72 46 72 44
+wire 72 40 72 38
+wire 72 50 72 52
+wire 72 56 72 57
+wire 72 51 76 51
+wire 76 51 76 52
+wire 76 56 76 57
+wire 76 61 76 62
+wire 76 56 80 56
+wire 80 56 80 57
+wire 80 61 80 62
+wire 72 45 78 45
+wire 82 45 84 45
+wire 83 45 83 41
+wire 83 41 84 41
+wire 88 41 89 41
+wire 89 41 89 45
+wire 88 45 93 45
+wire 91 47 93 47
+wire 93 49 93 50
+wire 101 44 104 44
+wire 108 44 114 44
+wire 111 44 111 46
+wire 111 50 111 51
+wire 116 42 116 40
+wire 116 36 116 34
+wire 116 46 116 47
+wire 116 51 116 52
+wire 116 56 116 57
+wire 116 47 120 47
+wire 116 51 122 51
+wire 116 41 123 41
+wire 125 39 125 37
+wire 125 33 125 31
+wire 125 43 125 46
+wire 125 50 125 51
+wire 125 45 131 45
+wire 129 45 129 46
+wire 129 50 129 51
+wire 125 38 130 38
+wire 134 38 135 38
+wire 139 38 141 38
+wire 128 38 128 35
+wire 128 35 130 35
+wire 134 35 136 35
+wire 10 82 10 84
+wire 10 88 10 89
+wire 20 86 21 86
+wire 25 86 29 86
+wire 27 86 27 88
+wire 27 92 27 93
+wire 36 86 37 86
+wire 41 86 45 86
+wire 43 86 43 88
+wire 43 92 43 93
+wire 60 82 60 84
+wire 60 88 60 89
+wire 70 84 70 85
+wire 70 89 70 90
+wire 72 87 75 87

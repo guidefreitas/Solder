@@ -37,6 +37,9 @@ const std::vector<DeviceModel>& modelLibrary()
         triode ("6SN7",  "Octal medium-mu twin triode, mu 20",            20.92,  1.366, 1522.4, 141.2, 0.0,  2.4e-12, 4.0e-12, 0.7e-12),
         // Fitted to the plate curves and ratings on Ei's data sheet (tools/fit_12bh7.py)
         [] { auto m = triode ("12BH7", "Medium-mu driver, 3.5 W plate", 24.189, 1.323, 535.3, 73.6, 0.0, 3.2e-12, 2.6e-12, 0.5e-12); m.p["pmax"] = 3.5; return m; }(),
+        // Remote cutoff, for limiters: another equation, see Dev::Remote in Circuit.cpp. Raffensperger's fit to the data sheet
+        { "6386", ModelKind::Triode, "Remote-cutoff twin triode (GE 5-star, Fairchild 670)", { {"remote",1},{"k",3.981e-8},{"ep",2.383},{"g0",0.5},{"g1",0.1},{"eg",1.8},{"s0",0.5},{"s1",0.03922},{"s2",0.2},
+            {"mu",17},{"kg1",1},{"gg",6.0e-4},{"cg",9.9},{"xi",1.31},{"cgk",2.0e-12},{"cgp",1.2e-12},{"cpk",1.1e-12},{"pmax",1.5} } },
         // Power tubes: plate curves, idle currents, power and distortion from their data sheets, alone and in push-pull (tools/fit_pentodes.py)
         pentode ("6V6GT", "Beam power tube, 12 W plate (small Fenders)",   12.196, 1.244, 1374.3, 44.48, 7.19, 7.29e-4, 10299, 9.0e-12, 0.7e-12, 14.0, 15.08),
         pentode ("6L6GC", "Beam power tube, 30 W plate (big Fenders)",     10.402, 1.285, 1138.9, 32.83, 8.12, 5.06e-4, 14781, 10.0e-12, 0.6e-12, 30.0, 14.79),
@@ -99,7 +102,7 @@ const DeviceModel* findModel (const std::string& name, ModelKind kind)
     auto norm = [] (const std::string& s) { std::string r; for (char c : s) if (c != ' ' && c != '-') r += (char) std::toupper ((unsigned char) c); return r; };
     std::string n = norm (name);
     if (n == "ECC83") n = "12AX7"; else if (n == "ECC81") n = "12AT7"; else if (n == "ECC82") n = "12AU7";
-    else if (n == "5AR4") n = "GZ34"; else if (n == "6V6") n = "6V6GT"; else if (n == "6L6") n = "6L6GC"; else if (n == "6BQ5") n = "EL84"; else if (n == "6CA7") n = "EL34"; else if (n == "6267") n = "EF86"; else if (n == "6V4") n = "EZ80"; else if (n == "6CA4") n = "EZ81";
+    else if (n == "5AR4") n = "GZ34"; else if (n == "6V6" || n == "6AQ5") n = "6V6GT"; else if (n == "6L6") n = "6L6GC"; else if (n == "6BQ5") n = "EL84"; else if (n == "6CA7") n = "EL34"; else if (n == "6267") n = "EF86"; else if (n == "6V4") n = "EZ80"; else if (n == "6CA4") n = "EZ81";
     else if (n == "1N914" || n == "MA150" || n == "1SS133") n = "1N4148"; else if (n == "RC4558" || n == "JRC4558") n = "4558"; else if (n == "M5218") n = "4558"; else if (n == "M5223") n = "LM358"; else if (n == "TL071" || n == "TL074") n = "TL072";
     else if (n == "5Y3") n = "5Y3GT"; else if (n == "5U4") n = "5U4GB";
     for (auto& m : modelLibrary())
