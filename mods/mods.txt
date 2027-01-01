@@ -516,3 +516,74 @@ about A much smaller bypass capacitor on the first tube. Less gain in the low no
 source Described for Fender amps: Tone Lizard, Modifications
 link https://tone-lizard.com/modifications/
 set C2 0.68u
+
+# Drake transformers. Published: impedances, core stacks, voltages and sag (see the links). No inductance, leakage or capacitance was found for any of them,
+# so those are scaled from the transformer the amp comes with, which is itself an estimate:
+#   1202-132: 2.2k instead of 1.7k on a 2 inch stack instead of 1.5 (Dagnall C1998, 38 x 38 mm core), same secondary turns and lamination. So primary turns
+#     squared x 1.29 and core area x 1.33 give inductance x 1.72 and saturation at 55 / 1.33 Hz; a turn 1.125 times as long gives leakage and resistance x 1.46.
+#   784-103: 8k instead of 6.6k, nothing known of its core, so turns squared x 1.21 and the rest the same.
+#   Early 50 W: 9.4 kG at full power, taken as at 60 Hz with a core that saturates at 18 kG, so full power down to 31 Hz. Half of that is put down to more
+#     turns and half to more iron.
+#   Mains: winding voltages and resistances set so the amp reaches the published voltages. mod_tests checks them.
+
+mod Drake output transformer
+for Marshall JCM800 2203
+for Marshall JCM800 2203 Zakk Wylde
+for Marshall 1959 Slash S.I.R. #34/#36
+for Marshall Silver Jubilee 2555
+about Model 1202-132, from the 1967 Plexis: more iron and a higher impedance than the Dagnall type. A subtle change: the lowest notes hold together longer when pushed very hard, with slightly less power. Inductance and leakage are estimates.
+source The 2 inch stack: The 1965-1967 Marshall Super 100. The 2.2k impedance: Aracom Amplifiers, history of early Marshalls
+link https://roef.folk.ntnu.no/JTM100.htm
+set T2 zp=2.2k
+set T2 lp=15
+set T2 ll=7.3m
+set T2 rp=47
+set T2 rs=0.09
+set T2 cp=1.1n
+set T2 fsat=41
+
+mod Drake mains transformer
+for Marshall JCM800 2203
+for Marshall JCM800 2203 Zakk Wylde
+for Marshall 1959 Slash S.I.R. #34/#36
+about Model 1203-80 with the Drake 3 H choke, from the 1967 Plexis: about 490 V at rest instead of 470 V, dropping nearly 90 V flat out instead of 55 V. A subtle change, heard mostly with Master high. The bias trimmer is turned down to suit.
+source 490 V: Merren Audio's copy. The sag: The Evolution of the 100W Circuit, amparchives.com. The choke: The 1965-1967 Marshall Super 100
+link https://www.merrenaudio.com/marshall_power_transformers
+set V20 386
+set V20 rs=42
+set V20 rp=2.1
+set T3 3
+set T3 r=110
+set RV1 set=2
+
+mod Early Drake output transformer
+for Marshall 1987 50 W Plexi
+about The early 50 W Drake with the PA winding: many more primary turns and low flux. A subtle change: the lowest notes stay fuller when it is driven very hard. The later 784-139 is rated like the one already in this amp. Most values are estimates.
+source A rewinder's measurement of one from a 50 W Marshall tremolo amp, groupdiy.com. Its 3.5k impedance: Aracom Amplifiers, which lists it as 784-128
+link https://groupdiy.com/threads/drake-50-watt-opt.82774/
+set T2 zp=3.5k
+set T2 lp=28
+set T2 ll=15.8m
+set T2 rp=123
+set T2 rs=0.35
+set T2 fsat=31
+
+mod Drake mains transformer
+for Marshall 1987 50 W Plexi
+about Model 1202-118 or 1202-164, with the Drake 3 H choke. About 420 V instead of 460 V, so it breaks up a little earlier and is not quite as loud.
+source The 420 V: Merren Audio's copy. The supply's resistance: measurements on marshallforum.com
+link https://www.merrenaudio.com/marshall_power_transformers
+set T1 315
+set T1 rs=33
+set L1 3
+set L1 r=110
+
+mod Drake output transformer
+for Marshall JTM45
+about Model 784-103, which replaced the Radiospares one in 1965. Its 8k impedance takes a little power away. A subtle change. Everything but the impedance is an estimate.
+source The 1965-1967 Marshall Super 100
+link https://roef.folk.ntnu.no/JTM100.htm
+set T2 zp=8k
+set T2 lp=18
+set T2 ll=18m
+set T2 rp=218

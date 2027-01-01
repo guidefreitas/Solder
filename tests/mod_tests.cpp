@@ -38,7 +38,7 @@ static Idle idle (const Schematic& s)
 }
 
 /** Mods that only matter with a knob somewhere else than the amp comes with; their text says so. No setting: the switch, flipped. */
-static const struct { const char *mod, *knob, *set; } elsewhere[] = { { "Less bass on rhythm (C26)", "Ultra", "" } };
+static const struct { const char *mod, *knob, *set; } elsewhere[] = { { "Less bass on rhythm (C26)", "Ultra", "" }, { "Drake mains transformer", "Master", "10" } };
 
 int main (int argc, char** argv)
 {
@@ -77,9 +77,10 @@ int main (int argc, char** argv)
                 CHECK (q.noise < std::max (0.05, 4 * quiet.noise), "%s: %s makes %.2f V by itself (%.2f before)", title, name, q.noise, quiet.noise);
                 const auto y = testPhrase (s); const auto d = compareSound (sound, y); bool finite = ! y.empty(); for (float v : y) finite = finite && std::isfinite (v); CHECK (finite, "%s: %s breaks the sound", title, name);
                 double heard = d.esr;
-                for (auto& w : elsewhere) if (m->name == w.mod) { auto a = amp, b = s; for (auto* x : { &a, &b }) for (auto& p : x->parts) if (p.get ("knob") == w.knob) p.params["set"] = *w.set ? w.set : p.get ("set") == "open" ? "closed" : "open"; heard = compareSound (testPhrase (a), testPhrase (b)).esr; }
+                for (auto& w : elsewhere) if (m->name == w.mod) { auto a = amp, b = s; for (auto* x : { &a, &b }) for (auto& p : x->parts) if (p.get ("knob") == w.knob) p.params["set"] = *w.set ? w.set : p.get ("set") == "open" ? "closed" : "open"; heard = std::max (heard, compareSound (testPhrase (a), testPhrase (b)).esr); }
                 const bool quietly = m->name == "Slower tremolo" || m->name == "Cooler bias"; CHECK (quietly || heard > 0.002, "%s: %s can't be heard (%.5f)", title, name, heard);
                 char line[200]; std::snprintf (line, sizeof line, "  %-32s difference %.4f  level %+5.1f dB  hottest %3.0f %% (%3.0f)  idle %.3f V (%.3f)\n", name, d.esr, d.levelDb, 100 * q.hottest, 100 * quiet.hottest, q.noise, quiet.noise); report += line;
+                if (heard > d.esr) { std::snprintf (line, sizeof line, "      %.4f with its knob turned\n", heard); report += line; }
                 if (tell) { bool wiring = false; for (auto& c : m->changes) wiring = wiring || c.kind >= Mod::Change::add || (c.kind == Mod::Change::remove && c.part.empty()); if (wiring) { const auto now = connections (s); for (auto& x : was) if (! now.count (x)) report += "      -" + x + "\n"; for (auto& x : now) if (! was.count (x)) report += "      +" + x + "\n"; } }
                 bool clash = false; for (auto* o : in) clash = clash || o->clashesWith (*m); if (! clash) { CHECK (m->apply (everything, amp, why), "%s: %s after the others: %s", title, name, why.c_str()); in.push_back (m); }
             }
@@ -106,5 +107,17 @@ int main (int argc, char** argv)
             Schematic empty; empty.title = "New"; CHECK (findOriginal (empty, list) == nullptr, "an empty drawing has no original");
         }
     }
+    // The Drake mains transformers against what is published: volts at rest, and how far they drop flat out (100 W) or for each ampere drawn (50 W)
+    for (const auto& q : { std::pair { "Marshall JCM800 2203", 490.0 }, std::pair { "Marshall 1959 Slash S.I.R. #34/#36", 490.0 }, std::pair { "Marshall 1987 50 W Plexi", 420.0 } })
+        for (auto& a : amps) if (a.title == q.first) for (auto& m : mods) if (m.name == "Drake mains transformer" && m.isFor (a))
+        {
+            auto s = a; std::string why; CHECK (m.apply (s, a, why), "%s", why.c_str()); const bool big = q.second > 450; size_t ht = 0; while (ht + 1 < s.parts.size() && ! (s.parts[ht].type == PartType::Label && s.parts[ht].get ("value") == "HT1")) ++ht;
+            auto volts = [&] (const Schematic& x, double in, double* amps) { std::vector<Diagnostic> dg; auto c = Circuit::build (x, dg); CHECK (c != nullptr, "%s doesn't build", q.first); if (! c) return 0.0; c->prepare (96000); c->warmUp(); const int net = c->netlist().pinNet[ht][0]; double v = 0; const int n = 96000; for (int i = 0; i < n; ++i) { c->process (in * std::sin (i * 0.0144)); if (i >= n / 2) v += c->probe (net) / (n - n / 2); } if (amps) { *amps = 0; std::vector<TubeReading> t; c->tubeReadings (t); for (auto& r : t) if (r.maxDissipation > 10) *amps += r.plateAmps + r.screenAmps; } return v; };
+            double rest = 0; const double v = volts (s, 0, &rest); CHECK (std::abs (v - q.second) < 8, "%s: %g V at rest, published %g", q.first, v, q.second);
+            if (big) { const double drop = v - volts (s, 1, nullptr); std::printf ("%s with the Drake: %.0f V, drops %.0f V\n", q.first, v, drop); CHECK (drop > 78 && drop < 92, "%s drops %g V, published 80 to 90", q.first, drop); continue; }
+            Part r, n = s.parts[ht], g; r.type = PartType::Resistor; r.name = "RLOAD"; r.x = r.y = 900; r.params["value"] = "1760"; n.x = r.pin (0).x; n.y = r.pin (0).y; g.type = PartType::Ground; g.name = "GND"; g.x = r.pin (1).x; g.y = r.pin (1).y; for (auto* x : { &r, &n, &g }) s.parts.push_back (*x);
+            double now = 0; const double w = volts (s, 0, &now), ohms = (v - w) / (w / 1760 + now - rest); std::printf ("%s with the Drake: %.0f V, %.0f ohm\n", q.first, v, ohms); CHECK (std::abs (ohms / 176 - 1) < 0.1, "%s: supply of %g ohm, measured 176", q.first, ohms);
+        }
+
     std::printf ("%d mods, %d checks, %d failures\n", (int) mods.size(), checks.load(), fails.load()); return fails ? 1 : 0;
 }
