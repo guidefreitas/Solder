@@ -35,5 +35,5 @@ private:
     /** Draws and tests it. Returns what the model should know; works: whether the circuit is fit for playing. */
     juce::String test (const juce::String& parts, const juce::String& about, bool& works);
     mutable juce::CriticalSection lock; State now; std::atomic<int> changes { 0 }; std::atomic<bool> working { false }, cancelled { false }; juce::uint32 began = 0;
-    std::vector<AiMessage> talk; size_t asked = 0; juce::String wish, firstWish; CircuitSlot::Kind kind = CircuitSlot::pedalKind; AiChoice choice; AiClient client;
+    std::vector<AiMessage> talk; size_t asked = 0; juce::String wish, firstWish, designer; CircuitSlot::Kind kind = CircuitSlot::pedalKind; AiChoice choice; AiClient client;
 };

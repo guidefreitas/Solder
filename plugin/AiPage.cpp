@@ -67,7 +67,7 @@ static const char* const keyPlace = "the Credential Manager.";
 #else
 static const char* const keyPlace = "a file that only you can read.";
 #endif
-juce::String AiPage::privacy() const { return choice.custom() ? "Your descriptions and the circuits are sent to this address, and nowhere else." : "Your descriptions and the circuits are sent to " + juce::String (choice.who().company) + " and billed to your account there. " + (choice.who().claude ? "If Claude's safety filter stops a request by mistake, Anthropic may answer with another Claude model. " : "") + "The key stays on this computer, in " + keyPlace; }
+juce::String AiPage::privacy() const { if (choice.program()) return "Your descriptions and the circuits go to Anthropic through Claude Code on this computer, with the sign-in it already has. With a Claude plan they count towards its usage limits. Solder never sees the sign-in."; return choice.custom() ? "Your descriptions and the circuits are sent to this address, and nowhere else." : "Your descriptions and the circuits are sent to " + juce::String (choice.who().company) + " and billed to your account there. " + (choice.who().claude ? "If Claude's safety filter stops a request by mistake, Anthropic may answer with another Claude model. " : "") + "The key stays on this computer, in " + keyPlace; }
 const CircuitSlot* AiPage::loaded() const
 {
     if (kind == CircuitSlot::ampKind) return &proc.amp(); if (kind == CircuitSlot::rackKind) return proc.compressor().loaded() ? &proc.compressor() : nullptr;
@@ -80,15 +80,21 @@ juce::String AiPage::askText() const { const auto n = choice.name(); return "Ask
 void AiPage::showChoice()
 {
     provider.setSelectedId (choice.provider + 1, juce::dontSendNotification); model.clear (juce::dontSendNotification); int id = 0; for (auto* m : choice.who().models) model.addItem (m, ++id); model.setText (choice.model, juce::dontSendNotification); hasKey = choice.hasKey();
-    key.clear(); key.setTextToShowWhenEmpty (hasKey ? "A key is saved. Paste a new one to change it" : choice.custom() ? "Key, if it needs one" : "Paste your API key", theme::chalkDim); address.setText (choice.url, false); address.setVisible (choice.custom()); getKey.setVisible (! choice.custom() && ! hasKey); getKey.setButtonText ("Get a key from " + juce::String (choice.who().company)); getKey.setURL (juce::URL (choice.who().keyPage)); forget.setVisible (keys::has (choice.who().id)); resized(); refresh();
+    key.clear(); key.setTextToShowWhenEmpty (hasKey ? "A key is saved. Paste a new one to change it" : choice.custom() ? "Key, if it needs one" : "Paste your API key", theme::chalkDim); address.setText (choice.url, false); address.setVisible (choice.custom() || choice.program()); getKey.setVisible (! choice.custom() && ! hasKey); getKey.setButtonText ("Get a key from " + juce::String (choice.who().company)); getKey.setURL (juce::URL (choice.who().keyPage)); forget.setVisible (! choice.program() && keys::has (choice.who().id));
+    key.setVisible (! choice.program()); keep.setButtonText (choice.program() ? "Check again" : "Save key"); address.setTextToShowWhenEmpty (choice.program() ? "Path of the claude program, if it isn't found" : "", theme::chalkDim); if (choice.program()) { getKey.setVisible (choice.programPath().isEmpty()); getKey.setButtonText ("Install Claude Code"); } resized(); refresh(); if (choice.program() && isShowing()) checkKey (false);
 }
-void AiPage::saveChoice() { choice.model = model.getText().trim(); if (choice.custom()) choice.url = address.getText().trim(); choice.save(); refresh(); }
+void AiPage::saveChoice() { choice.model = model.getText().trim(); if (choice.custom() || choice.program()) choice.url = address.getText().trim(); choice.save(); refresh(); }
 void AiPage::saveKey()
 {
-    const auto k = key.getText().trim(); if (k.isEmpty()) return; saveChoice(); if (! keys::save (choice.who().id, k.toStdString())) { keyNote = "This computer refused to store the key."; keyBad = true; refresh(); return; } showChoice(); checkKey (true);
+    if (choice.program()) { saveChoice(); checkKey (false); return; } const auto k = key.getText().trim(); if (k.isEmpty()) return; saveChoice(); if (! keys::save (choice.who().id, k.toStdString())) { keyNote = "This computer refused to store the key."; keyBad = true; refresh(); return; } showChoice(); checkKey (true);
 }
 void AiPage::checkKey (bool saved)
 {
+    if (choice.program())
+    {
+        keyNote = "Looking for Claude Code..."; keyBad = false; refresh(); juce::Component::SafePointer<AiPage> me (this);
+        juce::Thread::launch ([me, c = choice] { AiClient client; bool ready = false; const auto t = client.programState (c, ready); const bool there = c.programPath().isNotEmpty(); juce::MessageManager::callAsync ([me, c, t, ready, there] { if (me == nullptr || me->choice.provider != c.provider) return; me->keyNote = t; me->keyBad = ! ready; me->getKey.setVisible (! there); me->refresh(); }); }); return;
+    }
     keyNote = saved ? "Key saved. Checking it..." : "Looking for models..."; keyBad = false; refresh(); juce::Component::SafePointer<AiPage> safe (this);
     juce::Thread::launch ([safe, c = choice] { AiClient client; juce::String e; const auto m = client.models (c, c.key(), e); juce::MessageManager::callAsync ([safe, c, m, e]
     {
@@ -118,8 +124,8 @@ void AiPage::resized()
 {
     auto r = getLocalBounds().reduced (24, 16); auto left = r.removeFromLeft (juce::jlimit (300, 400, getWidth() * 34 / 100)); r.removeFromLeft (26);
     titleArea = left.removeFromTop (28); left.removeFromTop (6); auto k = left.removeFromTop (30); for (int i = 0; i < 3; ++i) kinds[i].setBounds (k.removeFromLeft (k.getWidth() / (3 - i))); left.removeFromTop (8);
-    auto setup = left.removeFromBottom (choice.custom() ? 262 : 230); request.setBounds (left.removeFromTop (juce::jlimit (70, 190, left.getHeight() - 84))); left.removeFromTop (6); if (from.isVisible()) { from.setBounds (left.removeFromTop (26)); left.removeFromTop (6); } auto b = left.removeFromTop (34); go.setBounds (b.removeFromLeft (juce::jmin (210, b.getWidth() * 6 / 10))); b.removeFromLeft (8); over.setBounds (b.removeFromLeft (100));
-    setupArea = setup.removeFromTop (26); auto row = setup.removeFromTop (28); provider.setBounds (row.removeFromLeft (row.getWidth() * 4 / 10)); row.removeFromLeft (6); model.setBounds (row); setup.removeFromTop (6); if (choice.custom()) { address.setBounds (setup.removeFromTop (28)); setup.removeFromTop (4); } row = setup.removeFromTop (28); keep.setBounds (row.removeFromRight (78)); row.removeFromRight (6); key.setBounds (row); setup.removeFromTop (4);
+    auto setup = left.removeFromBottom (choice.custom() ? 262 : choice.program() ? 250 : 230); request.setBounds (left.removeFromTop (juce::jlimit (70, 190, left.getHeight() - 84))); left.removeFromTop (6); if (from.isVisible()) { from.setBounds (left.removeFromTop (26)); left.removeFromTop (6); } auto b = left.removeFromTop (34); go.setBounds (b.removeFromLeft (juce::jmin (210, b.getWidth() * 6 / 10))); b.removeFromLeft (8); over.setBounds (b.removeFromLeft (100));
+    setupArea = setup.removeFromTop (26); auto row = setup.removeFromTop (28); provider.setBounds (row.removeFromLeft (row.getWidth() * 4 / 10)); row.removeFromLeft (6); model.setBounds (row); setup.removeFromTop (6); if (address.isVisible()) { address.setBounds (setup.removeFromTop (28)); setup.removeFromTop (4); } row = setup.removeFromTop (28); keep.setBounds (row.removeFromRight (choice.program() ? 104 : 78)); row.removeFromRight (6); key.setBounds (row); setup.removeFromTop (4);
     row = setup.removeFromTop (22); forget.setBounds (row.removeFromRight (78)); getKey.setBounds (row.withWidth (juce::jmin (row.getWidth(), 220))); noteArea = setup.withTrimmedTop (4);
     emptyArea = r; statusArea = r.removeFromBottom (24); if (card->isVisible()) { const int h = juce::jmin (r.getHeight() * 6 / 10, card->heightFor (r.getWidth())); card->setBounds (r.removeFromBottom (h)); r.removeFromBottom (10); } vp.setBounds (r); const int w = juce::jmax (100, r.getWidth() - 12); if (talk->getWidth() != w) { talk->setSize (w, 1); talk->place (w); } vp.setViewPosition (0, juce::jmax (0, talk->getHeight() - vp.getHeight()));
 }
