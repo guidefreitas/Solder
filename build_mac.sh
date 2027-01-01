@@ -27,7 +27,7 @@ echo "== Configuring (the first run downloads JUCE)"
 echo "== Building (a few minutes)"
 "$CMAKE" --build build-mac/out --parallel "$(sysctl -n hw.ncpu)"
 echo "== Checking the AI page on this Mac (with a pretend model, nothing is sent)"
-build-mac/out/solder_ai_tests | grep -v "^ok"
+build-mac/out/solder_ai_tests || { echo "solder_ai_tests ended with exit code $?"; exit 1; }
 echo "== Checking the circuit solver on this Mac"
 build-mac/out/solder_tests | tail -n 1
 build-mac/out/solder_guitar_tests | tail -n 1

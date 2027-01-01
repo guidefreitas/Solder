@@ -5,6 +5,7 @@
 #include "../plugin/KeyStore.h"
 #include "../core/Nets.h"
 #include "../core/Check.h"
+#include <csignal>
 #include <filesystem>
 #include <iostream>
 #include <thread>
@@ -160,6 +161,10 @@ int main (int argc, char** argv)
    #if JUCE_MAC
     juce::initialiseNSApplication();
    #endif
+   #if ! JUCE_WINDOWS
+    std::signal (SIGPIPE, SIG_IGN);        // the pretend service goes on writing after the app hangs up, which would end this program on a Mac
+   #endif
+    juce::SystemStats::setApplicationCrashHandler ([] (void*) { std::cout << "FAIL  crashed in " << testName << "\n" << juce::SystemStats::getStackBacktrace() << std::endl; std::_Exit (3); });
     const auto scratch = juce::File::createTempFile ("solder-ai"); scratch.createDirectory(); QualityMode::file() = scratch.getChildFile ("quality.settings"); AiChoice::file() = scratch.getChildFile ("ai.settings"); keys::folder() = scratch.getChildFile ("keys").getFullPathName().toStdString();      // never those of the person at this computer
     juce::ScopedJuceInitialiser_GUI gui; juce::StringArray only; for (int i = 1; i < argc; ++i) only.add (argv[i]);
     std::thread t ([&]
