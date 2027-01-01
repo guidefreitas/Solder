@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "CircuitSlot.h"
+#include "AiWriter.h"
 #include "Cabinet.h"
 #include "NamPlayer.h"
 #include "AutoLevel.h"
@@ -127,6 +128,7 @@ public:
 
     Cabinet cab;
     NamPlayer nam;
+    AiWriter ai;                                              // designs new circuits. Here and not in the window, because it goes on when that is closed
     std::array<KnobParameter*, 16> knobParams {};     // filled while params is constructed: keep this order
     std::array<KnobParameter*, (size_t) pedalKnobs> compressorParams {}; juce::AudioParameterBool* compressorOn = nullptr;
     std::array<KnobParameter*, (size_t) (numPedals * pedalKnobs)> pedalParams {}; std::array<juce::AudioParameterBool*, (size_t) numPedals> pedalOn {};

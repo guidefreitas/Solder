@@ -326,6 +326,7 @@ private:
             auto load = [&] (size_t i) { host->processor.amp().setSchematic (SolderProcessor::factoryAmps()[i].amp, CircuitSlot::newAmp); host->processor.amp().modified = false; v.schematicChanged (true); };
             if (s == 0)
             {
+                { e.showPage (SolderEditor::aiPage); shot ("0-ai"); main->setSize (940, 620); shot ("0-ai-small"); main->setSize (1220, 940); e.showPage (SolderEditor::ampPage); }
                 static bool ready = false; auto line = [&] (float volts, float hertz, float knob) { p.set ("lineVoltage", volts); p.set ("lineFrequency", hertz); p.set ("variac", knob); };
                 if (! ready) { ready = true; *step = 0; load (10); line (1, 0, 120); }
                 else { shot ("1-amp-240"); main->setSize (940, 620); line (1, 0, 90); shot ("1-amp-180-narrow"); main->setSize (1220, 940); line (0, 1, 120); load (0); feed(); }

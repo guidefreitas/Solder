@@ -105,6 +105,19 @@ The pedals start at about the same loudness as with them switched off, except th
 
 The electronic bypass switches of the TS-808, SD-1 and NS-2 aren't drawn; the footswitch switches the whole pedal out, like true bypass. The Fuzz Face and Rangemaster drawings include a pickup and the guitar's volume knob, because the way they load the guitar is part of their sound. With **Guitar and cable** on (see below), that guitar takes the drawn one's place and the pedal's own Guitar knob is out of use.
 
+## Designing circuits with AI
+
+The **AI** page asks a language model for a new amp, pedal or piece of studio gear. The same is in the amp and pedal menus as *Design a new ... with AI*. Describe the sound, a circuit you know, or both, and press Ask.
+
+The model writes a parts list. Solder draws the schematic from it, simulates it and measures voltages, heat, gain, distortion, hum, frequency response, howling, processor load and what each knob does. Mistakes and measurements go back to the model, up to seven rounds in all, and the best working version is kept. That takes a few minutes, and it carries on while you play or close the window. **Play it** loads the result, and until then nothing you have loaded changes. Afterwards it's a circuit like any other, with knobs, a schematic, parts to change and a file to save. To change it, say what should be different. To start from the amp or pedal you have loaded, tick *Start from*.
+
+- **You need an API key** from Anthropic, OpenAI or Google, and they bill you for what you use. A Claude or ChatGPT subscription is not a key. *Another or local* is for any service with OpenAI's chat format, such as [Ollama](https://ollama.com) on your own computer, which needs no key. Give a local model at least 16,000 tokens of context, or the instructions don't fit.
+- **What is sent:** your description, the circuits of that conversation with their measurements, and the loaded circuit if you tick *Start from*. No audio. Nothing is sent before you press Ask, apart from fetching the list of models once there's a key.
+- **Where the key is kept:** in the Mac's Keychain, in the Windows Credential Manager, or on Linux in a file that only you can read. It's never in a project, a rig or an amp file. The Mac may ask for permission when another program, such as your DAW, or a new version of Solder reads it. If no key is saved, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and `GEMINI_API_KEY` are used.
+- **What the check can't tell you:** whether it sounds good, or whether a circuit named after a real one matches it. The values are the model's. Don't build an amp from it without someone who knows high voltage going through it.
+
+The parts list format and the rules given to the model are in `ai/guide.txt`.
+
 ## Install on a Mac
 
 Ready-made builds are on the [Releases page](https://github.com/guidefreitas/Solder/releases), with instructions in the zip.
@@ -123,7 +136,7 @@ This builds everything and installs it for your user:
 
 It finishes by running the solver tests and Apple's `auval` on the Audio Unit. Add `--universal` to build for Intel and Apple silicon.
 
-On Linux: `cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build` (VST3 and app).
+On Linux: `cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build` (VST3 and app). The AI page needs libcurl's headers there for `https` (`libcurl4-openssl-dev` on Debian and Ubuntu).
 
 ## Install on Windows
 
@@ -438,7 +451,7 @@ Known limits:
 
 ## Files
 
-`core/` simulation engine (no dependencies) | `plugin/` plugin and UI | `app/` standalone and signal generator | `presets/` amps | `pedals/` pedals | `rack/` studio gear | `rigs/` ready-made rigs | `nam/` NAM trainer | `tools/` scripts that made the presets and pedals, tube fits and demo riff | `tests/`
+`core/` simulation engine (no dependencies) | `plugin/` plugin and UI | `app/` standalone and signal generator | `presets/` amps | `pedals/` pedals | `rack/` studio gear | `rigs/` ready-made rigs | `ai/` what the AI page tells the model | `nam/` NAM trainer | `tools/` scripts that made the presets and pedals, tube fits and demo riff | `tests/`
 
 ## Licences
 

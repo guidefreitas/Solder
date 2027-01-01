@@ -1,0 +1,31 @@
+title "Soft Tremolo"
+kind pedal
+notes "A tremolo with a triangle oscillator. U1 buffers the guitar, U2 is the volume chip and U3 turns its output current back into a voltage. U4 and U5 are the oscillator. Depth mixes the triangle with a fixed middle voltage, so the average loudness stays the same."
+part IN J1 tip=in
+part R R1 1=in 2=0 value=1M
+part C C1 1=in 2=g value=47n
+part R R2 1=g 2=vb value=1M
+part OPAMP U1 +=g -=b1 out=b1 model=TL072 vcc=9 vee=0
+part R R3 1=b1 2=m value=22k
+part VCA U2 in=vi control=ctl out=vo common=vb gain=4 full=1.6 zero=-1.6
+part R R4 1=m 2=vi value=1k
+part OPAMP U3 +=vb -=vo out=o3 model=TL072
+part R R5 1=vo 2=o3 value=22k
+part C C2 1=o3 2=o value=1u
+part POT P1 3=o w=out 1=0 value=100k knob=Level order=3 set=8
+part OUT OUT1 in=out fs=5
+part OPAMP U4 +=tp -=vb out=sq model=TL072
+part OPAMP U5 +=vb -=ti out=tri model=TL072
+part C C3 1=ti 2=tri value=1u
+part POT P2 3=sq w=sp 1=sp value=500k knob=Speed order=1 taper="reverse audio" set=5
+part R R6 1=sp 2=ti value=22k
+part R R7 1=tri 2=tp value=10k
+part R R8 1=sq 2=tp value=22k
+part POT P3 3=tri w=dw 1=b9 value=100k knob=Depth order=2 taper=linear set=7
+part R R11 1=dw 2=ctl value=10k
+part R R12 1=b9 2=9V value=10k
+part R R13 1=b9 2=0 value=10k
+part VDC B1 +=9V -=0 value=9
+part R R9 1=9V 2=vb value=10k
+part R R10 1=vb 2=0 value=10k
+part C C9 1=vb 2=0 value=100u
