@@ -117,7 +117,7 @@ void Inspector::refresh()
     else if (k[0] == 'n') { heading = view.netlist().netNames[(size_t) view.selectedNet()]; if (heading.startsWithChar ('n') && heading.substring (1).containsOnly ("0123456789")) heading = "Wire"; sub = "Scope is showing this point"; }
     else
     {
-        heading = proc.edit().isPedal() ? "Pedal" : proc.edit().isRack() ? "Compressor" : "Amp"; sub = juce::String ((int) std::count_if (s.parts.begin(), s.parts.end(), [] (auto& p) { return p.type != PartType::Ground && p.type != PartType::Label; })) + " parts";
+        heading = proc.edit().isPedal() ? "Pedal" : proc.edit().isRack() ? (s.control.empty() ? "Studio unit" : "Compressor") : "Amp"; sub = juce::String ((int) std::count_if (s.parts.begin(), s.parts.end(), [] (auto& p) { return p.type != PartType::Ground && p.type != PartType::Label; })) + " parts";
         addText ("Title", "@title", juce::String::fromUTF8 (s.title.c_str()), ""); addText ("Notes", "@notes", juce::String::fromUTF8 (s.notes.c_str()), "", 230, true);
         help = "Click a part to edit it. Click a wire to see its voltage and waveform.\n\nDrag to move, W draws a wire, R rotates, F flips. Scroll to pan, pinch or Cmd/Ctrl-scroll to zoom, 0 fits the drawing.";
     }

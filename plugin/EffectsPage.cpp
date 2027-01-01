@@ -113,7 +113,7 @@ public:
     void refresh() override
     {
         struct E { double order; juce::String part, label; bool sw; int steps; }; std::vector<E> e; juce::String sig; auto& s = proc.compressor(); for (auto& q : s.schematic().parts) if (isPanelControl (q.type) && ! q.get ("knob").empty()) e.push_back ({ juce::String (q.get ("order")).getDoubleValue(), juce::String (q.name), juce::String::fromUTF8 (q.get ("knob").c_str()), q.type == PartType::Switch, q.type == PartType::Pot ? 0 : SwitchSetting (q).steps });
-        std::stable_sort (e.begin(), e.end(), [] (auto& a, auto& b) { return a.order < b.order; }); dropGanged (e); if (e.size() > s.knobs.size()) e.resize (s.knobs.size()); for (auto& x : e) sig << x.label << (int) x.sw << x.steps << ";"; repaint(); if (sig == signature) return; signature = sig; controls.clear();
+        std::stable_sort (e.begin(), e.end(), [] (auto& a, auto& b) { return a.order < b.order; }); dropGanged (e); reduces = ! s.schematic().control.empty(); sig << (int) reduces; if (e.size() > s.knobs.size()) e.resize (s.knobs.size()); for (auto& x : e) sig << x.label << (int) x.sw << x.steps << ";"; repaint(); if (sig == signature) return; signature = sig; controls.clear();
         const char* tips[][2] = { { "Input", "How hard the sound hits the compressor. Its threshold stays where it is, so more input is more compression. 12 o'clock is 24 on the real one." }, { "Output", "The loudness after it. 12 o'clock is 24 on the real one." }, { "Attack", "Faster clockwise, from about 330 to 20 millionths of a second" }, { "Release", "Faster clockwise, from about 1.3 s to 50 ms" } };
         for (size_t i = 0; i < e.size(); ++i)
         {
@@ -139,7 +139,7 @@ public:
     void layout (juce::Rectangle<int> r) override
     {
         const auto q = ratios(); auto find = [this] (const char* n) -> juce::Slider* { for (auto& c : controls) if (c.knob && c.name == n) return c.knob.get(); return nullptr; }; juce::Slider* k[] = { find ("Input"), find ("Output"), find ("Attack"), find ("Release") }; classic = q.size() == 4 && controls.size() == 8 && k[0] && k[1] && k[2] && k[3]; all.setVisible (classic);
-        auto side = r.removeFromRight (juce::jlimit (112, 190, r.getWidth() / 5)); plate = side.removeFromTop (side.getHeight() - 32); side.removeFromTop (4); const int half = (side.getWidth() - 14) / 2; side.removeFromLeft (10); circuit.setBounds (side.removeFromLeft (juce::jmin (74, half + 14))); side.removeFromLeft (4); more.setBounds (side.removeFromLeft (30)); auto m = r.removeFromRight (juce::jmin (230, r.getWidth() * 34 / 100)); meter.setBounds (m.withSizeKeepingCentre (m.getWidth(), juce::jmin (m.getHeight(), m.getWidth() * 66 / 100))); r.removeFromRight (12);
+        auto side = r.removeFromRight (juce::jlimit (112, 190, r.getWidth() / 5)); plate = side.removeFromTop (side.getHeight() - 32); side.removeFromTop (4); const int half = (side.getWidth() - 14) / 2; side.removeFromLeft (10); circuit.setBounds (side.removeFromLeft (juce::jmin (74, half + 14))); side.removeFromLeft (4); more.setBounds (side.removeFromLeft (30)); meter.setVisible (reduces); auto m = reduces ? r.removeFromRight (juce::jmin (230, r.getWidth() * 34 / 100)) : juce::Rectangle<int>(); meter.setBounds (m.withSizeKeepingCentre (m.getWidth(), juce::jmin (m.getHeight(), m.getWidth() * 66 / 100))); r.removeFromRight (12);
         if (classic)
         {
             auto col = r.removeFromRight (56); ratioName = col.removeFromTop (17); const int h = juce::jmin (26, col.getHeight() / 5); for (int i = 3; i >= 0; --i) q[(size_t) i]->button->setBounds (col.removeFromTop (h).reduced (0, 1)); all.setBounds (col.removeFromTop (h).reduced (0, 1)); r.removeFromRight (8);
@@ -151,12 +151,12 @@ public:
     void face (juce::Graphics& g) override
     {
         g.setColour (theme::chalk); for (auto& c : controls) if (c.knob) { auto b = c.knob->getBounds(); const bool large = b.getWidth() > 90; g.setFont (theme::font (large ? 17.0f : 14.0f, 600)); g.drawText (c.name, juce::Rectangle<int> (110, 18).withCentre ({ b.getCentreX(), b.getBottom() + (large ? 6 : 5) }), juce::Justification::centred); }
-        if (classic) { g.setFont (theme::font (14, 600)); g.drawText ("Ratio", ratioName, juce::Justification::centredTop); } auto p = plate.withTrimmedLeft (10); g.setFont (theme::font (20, 600)); g.drawFittedText (proc.compressor().title() + (proc.compressor().modified ? " (edited)" : ""), p.removeFromTop (juce::jmin (46, p.getHeight() / 2)), juce::Justification::topLeft, 2, 0.8f); g.setColour (theme::chalkDim); g.setFont (theme::font (14)); g.drawFittedText ("Compressor. Left and right are linked.", p, juce::Justification::topLeft, 3, 0.9f);
+        if (classic) { g.setFont (theme::font (14, 600)); g.drawText ("Ratio", ratioName, juce::Justification::centredTop); } auto p = plate.withTrimmedLeft (10); g.setFont (theme::font (20, 600)); g.drawFittedText (proc.compressor().title() + (proc.compressor().modified ? " (edited)" : ""), p.removeFromTop (juce::jmin (46, p.getHeight() / 2)), juce::Justification::topLeft, 2, 0.8f); g.setColour (theme::chalkDim); g.setFont (theme::font (14)); g.drawFittedText (reduces ? "Compressor. Left and right are linked." : "Studio unit, one for each side.", p, juce::Justification::topLeft, 3, 0.9f);
     }
 private:
     struct Control { std::unique_ptr<juce::Slider> knob; std::unique_ptr<juce::TextButton> button; std::unique_ptr<juce::SliderParameterAttachment> ka; std::unique_ptr<juce::ParameterAttachment> ta; juce::String name; };
     std::vector<Control*> ratios() { std::vector<Control*> v; for (auto& c : controls) if (c.button && c.name.endsWith (":1")) v.push_back (&c); return v; }
-    EffectsPage& page; std::vector<Control> controls; juce::String signature; juce::TextButton circuit { "Circuit" }, more { "..." }, all { "All" }; ReductionMeter meter; juce::Rectangle<int> plate, ratioName; bool classic = false;
+    EffectsPage& page; std::vector<Control> controls; juce::String signature; juce::TextButton circuit { "Circuit" }, more { "..." }, all { "All" }; ReductionMeter meter; juce::Rectangle<int> plate, ratioName; bool classic = false, reduces = true;        // reduces: it has a control voltage to show on the meter
 };
 
 // ------------------------------------------------------------------------------------------- Delay and reverb
