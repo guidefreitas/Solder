@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Solder: guitar amps simulated from their schematics</title>
-<meta name="description" content="A guitar amp and pedal simulator for Mac and Windows that solves the whole circuit while you play. 22 amps and 9 pedals drawn part by part, 17 ready-made rigs, calculated cabinets, mics and rooms, and NAM training.">
-<meta name="claude:search" content="Website for Solder, a guitar amp and pedal simulator for Mac and Windows. Click wires on a playing amp schematic, compare 22 amps, 9 pedals, 17 rigs, speakers, Variac voltages and mic positions on the same riff, watch the film and find the downloads. Drafting-paper look with ink schematics and dark amp panels. Product page, landing page, hotsite.">
+<meta name="description" content="A guitar amp and pedal simulator for Mac and Windows that solves the whole circuit while you play. 39 amps, 9 pedals and a rack of studio gear drawn part by part, 17 ready-made rigs, calculated cabinets, mics and rooms, and NAM training.">
+<meta name="claude:search" content="Website for Solder, a guitar amp and pedal simulator for Mac and Windows. Click wires on a playing amp schematic, compare 39 amps, circuit mods, 9 pedals, pickups, 17 rigs, speakers, Variac voltages, mic positions and studio rack units on the same riff, watch the film and find the downloads. Drafting-paper look with ink schematics and dark amp panels. Product page, landing page, hotsite.">
 <meta property="og:title" content="Solder: the schematic is the sound">
 <meta property="og:description" content="Guitar amps and pedals simulated part by part, in real time, from their schematics. For Mac and Windows.">
 <meta property="og:url" content="https://guidefreitas.github.io/Solder/">
@@ -23,7 +23,7 @@
 <header class="top">
   <a class="logo" href="#main"><img src="img/icon.png" width="36" height="36" alt="">Solder</a>
   <nav aria-label="Sections">
-    <a href="#circuit">Circuit</a><a href="#amps">Amps</a><a href="#rigs">Rigs</a><a href="#acoustics">Acoustics</a><a href="#nam">NAM</a><a href="#features">Features</a>
+    <a href="#circuit">Circuit</a><a href="#amps">Amps</a><a href="#mods">Mods</a><a href="#rigs">Rigs</a><a href="#acoustics">Acoustics</a><a href="#rack">Rack</a><a href="#ai">AI</a><a href="#nam">NAM</a><a href="#features">Features</a>
   </nav>
   <div class="topright"><a href="https://github.com/guidefreitas/Solder">GitHub</a><a class="btn small" href="#download">Download</a></div>
 </header>
@@ -72,7 +72,7 @@
       <figure class="clip"><video data-clip muted loop playsinline preload="none" poster="img/edit.jpg" width="1280" height="698" src="video/edit.mp4"></video><figcaption><span>A JCM800's 0.022 µF coupling capacitor becomes 470 pF, then goes back.</span></figcaption></figure>
     </div>
     <ol class="steps">
-      <li><h3>Draw it</h3><p>Open one of 22 amps or start from an empty board. Place parts, run wires, and give a pot a name to put it on the panel.</p></li>
+      <li><h3>Draw it</h3><p>Open one of 39 amps or start from an empty board. Place parts, run wires, and give a pot a name to put it on the panel.</p></li>
       <li><h3>Play it</h3><p>The circuit keeps playing while you edit. If a change doesn't work electrically, Solder lists the problem and the last working version plays on.</p></li>
       <li><h3>Measure it</h3><p>Click a wire for its voltage and waveform. Watch every tube's current and dissipation, and compare input and output on the scope.</p></li>
       <li><h3>Take it with you</h3><p>Amps save as readable text files. Export a SPICE netlist, a NAM model or an impulse response.</p></li>
@@ -86,8 +86,8 @@
 
 <section class="dark" id="amps">
   <div class="wrap">
-    <h2>Twenty-two amps, one riff</h2>
-    <p class="lead">Each one follows a factory, traced or redrawn schematic, part by part. Switch between them while the riff plays.</p>
+    <h2>Thirty-nine amps, one riff</h2>
+    <p class="lead">Each one follows a factory, traced or redrawn schematic, part by part. What the drawings leave out is estimated, and each amp's notes say what. Switch between them while the riff plays.</p>
     <div class="amps">
       <div class="amplist" id="amplist" role="group" aria-label="Amps"></div>
       <div class="ampview">
@@ -100,11 +100,22 @@
       </div>
     </div>
     <p class="fine">Every amp plays the same direct guitar recording at its starting settings, through the cabinet it loads with. Loudness is matched.</p>
-    <div class="next">
-      <h3>Coming in 1.7.0: fourteen more</h3>
-      <p>Fender Tweed Deluxe 5E3, Super Reverb and Blues Junior, Ampeg SVT, Vox AC15, Marshall Silver Jubilee 2555, Laney Supergroup, Sunn Model T, Supro Thunderbolt, Dumble Overdrive Special, Trainwreck Express, Bogner Ecstasy, Diezel VH4 and Friedman BE-100.</p>
-      <p class="fine">These aren't in the 1.6.1 download. They are already in the <a href="https://github.com/guidefreitas/Solder#amps">source code</a>, if you build Solder yourself.</p>
+  </div>
+</section>
+
+<section class="paper" id="mods">
+  <div class="wrap">
+    <h2>Well-known mods, one click each</h2>
+    <p class="lead">The changes players and technicians make to these amps, made in the circuit itself. The schematic shows what is new, what a part's value was and what has gone.</p>
+    <div class="two even">
+      <figure class="clip"><video data-clip muted loop playsinline preload="none" poster="img/mods.jpg" width="1280" height="698" src="video/mods.mp4"></video><figcaption><span>The one-wire cascade goes into a Bassman. Then before, and after.</span></figcaption></figure>
+      <div class="picks">
+        <div><h3>A Bassman with one more wire</h3><p>The cascade sends one channel's first stage through the other channel's.</p><div class="pick" data-pick="mod1" role="group" aria-label="Bassman mod"></div></div>
+        <div><h3>A tighter 5150</h3><p>The best-known 5150 mod: one more resistor across R9, for less boom in the low end.</p><div class="pick" data-pick="mod2" role="group" aria-label="5150 mod"></div></div>
+      </div>
     </div>
+    <p>Put several in at once, switch between before and after, and take any of them out again. Among them are the Drake transformers of the early Marshalls, a subtle one. 35 of the 39 amps have mods, and each mod links to the place that describes it.</p>
+    <p class="fine">None has been compared with a real modded amp. Clips are matched in loudness; in the app, some mods are clearly louder.</p>
   </div>
 </section>
 
@@ -125,15 +136,23 @@
 <section class="paper" id="feel">
   <div class="wrap">
     <h2>It gives way like an amp</h2>
-    <p class="lead">The wall voltage, the power supply and the speaker are all part of the circuit, so they change how the amp plays and not only how it sounds.</p>
+    <p class="lead">The guitar, the wall voltage, the power supply and the speaker are all part of the circuit, so they change how the amp plays and not only how it sounds.</p>
     <div class="two even">
       <figure class="clip"><video data-clip muted loop playsinline preload="none" poster="img/variac.jpg" width="1280" height="698" src="video/variac.mp4"></video><figcaption><span>A Plexi on a Variac: 120 volts, down to 70, and back up.</span></figcaption></figure>
       <div class="picks">
-        <div><h3>Turn the wall voltage down</h3><p>Every amp has a Variac, from 60 to 140 volts. The supplies, the bias and the tube heaters follow it, while you play.</p><div class="pick" data-pick="variac" role="group" aria-label="Variac voltage"></div></div>
+        <div><h3>Turn the wall voltage down</h3><p>Every amp has a Variac, from 60 to 140 volts, or 120 to 280 on a 240 volt line. The supplies, the bias and the tube heaters follow it, while you play. Switch the line between 50 and 60 Hz, too.</p><div class="pick" data-pick="variac" role="group" aria-label="Variac voltage"></div></div>
         <div><h3>Change the speaker</h3><p>The amp drives the speaker and box you choose, and the speaker pushes back. Cones strain, heat up and break up when pushed.</p><div class="pick" data-pick="speaker" role="group" aria-label="Speaker"></div></div>
       </div>
     </div>
-    <p class="fine">The Variac clips are a Marshall 1987, the speaker clips a JCM800 into a closed 4x12, all with loudness matched. Supply sag follows published measurements of Marshall and Fender transformers where there are any, and is estimated for the other amps. The Celestions follow the maker's response charts. Neither has been compared with recordings.</p>
+    <div class="two even">
+      <div class="picks">
+        <div><h3>Roll back the guitar's volume</h3><p>Pickup, volume, tone and cable are solved together with the first pedal or amp, so a Fuzz Face cleans up when you turn the guitar down.</p><div class="pick" data-pick="volume" role="group" aria-label="Guitar volume into a Fuzz Face"></div></div>
+        <div><h3>Change the pickups or the cable</h3><p>Tell Solder what you play, then choose what you want to hear.</p><div class="pick" data-pick="pickup" role="group" aria-label="Pickups and cable"></div></div>
+      </div>
+      <figure class="clip"><video data-clip muted loop playsinline preload="none" poster="img/guitar.jpg" width="1280" height="698" src="video/guitar.mp4"></video><figcaption><span>Guitar volume from 10 to 6 and back, into a Fuzz Face.</span></figcaption></figure>
+    </div>
+    <div class="gate"><div><h3>Hold a note until it feeds back</h3><p>Switch on Amp feedback and a held note grows into a singing overtone, as it does near a loud amp, even on headphones. Set how far you stand from the amp: each distance brings out other overtones.</p></div></div>
+    <p class="fine">The Variac clips are a Marshall 1987, the speaker clips a JCM800 into a closed 4x12, the guitar clips a Deluxe Reverb, all with loudness matched. Pickups use typical published values. Feedback was tested with synthetic strings. Supply sag follows published measurements of Marshall and Fender transformers where there are any, and is estimated for the other amps. The Celestions follow the maker's response charts. None of this has been compared with recordings.</p>
   </div>
 </section>
 
@@ -166,6 +185,10 @@
       <figure class="clip"><video data-clip muted loop playsinline preload="none" poster="img/cab.jpg" width="1280" height="698" src="video/cab.mp4"></video><figcaption><span>Mic A moves from the middle of the cone to its edge, then away.</span></figcaption></figure>
       <figure class="clip"><video data-clip muted loop playsinline preload="none" poster="img/room.jpg" width="1280" height="698" src="video/room.mp4"></video><figcaption><span>A small stone room grows into a hall.</span></figcaption></figure>
     </div>
+    <div class="two even walk">
+      <figure class="clip"><video data-clip muted loop playsinline preload="none" poster="img/walk.jpg" width="1280" height="698" src="video/walk.mp4"></video><figcaption><span>Walking around the amp, and turning your head.</span></figcaption></figure>
+      <div><h3>On headphones, stand in the room</h3><p>Switch the microphones for your own two ears. Each ear hears the cabinet and every reflection from its own direction. Walk around on the floor plan and turn your head.</p><div class="pick" data-pick="walk" role="group" aria-label="Where you stand in the room"></div><p class="fine">Headphones on for these. The ears are a dummy head's, measured by the University of York, so it suits some people better than others.</p></div>
+    </div>
     <div class="three">
       <div><h3>The speaker moves air</h3><p>Thiele-Small parameters and the air in the box set the cone moving. A wave travels out along it, and the sound at the mic is the sum over small pieces of the cone, plus the waves from the cabinet's edges and its open back.</p></div>
       <div><h3>The mic hears from where it stands</h3><p>Six types, each with its own pickup pattern, response and close-up bass boost. Two mics add and cancel through the difference in travel time, and one switch lines them up.</p></div>
@@ -175,18 +198,42 @@
   </div>
 </section>
 
-<section class="green" id="finish">
+<section class="green" id="rack">
   <div class="wrap">
-    <h2>EQ, delay and reverb to finish it</h2>
-    <p class="lead">They come after the cabinet, in stereo, and they stay when you change amps.</p>
-    <div class="two even">
-      <figure class="clip"><video data-clip muted loop playsinline preload="none" poster="img/eq.jpg" width="1280" height="698" src="video/eq.mp4"></video><figcaption><span>Up to ten points, over live spectra from before and after.</span></figcaption></figure>
-      <figure class="clip"><video data-clip muted loop playsinline preload="none" poster="img/effects.jpg" width="1280" height="698" src="video/effects.mp4"></video><figcaption><span>Tape echo comes in, then a hall.</span></figcaption></figure>
+    <h2>A studio rack, simulated like the amps</h2>
+    <p class="lead">After the cabinet comes a rack in stereo. Seven of its units are circuits solved from their schematics, and you can open and change those schematics too. Drag the units into any order.</p>
+    <figure class="clip wide"><video data-clip muted loop playsinline preload="none" poster="img/rack.jpg" width="1280" height="698" src="video/rack.mp4"></video><figcaption><span>A 1176 comes in, then a Space Echo and a hall. Then the 1176 moves to the end.</span></figcaption></figure>
+    <h3 class="hear">Hear each unit after a Deluxe Reverb</h3>
+    <div class="pick" data-pick="rack" role="group" aria-label="Studio units"></div>
+    <div class="units">
+      <div><h3>Compressors</h3><p>UREI 1176LN, Teletronix LA-2A and Fairchild 670, with needles that show how far they turn the sound down.</p></div>
+      <div><h3>Tube EQ</h3><p>A Pultec EQP-1A, coils and all. Boost and cut the lows at once, as people do on the real one.</p></div>
+      <div><h3>Tape echoes</h3><p>Echoplex EP-3, Binson Echorec and Roland Space Echo. Turn the time and the pitch bends. Turn them up and they feed themselves.</p></div>
+      <div><h3>Your own plugins</h3><p>Up to four of your VST3 effects fit between the others, each with a Mix knob. Projects and rigs remember them.</p></div>
     </div>
+    <p class="fine">Most transformers, the tape's levels and wear, and a few side-chain parts had no published values, so they are estimated. None of the units has been compared with a real one. Clips are matched in loudness. The units need a lot of processor time, the Space Echo and the Echorec most. Plugins run inside Solder, so one that crashes takes Solder with it.</p>
     <div class="two even">
-      <div><h3>Hear them on a Deluxe Reverb</h3><p>Digital or tape delay follows your project's tempo. The reverb is a plate, a hall or an impulse response of your own.</p><div class="pick" data-pick="fx" role="group" aria-label="Delay and reverb"></div></div>
+      <div><h3>Delay, reverb and EQ as well</h3><p>A digital or tape-style delay that follows your project's tempo. A plate, a hall, or an impulse response of your own.</p><div class="pick" data-pick="fx" role="group" aria-label="Delay and reverb"></div></div>
       <div class="tuner"><img src="img/tuner.webp" width="1830" height="870" loading="lazy" alt="Solder's tuner showing an A string nine cents flat"><div><h3>Press T to tune</h3><p>The sound is muted while you do. It works in any tuning, from a five-string bass's low B up.</p></div></div>
     </div>
+    <figure class="clip wide"><video data-clip muted loop playsinline preload="none" poster="img/eq.jpg" width="1280" height="698" src="video/eq.mp4"></video><figcaption><span>The EQ: up to ten points, over live spectra from before and after.</span></figcaption></figure>
+  </div>
+</section>
+
+<section class="paper" id="ai">
+  <div class="wrap">
+    <div class="two">
+      <div>
+        <h2>Describe a circuit and get one you can play</h2>
+        <p>Ask Claude or another language model for an amp, a pedal or a studio unit. It picks the parts, Solder draws the schematic, simulates it and measures it, and the results go back to the model until the circuit works.</p>
+        <p>What you get is a circuit like any other, with knobs, a schematic and parts to change.</p>
+        <blockquote>A two-transistor silicon fuzz that gets thick but cleans up when I play softly. Knobs: Fuzz, Tone and Volume.</blockquote>
+        <p>That request made the fuzz in the drawing. These three were designed by Claude Opus 5.6:</p>
+        <div class="pick" data-pick="ai" role="group" aria-label="Circuits designed by AI"></div>
+      </div>
+      <figure class="clip"><img src="img/ai-fuzz.webp" width="1960" height="1280" loading="lazy" alt="Schematic of the Velvet Ember Fuzz, a pedal designed by a language model, open in Solder"><figcaption><span>Velvet Ember Fuzz, as Solder drew it.</span></figcaption></figure>
+    </div>
+    <p class="fine">You need your own API key from Anthropic, OpenAI or Google, who bill you for what you use, or a model on your own computer. Your description and the circuits are sent to that service; your playing isn't. Measurements can't tell whether it sounds good. Don't build an amp from it without someone who knows high voltage checking it.</p>
   </div>
 </section>
 
@@ -230,19 +277,19 @@
     <h2>Everything in Solder</h2>
     <div class="cols" id="featurelist">
       <div><h3>Amps and pedals</h3><ul>
-        <li>22 amps, from the Champ to the Dual Rectifier</li><li>9 pedals with a noise gate, plus a starter pedal and a starter amp to build on</li><li>Pedalboard with three slots, reordering and footswitches</li><li>Stereo: the JC-120's chorus comes from its own speaker</li><li>Spring reverb, tremolo and vibrato as parts of the circuit</li><li>Variac on every amp, 60 to 140 V, and supplies that sag</li><li>Live tube voltage, current and dissipation on the panel</li></ul></div>
+        <li>39 amps, from the Champ to the Diezel VH4, with a bass amp and a rack preamp</li><li>77 ready-made mods for 35 of them, with before and after</li><li>9 pedals with a noise gate, plus a starter pedal and a starter amp to build on</li><li>Pedalboard with three slots, reordering and footswitches</li><li>Guitar and cable: pickup, volume, tone and length</li><li>Stereo: the JC-120's chorus comes from its own speaker</li><li>Spring reverb, tremolo and vibrato as parts of the circuit</li><li>Variac on every amp, 120 or 240 V, 50 or 60 Hz, and supplies that sag</li><li>Amp feedback that grows from a held note</li><li>Live tube voltage, current and dissipation on the panel</li></ul></div>
       <div><h3>Circuit editor</h3><ul>
-        <li>Edit every value, tube type and model parameter</li><li>Place, wire, rotate and flip parts, with undo</li><li>Tubes, transistors, op-amps, diodes, transformers, speakers, spring tanks, optocouplers, rotary switches and bucket-brigade delays</li><li>Named pots and switches become panel knobs that your DAW can automate</li><li>Parts list as an editable table</li><li>Save as readable text, export a SPICE netlist</li></ul></div>
+        <li>Edit every value, tube type and model parameter</li><li>Place, wire, rotate and flip parts, with undo</li><li>Tubes, transistors, op-amps, diodes, transformers, speakers, spring tanks, optocouplers, MOSFETs, rotary switches, tape loops and bucket-brigade delays</li><li>Named pots and switches become panel knobs that your DAW can automate</li><li>Parts list as an editable table</li><li>Save as readable text, export a SPICE netlist</li><li>Ask a language model for a new circuit, or for changes to the one you have open</li></ul></div>
       <div><h3>Measuring</h3><ul>
         <li>Voltage and waveform at any wire</li><li>Two-channel scope on every page, side by side or overlaid</li><li>Signal generator: sine, triangle, square, saw, pulse, sigmoid and noise</li><li>Tolerance, wear and numbered units</li><li>Parts ranked by their effect on the sound</li></ul></div>
       <div><h3>Cabinet, mics and room</h3><ul>
-        <li>14 cabinet presets, or your own size and open back</li><li>One to four speakers of 15 types, ten Celestions and the EVM12L Black Label among them</li><li>The speaker loads the power amp, and its cone breaks up when pushed</li><li>Two close mics and a room mic, mono or stereo pair, six types</li><li>Room size, materials, panels, bass traps, diffusers</li><li>Mixer with level, pan, solo, polarity and your own IR</li><li>IR export: cabinet, room or both, 44.1 to 96 kHz</li></ul></div>
+        <li>23 cabinet presets, or your own size and open back</li><li>One to eight speakers of 20 types, among them eleven Celestions, three Jensens and the EVM12L Black Label</li><li>The speaker loads the power amp, and its cone breaks up when pushed</li><li>Two close mics and a room mic, mono or stereo pair, six types</li><li>Room size, materials, panels, bass traps, diffusers</li><li>In the room: your own two ears instead of mics, for headphones</li><li>Mixer with level, pan, solo, polarity and your own IR</li><li>IR export: cabinet, room or both, 44.1 to 96 kHz</li></ul></div>
       <div><h3>Neural Amp Modeler</h3><ul>
         <li>Trains A2 models inside the app, on MLX or PyTorch</li><li>Five choices of what to capture</li><li>Error report with level, spectrum and worst moments</li><li>Plays A1 and A2 .nam files next to the live circuit</li><li>Circuit, NAM and Difference, matched in level and time</li></ul></div>
       <div><h3>Rigs and effects</h3><ul>
-        <li>17 ready-made rigs, with search, groups and favorites</li><li>Your own rigs as files you can share</li><li>Parametric EQ with ten points and live spectra</li><li>Digital and tape delay, in time with your project</li><li>Plate, hall or impulse response reverb</li><li>Tuner that mutes the sound</li></ul></div>
+        <li>17 ready-made rigs, with search, groups and favorites</li><li>Your own rigs as files you can share</li><li>Parametric EQ with ten points and live spectra</li><li>Studio rack in any order: 1176, LA-2A, Fairchild 670, Pultec EQP-1A, Echoplex EP-3, Echorec and Space Echo, all from their schematics</li><li>Up to four of your own VST3 effects</li><li>Digital and tape delay, in time with your project</li><li>Plate, hall or impulse response reverb</li><li>Tuner that mutes the sound</li></ul></div>
       <div><h3>In your set-up</h3><ul>
-        <li>Mac: app, AU and VST3. Windows: app and VST3</li><li>ASIO in the Windows app</li><li>Plays from your interface, an audio file or the generator</li><li>Auto level sets the input for passive or active pickups</li><li>Render to WAV, and a command line for batch work</li><li>Oversampling: about 96 kHz inside by default</li><li>Auto quality switches to a lighter simulation before the sound crackles</li><li>A load meter that counts dropouts and says why they happened</li></ul></div>
+        <li>Mac: app, AU and VST3. Windows: app and VST3</li><li>ASIO in the Windows app</li><li>Plays from your interface, an audio file or the generator</li><li>Auto level sets the input for passive or active pickups</li><li>Render to WAV, and a command line for batch work</li><li>Oversampling: about 96 kHz inside by default</li><li>Pedals, amp and rack each on their own processor core</li><li>Auto quality switches to a lighter simulation before the sound crackles</li><li>A load meter that counts dropouts and says why they happened</li></ul></div>
     </div>
   </div>
 </section>
@@ -252,16 +299,22 @@
     <div class="two">
       <div>
         <h2>Plug in</h2>
-        <p>Solder 1.6.1 is out for Mac and Windows. Both zips are on the release page, with instructions inside.</p>
+        <p>Solder 1.12.0 is out for Mac and Windows. Both zips are on the release page, with instructions inside.</p>
         <p class="cta"><a class="btn" href="https://github.com/guidefreitas/Solder/releases/latest">Download the latest release</a><a class="btn line" href="https://github.com/guidefreitas/Solder">Source on GitHub</a></p>
         <div class="os">
-          <div><h3>Mac</h3><p>macOS 11 or later, Apple silicon and Intel. App, AU and VST3.</p><p class="fine">The build isn't notarized by Apple. Open the app once, then go to System Settings, Privacy &amp; Security, and click Open Anyway. Turn Low Power Mode off for the biggest amps. NAM training downloads about 1 GB of tools on its first run.</p></div>
+          <div><h3>Mac</h3><p>macOS 11 or later, Apple silicon and Intel. App, AU and VST3.</p><p class="fine">The build isn't notarized by Apple. Open the app once, then go to System Settings, Privacy &amp; Security, and click Open Anyway. Turn Low Power Mode off if the sound crackles. NAM training downloads about 1 GB of tools on its first run.</p></div>
           <div><h3>Windows</h3><p>64-bit Windows 10 and 11. App and VST3, with ASIO.</p><p class="fine">The build isn't signed, so Windows warns the first time. Click More info, then Run anyway. It passes the automatic tests, but we haven't heard from anyone who has played it through a real audio interface. <a href="https://github.com/guidefreitas/Solder/issues">Tell us how it goes</a>.</p></div>
         </div>
       </div>
       <div>
         <h3>Releases</h3>
         <ul class="rel">
+          <li><a href="https://github.com/guidefreitas/Solder/releases/tag/v1.12.0">Solder 1.12.0</a><span>Studio rack with a 1176, LA-2A, Fairchild, Pultec and three tape echoes, your own VST3 effects, circuits designed with AI, Drake transformer mods, tubes refitted to published distortion</span></li>
+          <li><a href="https://github.com/guidefreitas/Solder/releases/tag/v1.11.0">Solder 1.11.0</a><span>Even starting volumes, smoother changes between amps</span></li>
+          <li><a href="https://github.com/guidefreitas/Solder/releases/tag/v1.10.0">Solder 1.10.0</a><span>120 and 240 V, 50 and 60 Hz</span></li>
+          <li><a href="https://github.com/guidefreitas/Solder/releases/tag/v1.9.0">Solder 1.9.0</a><span>Marshall JMP-1, Tone King Imperial MK II</span></li>
+          <li><a href="https://github.com/guidefreitas/Solder/releases/tag/v1.8.0">Solder 1.8.0</a><span>Ready-made circuit mods</span></li>
+          <li><a href="https://github.com/guidefreitas/Solder/releases/tag/v1.7.0">Solder 1.7.0</a><span>Fifteen more amps, guitar and cable, amp feedback, In the room</span></li>
           <li><a href="https://github.com/guidefreitas/Solder/releases/tag/v1.6.1">Solder 1.6.1</a><span>Rigs, EQ, delay and reverb, tuner, Variac, eleven speakers, noise gate, 2203 Zakk Wylde</span></li>
           <li><a href="https://github.com/guidefreitas/Solder/releases/tag/v1.5.0">Solder 1.5.0</a><span>First Windows version, automatic quality</span></li>
           <li><a href="https://github.com/guidefreitas/Solder/releases/tag/v1.4.0">Solder 1.4.0</a><span>Eleven more amps, four more pedals, auto level, faster solver</span></li>
@@ -280,7 +333,7 @@
   <div class="wrap">
     <p><a href="https://github.com/guidefreitas/Solder">GitHub project</a> <a href="https://github.com/guidefreitas/Solder/releases">Releases</a> <a href="https://github.com/guidefreitas/Solder#readme">Documentation</a> <a href="https://github.com/guidefreitas/Solder/issues">Report a problem</a> <a href="https://github.com/guidefreitas/Solder/blob/main/LICENSE">Source licence: Apache 2.0</a></p>
     <p class="fine">Demo guitar: <a href="https://github.com/mikeoliphant/DryGuitarSamples">DryGuitarSamples</a> by Mike Oliphant, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, edited and played through Solder. NAM is <a href="https://github.com/sdatkinson/neural-amp-modeler">Neural Amp Modeler</a> by Steven Atkinson. Built with JUCE.</p>
-    <p class="fine">Amp, pedal, speaker and microphone names are trademarks of their owners. They, and the names of guitarists and songs, are used only to say what is being modelled. Solder isn't affiliated with or endorsed by any of them.</p>
+    <p class="fine">Amp, pedal, studio gear, speaker and microphone names are trademarks of their owners. They, and the names of guitarists and songs, are used only to say what is being modelled. Solder isn't affiliated with or endorsed by any of them.</p>
   </div>
 </footer>
 <script src="champ-data.js"></script>
