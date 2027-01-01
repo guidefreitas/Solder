@@ -18,6 +18,8 @@ Write-Host '== Configuring (the first run downloads JUCE)'
 Run $cmake -S . -B $out -A x64 -T ClangCL "-DSOLDER_ASIO=$(if ($NoAsio) { 'OFF' } else { 'ON' })"
 Write-Host '== Building (a few minutes)'
 Run $cmake --build $out --config Release --parallel $env:NUMBER_OF_PROCESSORS
+Write-Host '== Checking the AI page on this PC (with a pretend model, nothing is sent)'
+Run "$out/Release/solder_ai_tests.exe" | Where-Object { $_ -notmatch '^ok' }
 Write-Host '== Checking the circuit solver on this PC'
 Run "$out/Release/solder_tests.exe" | Select-Object -Last 15
 Run "$out/Release/solder_guitar_tests.exe" | Select-Object -Last 5

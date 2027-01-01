@@ -152,6 +152,9 @@ static void page()
     ui ([&] { delete e; e = p->createEditor(); }); auto& again = *dynamic_cast<SolderEditor*> (e); ui ([&] { again.showPage (SolderEditor::aiPage); for (auto [x, y] : { std::pair { 900, 560 }, { 1180, 740 }, { 2400, 1600 } }) { again.setSize (x, y); again.createComponentSnapshot (again.getLocalBounds()); } }); check (p->ai.talking(), "still there in a new window"); ui ([&] { delete e; delete p; });
 }
 
+#if JUCE_MAC
+namespace juce { extern void initialiseNSApplication(); }        // as in plugin_tests
+#endif
 int main (int argc, char** argv)
 {
    #if JUCE_MAC
