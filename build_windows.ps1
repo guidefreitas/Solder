@@ -15,7 +15,7 @@ if (-not $cmake) {       # Visual Studio brings its own
 }
 $out = 'build-windows/out'
 Write-Host '== Configuring (the first run downloads JUCE)'
-Run $cmake -S . -B $out -A x64 -T ClangCL "-DSOLDER_ASIO=$(if ($NoAsio) { 'OFF' } else { 'ON' })"
+Run $cmake -S . -B $out -A x64 -T ClangCL "-DSOLDER_ASIO=$(if ($NoAsio) { 'OFF' } else { 'ON' })" "-DSOLDER_CLAUDE_CODE=$(if ($env:SOLDER_CLAUDE_CODE) { $env:SOLDER_CLAUDE_CODE } else { 'ON' })"
 Write-Host '== Building (a few minutes)'
 Run $cmake --build $out --config Release --parallel $env:NUMBER_OF_PROCESSORS
 Write-Host '== Checking the AI page on this PC (with a pretend model, nothing is sent)'

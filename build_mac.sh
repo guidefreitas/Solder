@@ -23,7 +23,7 @@ ARCHS="$(uname -m)"
 [[ "${1:-}" == "--universal" ]] && ARCHS="arm64;x86_64"
 
 echo "== Configuring (the first run downloads JUCE)"
-"$CMAKE" -S . -B build-mac/out -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="$ARCHS"
+"$CMAKE" -S . -B build-mac/out -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="$ARCHS" -DSOLDER_CLAUDE_CODE="${SOLDER_CLAUDE_CODE:-ON}"
 echo "== Building (a few minutes)"
 "$CMAKE" --build build-mac/out --parallel "$(sysctl -n hw.ncpu)"
 echo "== Checking the AI page on this Mac (with a pretend model, nothing is sent)"
