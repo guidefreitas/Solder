@@ -53,6 +53,9 @@ public:
     void loadIR (const juce::File&); void tap (juce::uint32 milliseconds);        // one press of the Tap button
     std::function<void (int, juce::Component*)> onMenu; std::function<void (int)> onEdit, onRemove; std::function<void (int, int)> onChoose;       // of a unit that is a circuit: other circuits, its schematic, take it out, and the circuit with this number from the ones that fit in it
     RackUnit& unit (int effect) { return *units[(size_t) effect]; }
+    void choosePlugin (juce::Component& from, int effect = -1);      // shows what is installed. effect: the unit it goes into, or none yet
+    void usePlugin (const juce::File&, int effect = -1);              // asks which, if there are several in the file
+    void tell (const juce::Result& r) { message = r.failed() ? r.getErrorMessage() : juce::String(); refresh(); repaint(); }
     void drag (RackUnit&, int distance, bool drop);          // as with the mouse, in pixels from where it stood
     bool isInterestedInFileDrag (const juce::StringArray& f) override { return f.size() == 1 && juce::File (f[0]).hasFileExtension ("wav;aif;aiff;flac"); } void filesDropped (const juce::StringArray& f, int, int) override { over = false; loadIR (juce::File (f[0])); repaint(); }
     void fileDragEnter (const juce::StringArray&, int, int) override { over = true; repaint(); } void fileDragExit (const juce::StringArray&) override { over = false; repaint(); }
@@ -60,5 +63,5 @@ private:
     struct Rack : juce::Component { explicit Rack (EffectsPage& p) : page (p) {} void paint (juce::Graphics&) override; EffectsPage& page; };
     void timerCallback() override; void place (bool glide); juce::Rectangle<int> spot (int position) const;
     SolderProcessor& proc; Rack rack; juce::Viewport scroll; juce::ComponentAnimator glider; std::array<std::unique_ptr<RackUnit>, (size_t) SolderProcessor::numEffects> units; juce::TextButton add[SolderProcessor::numEffects]; juce::Rectangle<int> blank;
-    std::vector<int> shown; RackUnit* held = nullptr; int heldFrom = 0, grab = 0, dropAt = 0, height = 172; juce::String message; bool over = false;
+    std::vector<int> shown; RackUnit* held = nullptr; int heldFrom = 0, grab = 0, dropAt = 0, height = 172; juce::String message; bool over = false; std::unique_ptr<juce::FileChooser> chooser;
 };

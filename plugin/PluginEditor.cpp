@@ -48,7 +48,7 @@ SolderEditor::SolderEditor (SolderProcessor& p) : juce::AudioProcessorEditor (p)
     proc.addChangeListener (this); showPage (ampPage); changeListenerCallback (nullptr); startTimerHz (20);
     setResizable (true, true); setResizeLimits (900, 560, 2400, 1600); setSize (1180, 740);
 }
-SolderEditor::~SolderEditor() { proc.amp().audition (nullptr); proc.edit().engine.probeNode = 0; proc.removeChangeListener (this); setLookAndFeel (nullptr); }
+SolderEditor::~SolderEditor() { for (int fx = SolderProcessor::plugin1Fx; fx < SolderProcessor::numEffects; ++fx) proc.plugin (fx).showWindow (false); proc.amp().audition (nullptr); proc.edit().engine.probeNode = 0; proc.removeChangeListener (this); setLookAndFeel (nullptr); }
 
 void SolderEditor::showPage (int i) { showTuner (false); page = i; if (i != circuitPage) proc.amp().audition (nullptr); juce::Component* pages[] = { &rigs, &guitar, &pedals, &amp, &circuit, &parts2, &cab, &equalizer, &effects, &nam, &ai }; for (int k = 0; k < numPages; ++k) { pages[k]->setVisible (k == i); } if (i == rigsPage) rigs.refresh(); refreshFocus(); if (i == circuitPage) view.grabKeyboardFocus(); }
 int SolderEditor::homePage() const { return proc.focused() >= SolderProcessor::rackSlot ? (int) effectsPage : proc.focused() > 0 ? (int) pedalsPage : (int) ampPage; }        // where a circuit's knobs are

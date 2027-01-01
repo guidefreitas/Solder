@@ -11,6 +11,7 @@
 #include "Rigs.h"
 #include "Delay.h"
 #include "Reverb.h"
+#include "RackPlugin.h"
 #include "Tuner.h"
 #include "../core/AmpFeedback.h"
 
@@ -115,16 +116,23 @@ public:
 
     // --- The effects rack: after the equalizer, and over a NAM model just the same -----------------------
     // Units play from top to bottom. Each kind fits in once; one that's taken out keeps its settings for when it comes back
-    enum Effect { compressorFx, delayFx, reverbFx, levelerFx, equalizerFx, limiterFx, tapeFx, numEffects };       // the order of their numbers is in saved projects' parameters only: new ones go last
-    static constexpr const char *effectNames[numEffects] = { "compressor", "delay", "reverb", "leveler", "tubeEq", "limiter", "tapeEcho" };       // in saved projects, and the parameter that switches each one in
-    static constexpr const char *effectTitles[numEffects] = { "Compressor", "Delay", "Reverb", "Leveler", "Tube EQ", "Limiter", "Tape echo" };
-    /** The slot with this unit's circuit, or -1 for the delay and the reverb. */
-    static constexpr int slotOf (int effect) { return effect == compressorFx ? rackSlot : effect >= levelerFx && effect < numEffects ? rackSlot + 1 + effect - levelerFx : -1; }
+    enum Effect { compressorFx, delayFx, reverbFx, levelerFx, equalizerFx, limiterFx, tapeFx, plugin1Fx, numOwn = plugin1Fx, numPlugins = 4, numEffects = numOwn + numPlugins };       // the order of their numbers is in saved projects' parameters only: new ones go last
+    static constexpr const char *effectNames[numEffects] = { "compressor", "delay", "reverb", "leveler", "tubeEq", "limiter", "tapeEcho", "plugin1", "plugin2", "plugin3", "plugin4" };       // in saved projects, and the parameter that switches each one in
+    static constexpr const char *effectTitles[numEffects] = { "Compressor", "Delay", "Reverb", "Leveler", "Tube EQ", "Limiter", "Tape echo", "Plugin 1", "Plugin 2", "Plugin 3", "Plugin 4" };
+    /** The slot with this unit's circuit, or -1 for the delay, the reverb and plugins. */
+    static constexpr int slotOf (int effect) { return effect == compressorFx ? rackSlot : effect >= levelerFx && effect < numOwn ? rackSlot + 1 + effect - levelerFx : -1; }
     static constexpr int effectIn (int slot) { return slot == rackSlot ? (int) compressorFx : slot > rackSlot && slot < numSlots ? levelerFx + slot - rackSlot - 1 : -1; }
     /** The unit that a drawing of studio gear belongs to. */
     static int effectFor (const solder::Schematic&);
     std::vector<int> rack() const { return unpack (rackOrder.load()); }
     bool inRack (int effect) const noexcept { for (auto r = rackOrder.load(); r != 0; r >>= 4) if ((int) (r & 15) == effect + 1) return true; return false; }
+    // Plugins by others: the last four units. One is in the rack only with a plugin in it
+    static constexpr bool isPlugin (int effect) { return effect >= plugin1Fx && effect < numEffects; }
+    RackPlugin& plugin (int effect) { return plugins[(size_t) (effect - plugin1Fx)]; }
+    int freePlugin() const noexcept { for (int fx = plugin1Fx; fx < numEffects; ++fx) if (! inRack (fx)) return fx; return -1; }
+    /** Loads it into this unit, or the first free one and then the bottom of the rack. On failure nothing changes. Message thread. */
+    juce::Result usePlugin (const juce::PluginDescription&, int effect = -1);
+    juce::Result retryPlugin (int effect) { const auto r = plugin (effect).tryAgain(); tellLatency(); sendChangeMessage(); return r; }
     /** Puts a unit in at this position, 0 being the top, and switches it in. */
     void addToRack (int effect, int position);
     void takeFromRack (int effect);
@@ -175,7 +183,8 @@ public:
     std::optional<SimQuality> forced;                         // for tests: the amp's quality, whatever the mode says
 
 private:
-    void timerCallback() override { if (params.getRawParameterValue ("roomStereo")->load() < 0.5f) swappedPair = false; cab.update (cabSettings()); reverb.collect(); followLoad(); endHush(); }
+    void timerCallback() override { if (params.getRawParameterValue ("roomStereo")->load() < 0.5f) swappedPair = false; cab.update (cabSettings()); reverb.collect(); followLoad(); endHush(); followPlugins(); }
+    void followPlugins();
     juce::ValueTree stateTree(); void restoreState (juce::ValueTree); void changeSound (juce::ValueTree); void endHush();
     /** Everything a rig holds, to tell whether it was changed. */
     struct Sound { std::vector<float> values; juce::StringArray texts; bool operator== (const Sound&) const; }; Sound sound() const;
@@ -187,19 +196,22 @@ private:
     juce::SharedResourcePointer<QualityMode> modes; AutoQuality autoQuality; Dropouts drops; std::array<float, 90> recent {}; size_t recentPos = 0; int lastDevice = -1, playedWith = 0; juce::uint32 lastTick = 0; std::atomic<juce::uint32> preparedAt { 0 }; std::atomic<float> playing { 0 }; bool offline = false;
     juce::AudioProcessorValueTreeState::ParameterLayout layout(); static void addCabinetParameters (juce::AudioProcessorValueTreeState::ParameterLayout&); static void addListenerParameters (juce::AudioProcessorValueTreeState::ParameterLayout&); static void addEqParameters (juce::AudioProcessorValueTreeState::ParameterLayout&); static void addEffectParameters (juce::AudioProcessorValueTreeState::ParameterLayout&);
     static const std::vector<Factory>& library (CircuitSlot::Kind);
-    static constexpr juce::uint32 wholeRack = (compressorFx + 1) | (delayFx + 1) << 4 | (reverbFx + 1) << 8;
-    static juce::uint32 pack (const std::vector<int>&); static std::vector<int> unpack (juce::uint32); juce::String rackText() const; void setRack (const std::vector<int>&);
-    void playRack (float* left, float* right, int n, const DelaySettings&, const ReverbSettings&) noexcept;
+    static constexpr juce::uint64 wholeRack = (compressorFx + 1) | (delayFx + 1) << 4 | (reverbFx + 1) << 8;
+    static juce::uint64 pack (const std::vector<int>&); static std::vector<int> unpack (juce::uint64); juce::String rackText() const; void setRack (const std::vector<int>&);
+    void playRack (float* left, float* right, int n, const DelaySettings&, const ReverbSettings&, int at) noexcept;      // at: where in the block
     /** Whether anything in the rack is at work, so that a core of its own pays. */
     bool rackBusy (const DelaySettings&, const ReverbSettings&) noexcept;
-    std::atomic<juce::uint32> rackOrder { wholeRack }; juce::uint32 rackPlaying = wholeRack; float rackGain = 1; std::array<solder::Schematic, (size_t) numEffects> putAside;      // putAside: the circuits that were taken out
+    std::atomic<juce::uint64> rackOrder { wholeRack }; juce::uint64 rackPlaying = wholeRack; float rackGain = 1; std::array<solder::Schematic, (size_t) numEffects> putAside;      // putAside: the circuits that were taken out
+    std::array<RackPlugin, (size_t) numPlugins> plugins; std::array<std::atomic<float>*, (size_t) numPlugins> pluginOn {}, pluginMix {}; RackPlugin::Saved pluginAside; juce::int64 samplesPlayed = 0; int pluginLag = 0;
+    bool pluginPlaying (int i) const noexcept { return plugins[(size_t) i].state() == RackPlugin::ready && (plugins[(size_t) i].sounding() || (inRack (plugin1Fx + i) && pluginOn[(size_t) i]->load() > 0.5f)); }        // one that was just taken out still has to fade
+    bool anyPluginPlaying() const noexcept { for (int i = 0; i < numPlugins; ++i) if (pluginPlaying (i)) return true; return false; }
     void restGear() noexcept { for (int i = rackSlot; i < numSlots; ++i) slot (i).restRack(); }
     bool gearPlaying() noexcept { for (int i = rackSlot; i < numSlots; ++i) if (slot (i).playing()) return true; return false; }
     /** One block, or as much of it as fits in the buffers, on its way through the chain. Each stage has its own thread (see Stages.h) and may only touch what is its
         own: playPedals the guitar, the pedals and the feedback, playAmp the amp and a NAM model of it, playRest the cabinet, the equalizer, the rack and the output. */
     struct Passage
     {
-        int n = 0, piece = 0, region = 0, late = 0; bool ring = false, free = false, match = false; solder::AmpFeedback::Settings near; DelaySettings echo; ReverbSettings space; Equalizer::Bands points; float hushStep = 0, top = 0;
+        int n = 0, piece = 0, region = 0, late = 0, start = 0; bool ring = false, free = false, match = false; solder::AmpFeedback::Settings near; DelaySettings echo; ReverbSettings space; RackPlugin::Clock clock; Equalizer::Bands points; float hushStep = 0, top = 0;
         struct Piece { GuitarPlug plug; bool two = false, ownCab = false; }; std::array<Piece, StageThreads::mostPieces> pieces;        // what one stage tells the next
         int from (int k) const noexcept { return k * piece; } int size (int k) const noexcept { return juce::jmin (piece, n - k * piece); }
     } passage;
@@ -217,7 +229,7 @@ private:
     struct CabPointers { std::atomic<float> *speaker, *count, *width, *height, *depth, *open, *align; struct Mic { std::atomic<float> *type, *x, *y, *dist, *angle; } mic[2]; struct Strip { std::atomic<float> *on, *level, *pan, *solo, *invert; } strip[Cabinet::numStrips];
         std::atomic<float> *rw, *rl, *rh, *floor, *walls, *ceiling, *panels, *thickness, *traps, *diffusers, *cabX, *cabY, *micX, *micY, *micH, *mic3, *stereo, *inRoom, *youX, *youY, *youH, *youTurn; } pc {}; Cabinet::Mix mix() const noexcept;
     juce::AudioBuffer<float> work, side; double hostRate = 0; int hostBlock = 0; float mixC = 1, mixN = 0;
-    std::array<std::array<float, 512>, 2> past {}; int pastPos = 0; float bypassed = 0; juce::AudioBuffer<float> dry;       // the untouched input, as late as the chain
+    static constexpr int longestDelay = 1 << 18; std::array<std::vector<float>, 2> past { std::vector<float> ((size_t) longestDelay), std::vector<float> ((size_t) longestDelay) }; int pastPos = 0; float bypassed = 0; juce::AudioBuffer<float> dry;       // the untouched input, as late as the chain
     juce::SmoothedValue<float> inGain, outGain, cabGain; float cabMix = 1; AutoLevel level; bool levelling = false;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SolderProcessor)
 };

@@ -231,16 +231,87 @@ private:
     EffectsPage& page; ReverbView decayView; juce::TextButton type[3], load { "Load file..." }, unload { "Remove" }; KnobSetting decay, pre, damp, low, high, width, mix; juce::Rectangle<int> title, file; std::unique_ptr<juce::FileChooser> chooser; juce::String seen;
 };
 
+// ------------------------------------------------------------------------------------------- Plugins
+/** What is installed, with a search field. */
+class PluginPicker : public juce::Component, private juce::ListBoxModel
+{
+public:
+    PluginPicker() : all (RackPlugin::installed())
+    {
+        search.setTextToShowWhenEmpty ("Search " + juce::String ((int) all.size()) + " plugins", theme::chalkDim); search.setTitle ("Search plugins"); search.setFont (theme::font (16)); search.onTextChange = [this] { filter(); }; search.onReturnKey = [this] { pick (juce::jmax (0, list.getSelectedRow())); }; search.onEscapeKey = [this] { close(); };
+        list.setModel (this); list.setRowHeight (26); list.setTitle ("Installed plugins"); other.setTooltip ("A VST3 that isn't in the usual folder"); other.onClick = [this] { auto f = onOther; close(); if (f) f(); }; for (auto* c : std::initializer_list<juce::Component*> { &search, &list, &other }) addAndMakeVisible (c); filter(); setSize (330, 400);
+    }
+    void resized() override { auto r = getLocalBounds().reduced (8); search.setBounds (r.removeFromTop (30)); r.removeFromTop (6); other.setBounds (r.removeFromBottom (28)); r.removeFromBottom (6); list.setBounds (r); }
+    void paint (juce::Graphics& g) override { if (! shown.empty()) return; g.setColour (theme::chalkDim); g.setFont (theme::font (15)); g.drawFittedText (all.empty() ? "No VST3 plugins found in " + RackPlugin::folders().toStringWithSeparator (" or ") + "." : juce::String ("No plugin with that name."), list.getBounds().reduced (12), juce::Justification::centred, 5); }
+    void parentHierarchyChanged() override { if (isShowing()) search.grabKeyboardFocus(); }
+    std::function<void (juce::File)> onPick; std::function<void()> onOther;
+private:
+    int getNumRows() override { return (int) shown.size(); }
+    void paintListBoxItem (int i, juce::Graphics& g, int w, int h, bool sel) override { if (i >= (int) shown.size()) return; if (sel) { g.setColour (theme::blue); g.fillRect (0, 0, w, h); } g.setColour (theme::chalk); g.setFont (theme::font (16)); g.drawText (shown[(size_t) i].getFileNameWithoutExtension(), 8, 0, w - 12, h, juce::Justification::centredLeft, true); }
+    juce::String getNameForRow (int i) override { return i < (int) shown.size() ? shown[(size_t) i].getFileNameWithoutExtension() : juce::String(); }
+    void listBoxItemClicked (int i, const juce::MouseEvent&) override { pick (i); } void returnKeyPressed (int i) override { pick (i); }
+    void filter() { shown.clear(); const auto words = juce::StringArray::fromTokens (search.getText(), " ", ""); for (auto& f : all) { bool yes = true; for (auto& w : words) yes = yes && (w.isEmpty() || f.getFileNameWithoutExtension().containsIgnoreCase (w)); if (yes) shown.push_back (f); } list.setVisible (! shown.empty()); list.updateContent(); list.deselectAllRows(); if (! shown.empty() && search.getText().isNotEmpty()) list.selectRow (0); repaint(); }
+    void pick (int i) { if (i < 0 || i >= (int) shown.size()) return; auto f = onPick; const auto file = shown[(size_t) i]; close(); if (f) f (file); }
+    void close() { if (auto* box = findParentComponentOfClass<juce::CallOutBox>()) box->dismiss(); }
+    const std::vector<juce::File> all; std::vector<juce::File> shown; juce::TextEditor search; juce::ListBox list; juce::TextButton other { "Choose a file..." };
+};
+
+/** A plugin by somebody else. Its own knobs are in its own window. */
+class PluginUnit : public RackUnit
+{
+public:
+    PluginUnit (SolderProcessor& p, EffectsPage& e, int fx) : RackUnit (p, fx, SolderProcessor::effectTitles[fx], juce::Colour (0xff2c3038)), page (e), mix (p, juce::String (SolderProcessor::effectNames[fx]) + "Mix", "Mix", "%", "0% is the sound without the plugin")
+    {
+        open.onClick = [this] { auto& q = plug(); if (q.state() == RackPlugin::ready) q.showWindow (! q.windowOpen()); else page.tell (proc.retryPlugin (effect)); follow(); }; change.setTooltip ("Put another plugin in its place"); change.onClick = [this] { page.choosePlugin (change, effect); }; in.setTooltip ("Switch the plugin in or out");
+        for (auto* c : std::initializer_list<juce::Component*> { &open, &change, &mix }) addAndMakeVisible (c);
+    }
+    void refresh() override { seen.clear(); follow(); }
+    void follow() override
+    {
+        auto& q = plug(); juce::String text; text << q.name() << "|" << q.maker() << "|" << (int) q.state() << "|" << q.latency() << "|" << (int) q.windowOpen() << "|" << (int) q.isMono(); if (text == seen) return; seen = text;
+        const bool good = q.state() == RackPlugin::ready; open.setButtonText (! good ? "Try again" : q.windowOpen() ? "Close window" : "Open"); open.setTooltip (good ? "The plugin's own window, with all its knobs" : "Look for it and start it again"); open.setEnabled (q.state() != RackPlugin::waiting); use (mix, good); setTitle (q.name()); remove.setTitle ("Remove " + q.name()); in.setTitle (q.name() + " in"); repaint();
+    }
+    void layout (juce::Rectangle<int> r) override
+    {
+        mix.setBounds (r.removeFromRight (96)); r.removeFromRight (16); auto b = r.removeFromRight (132).withSizeKeepingCentre (132, 70); open.setBounds (b.removeFromTop (32)); b.removeFromTop (6); change.setBounds (b); r.removeFromRight (16); text = r.withTrimmedLeft (8);
+    }
+    void face (juce::Graphics& g) override
+    {
+        auto& q = plug(); auto r = text.withSizeKeepingCentre (text.getWidth(), 84); g.setColour (theme::chalk); g.setFont (theme::font (27, 600)); g.drawFittedText (q.name(), r.removeFromTop (34), juce::Justification::centredLeft, 1, 0.7f);
+        g.setColour (theme::chalkDim); g.setFont (theme::font (15)); juce::String facts = q.maker(); if (facts.isNotEmpty()) facts << ", "; facts << "VST3"; if (q.isMono()) facts << ", mono"; g.drawText (facts, r.removeFromTop (20), juce::Justification::centredLeft, true); const auto why = q.problem(); const double ms = 1000.0 * q.latency() / juce::jmax (1.0, proc.getSampleRate());
+        if (why.isNotEmpty()) { g.setColour (juce::Colour (0xffff8f72)); g.drawFittedText (why, r.withHeight (36), juce::Justification::topLeft, 2, 0.9f); } else if (ms >= 1) { g.setColour (ms >= 6 ? theme::amber : theme::chalkDim); g.drawFittedText ("Delays everything you play by " + juce::String (ms, ms < 10 ? 1 : 0) + " ms, also while it is switched out.", r.withHeight (36), juce::Justification::topLeft, 2, 0.9f); }
+    }
+private:
+    RackPlugin& plug() { return proc.plugin (effect); }
+    EffectsPage& page; KnobSetting mix; juce::TextButton open { "Open" }, change { "Change..." }; juce::Rectangle<int> text; juce::String seen;
+};
+
+void EffectsPage::choosePlugin (juce::Component& from, int fx)
+{
+    auto picker = std::make_unique<PluginPicker>(); juce::Component::SafePointer<EffectsPage> safe (this); picker->onPick = [safe, fx] (juce::File f) { if (safe) safe->usePlugin (f, fx); };
+    picker->onOther = [safe, fx] { if (! safe) return; safe->chooser = std::make_unique<juce::FileChooser> ("Choose a VST3 plugin", juce::File(), "*.vst3"); safe->chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [safe, fx] (auto& c) { if (safe && c.getResult().exists()) { RackPlugin::trust (c.getResult()); safe->usePlugin (c.getResult(), fx); } }); };
+    auto* top = getTopLevelComponent(); picker->setLookAndFeel (&getLookAndFeel()); auto& box = juce::CallOutBox::launchAsynchronously (std::move (picker), top->getLocalArea (&from, from.getLocalBounds()), top); box.setLookAndFeel (&getLookAndFeel());
+}
+void EffectsPage::usePlugin (const juce::File& f, int fx)
+{
+    message = "Starting " + f.getFileNameWithoutExtension() + "..."; repaint(); juce::Component::SafePointer<EffectsPage> safe (this);
+    juce::Timer::callAfterDelay (30, [safe, f, fx]       // after that has been drawn: some take seconds
+    {
+        if (! safe) return; std::vector<juce::PluginDescription> v; if (const auto r = RackPlugin::effectsIn (f, v); r.failed()) { safe->tell (r); return; } auto use = [safe, fx] (const juce::PluginDescription& d) { if (! safe) return; const auto r = safe->proc.usePlugin (d, fx); if (safe) { safe->tell (r); safe->place (false); } }; if (v.size() == 1) { use (v[0]); return; }
+        safe->tell (juce::Result::ok()); juce::PopupMenu m; for (size_t i = 0; i < v.size(); ++i) m.addItem ((int) i + 1, v[i].name); m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (safe->scroll).withParentComponent (safe->getTopLevelComponent()), [v, use] (int k) { if (k > 0) use (v[(size_t) k - 1]); });
+    });
+}
+
 // ------------------------------------------------------------------------------------------- The rack
 static constexpr int rail = 18, headline = 34, crack = 3;         // crack: between two units
 
 EffectsPage::EffectsPage (SolderProcessor& p) : proc (p), rack (*this)
 {
     for (auto [fx, colour] : std::initializer_list<std::pair<int, juce::uint32>> { { SolderProcessor::compressorFx, 0xff17191b }, { SolderProcessor::levelerFx, 0xff43484b }, { SolderProcessor::equalizerFx, 0xff1f3d5c }, { SolderProcessor::limiterFx, 0xff32302b }, { SolderProcessor::tapeFx, 0xff24463a } }) units[(size_t) fx] = std::make_unique<CircuitUnit> (p, *this, fx, colour);
-    units[SolderProcessor::delayFx] = std::make_unique<DelayUnit> (p); units[SolderProcessor::reverbFx] = std::make_unique<ReverbUnit> (p, *this); addAndMakeVisible (scroll); scroll.setViewedComponent (&rack, false); scroll.setScrollBarsShown (true, false); scroll.setScrollBarThickness (10);
+    units[SolderProcessor::delayFx] = std::make_unique<DelayUnit> (p); units[SolderProcessor::reverbFx] = std::make_unique<ReverbUnit> (p, *this); for (int fx = SolderProcessor::plugin1Fx; fx < SolderProcessor::numEffects; ++fx) units[(size_t) fx] = std::make_unique<PluginUnit> (p, *this, fx); addAndMakeVisible (scroll); scroll.setViewedComponent (&rack, false); scroll.setScrollBarsShown (true, false); scroll.setScrollBarThickness (10);
     for (auto& u : units)
     {
-        rack.addChildComponent (*u); auto& b = add[u->effect]; b.setButtonText ("+ " + u->name); b.setTooltip ("Put it in the rack, below the others"); b.onClick = [this, fx = u->effect] { proc.addToRack (fx, SolderProcessor::numEffects); place (false); }; rack.addChildComponent (b);
+        rack.addChildComponent (*u); auto& b = add[u->effect]; b.setButtonText ("+ " + u->name); b.setTooltip ("Put it in the rack, below the others"); b.onClick = [this, fx = u->effect] { proc.addToRack (fx, SolderProcessor::numEffects); place (false); }; if (SolderProcessor::isPlugin (u->effect)) { b.setButtonText ("+ VST plugin"); b.setTooltip ("Put a VST3 effect from this computer in the rack"); b.onClick = [this, &b] { choosePlugin (b); }; } rack.addChildComponent (b);
         u->onMove = [this] (int fx, int d) { const auto v = proc.rack(); const int at = (int) (std::find (v.begin(), v.end(), fx) - v.begin()) + d; if (at < 0 || at >= (int) v.size()) return; proc.moveInRack (fx, at); place (true); };
         u->onRemove = [this] (int fx) { if (SolderProcessor::slotOf (fx) >= 0 && onRemove) onRemove (fx); else proc.takeFromRack (fx); place (true); };
         u->onDrag = [this] (RackUnit& q, const juce::MouseEvent& e, int phase) { if (phase == 0) return; if (phase == 1 && held == nullptr && ! e.mouseWasDraggedSinceMouseDown()) return; const auto in = e.getEventRelativeTo (&scroll); if (phase == 1) scroll.autoScroll (in.x, in.y, 40, 8); const auto now = e.getEventRelativeTo (&rack); if (held == nullptr && phase == 1) grab = e.getMouseDownY(); if (held != nullptr || phase == 1) drag (q, now.y - grab - (held != nullptr ? heldFrom : q.getY()), phase == 2); };
@@ -258,7 +329,7 @@ void EffectsPage::place (bool glide)
 {
     shown = proc.rack(); const int n = (int) shown.size(); const bool room = n < SolderProcessor::numEffects; const int need = 10 + n * (height + crack) + (room ? 58 : 0) + 10, w = scroll.getWidth() - (need > scroll.getHeight() ? 12 : 0); if (w <= 0) return; rack.setSize (juce::jmin (w, 1120), juce::jmax (need, scroll.getHeight())); for (auto& u : units) if (! proc.inRack (u->effect)) u->setVisible (false);
     for (int i = 0; i < n; ++i) { auto& u = unit (shown[(size_t) i]); const bool was = u.isVisible(); u.setVisible (true); u.setExplicitFocusOrder (i + 1); u.up.setEnabled (i > 0); u.down.setEnabled (i + 1 < n); u.up.setAlpha (i > 0 ? 1.0f : 0.3f); u.down.setAlpha (i + 1 < n ? 1.0f : 0.3f); if (glide && was && isShowing()) glider.animateComponent (&u, spot (i), 1, 160, false, 1, 0.4); else { glider.cancelAnimation (&u, false); u.setBounds (spot (i)); } }
-    blank = room ? spot (n).withHeight (54) : juce::Rectangle<int>(); auto b = blank.reduced (RackUnit::ear + 10, 12); const int wide = room ? juce::jmin (130, (b.getWidth() + 8) / (SolderProcessor::numEffects - n) - 8) : 0; for (int fx = 0; fx < SolderProcessor::numEffects; ++fx) { const bool missing = ! proc.inRack (fx); add[fx].setVisible (missing); add[fx].setExplicitFocusOrder (10 + fx); if (missing) { add[fx].setBounds (b.removeFromLeft (wide)); b.removeFromLeft (8); } } rack.repaint(); repaint();
+    blank = room ? spot (n).withHeight (54) : juce::Rectangle<int>(); auto b = blank.reduced (RackUnit::ear + 10, 12); const int next = proc.freePlugin(); int spare = next >= 0 ? 1 : 0; for (int fx = 0; fx < SolderProcessor::numOwn; ++fx) spare += proc.inRack (fx) ? 0 : 1; const int wide = spare > 0 ? juce::jmin (130, (b.getWidth() + 8) / spare - 8) : 0; for (int fx = 0; fx < SolderProcessor::numEffects; ++fx) { const bool missing = ! proc.inRack (fx) && (! SolderProcessor::isPlugin (fx) || fx == next); add[fx].setVisible (missing); add[fx].setExplicitFocusOrder (10 + fx); if (missing) { add[fx].setBounds (b.removeFromLeft (wide)); b.removeFromLeft (8); } } rack.repaint(); repaint();
 }
 void EffectsPage::drag (RackUnit& u, int distance, bool drop)
 {
