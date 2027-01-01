@@ -16,7 +16,7 @@ A guitar amp and pedal simulator that simulates the actual circuits. Every resis
 - **Cabinet, microphones and room, calculated from acoustics.** Choose the box size, open or closed back and one to four speakers, drag two mics around in front of it, add a room mic in a room you describe, and mix them. Your own impulse responses still work, alone or in the mix.
 - **In the room, for headphones.** Instead of listening through microphones, stand in the room with the amp: each ear hears the cabinet and every reflection from its own direction. Walk around on the floor plan and turn your head.
 - **Parametric equalizer** after the cabinet: up to ten points, drawn over live spectra of the sound before and after it.
-- **Effects rack** after the cabinet, in any order: a UREI 1176LN compressor simulated from its schematic like the amps, digital or tape echoes that follow the DAW's tempo, a plate, a hall, or a reverb impulse response of your own.
+- **Effects rack** after the cabinet, in any order: studio classics simulated from their schematics like the amps (UREI 1176LN, Teletronix LA-2A, Fairchild 670, Pultec EQP-1A, Echoplex EP-3, Binson Echorec and Roland Space Echo), digital or tape echoes that follow the DAW's tempo, a plate, a hall, or a reverb impulse response of your own. Your own VST3 effects fit in it too.
 - **Tuner** that mutes the sound while you tune.
 - **Standalone app** with three sources: your audio interface, an audio file (a real guitar DI is built in), or a signal generator.
 - **Tolerance and wear.** Real amps of the same model differ. Give every part a value within its tolerance, age it, and see which parts matter.
@@ -111,7 +111,7 @@ The **AI** page asks a language model for a new amp, pedal or piece of studio ge
 
 The model writes a parts list. Solder draws the schematic from it, simulates it and measures voltages, heat, gain, distortion, hum, frequency response, howling, processor load and what each knob does. Mistakes and measurements go back to the model, up to seven rounds in all, and the best working version is kept. That takes a few minutes, and it carries on while you play or close the window. **Play it** loads the result, and until then nothing you have loaded changes. Afterwards it's a circuit like any other, with knobs, a schematic, parts to change and a file to save. To change it, say what should be different. To start from the amp or pedal you have loaded, tick *Start from*.
 
-- **Claude Code instead of a key:** choose *Claude Code* to have [Claude Code](https://code.claude.com/docs/en/setup) on your computer do the asking, with whatever it's signed in with. With a Claude plan the requests count towards the plan's usage limits. Solder starts the program without tools, in an empty folder, and never sees the sign-in. It needs a recent version (`claude update`). If Solder doesn't find it, enter the full path of `claude`. Some DAWs don't let plugins start programs: use the app there. Claude Code keeps the conversations like its own. Anthropic [asks developers](https://code.claude.com/docs/en/legal-and-compliance) to use API keys in products for others, so read its terms before you build on this.
+- **Claude Code instead of a key:** choose *Claude Code* to have [Claude Code](https://code.claude.com/docs/en/setup) on your computer do the asking, with whatever it's signed in with. With a Claude plan the requests count towards the plan's usage limits. Solder starts the program without tools, in an empty folder, and never sees the sign-in. It needs a recent version (`claude update`). If Solder doesn't find it, enter the full path of `claude`. Some DAWs don't let plugins start programs: use the app there. Claude Code keeps the conversations like its own. Everyone uses their own account: you sign in to Claude Code yourself, with your own plan or API key, and Solder can't do it for you. If you build a product on this, read [Anthropic's conditions](https://code.claude.com/docs/en/legal-and-compliance) for running Claude Code in products.
 - **Otherwise you need an API key** from Anthropic, OpenAI or Google, and they bill you for what you use. A Claude or ChatGPT subscription is not a key. *Another or local* is for any service with OpenAI's chat format, such as [Ollama](https://ollama.com) on your own computer, which needs no key. Give a local model at least 16,000 tokens of context, or the instructions don't fit.
 - **What is sent:** your description, the circuits of that conversation with their measurements, and the loaded circuit if you tick *Start from*. No audio. Nothing is sent before you press Ask, apart from fetching the list of models once there's a key.
 - **Where the key is kept:** in the Mac's Keychain, in the Windows Credential Manager, or on Linux in a file that only you can read. It's never in a project, a rig or an amp file. The Mac may ask for permission when another program, such as your DAW, or a new version of Solder reads it. If no key is saved, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and `GEMINI_API_KEY` are used.
@@ -295,7 +295,8 @@ The Effects page comes last, after the cabinet and the equalizer. It's a studio 
 
 - **Drag** a unit by any bare spot to change the order. The arrows on its right do the same.
 - **IN** switches a unit in or out. The delay and the reverb ring out.
-- **x** takes a unit out of the rack, and the buttons in the empty space put it back. There is one of each. The order and what's in the rack belong to the project and to rigs.
+- **x** takes a unit out of the rack, and the buttons in the empty space put it back. There is one of each, and room for four plugins. The order and what's in the rack belong to the project and to rigs.
+- The **leveler**, the **tube EQ**, the **limiter** and the **tape echo** wait outside the rack until you add them. Until then they cost nothing.
 
 ### Compressor
 
@@ -307,6 +308,37 @@ A UREI 1176LN, solved from its schematic by the same engine as the amps. **Circu
 - The parts list and the voltages it's checked against come from [UREI's drawing](https://gyraf.dk/gy_pd/1176/1176sch.gif). The compression curves were compared by eye with UREI's published ones. Attack measures 20 to 330 microseconds and release 60 ms to 1.2 s on short peaks, against UREI's 20 to 800 microseconds and 50 ms to 1.1 s. After a loud passage it lets go more slowly, as the real one does.
 - Its distortion comes mostly from the FET that turns the sound down, and from a fast release on low notes, not from the output transformer. At 1 kHz, turned down 10 dB, ours measures 0.27 % at 4:1 and 1.1 % with all buttons, against 0.25 % and 1.6 % [measured on a real one](https://doi.org/10.3390/app10072350). For more of it, press **All**, turn Release and Input up and Output down.
 - The circuit's own notes say what is estimated and what is left out.
+
+### Leveler, limiter, tube EQ and tape echo
+
+All of them are circuits like the 1176, one for each side, with a **Circuit** button and their sources and estimates in their notes. The compressor, the leveler and the limiter can hold any of the three compressors, from the **...** button.
+
+| Unit | What it does | Measured here |
+| --- | --- | --- |
+| Teletronix LA-2A | Smooth leveling with a light cell. Turn up **Peak Reduction**, then **Gain** | 41 dB of gain (Teletronix: 40), lets go of half in about 60 ms and of the rest in seconds |
+| Fairchild 670 | Turns down with its tubes' own gain. **DC Threshold** goes from gentle to firm, **Time Constant** from quick to slow | 10 dB more in bring 4 to 7 dB more out when gentle, less than 3 when firm |
+| Pultec EQP-1A | Coils, capacitors and a tube amplifier. **Low Boost** and **Low Atten** work together | 0.5 dB below unity with its knobs at zero, 3 dB down at 20 kHz |
+| Maestro Echoplex EP-3 | One head that slides along the tape | Repeats feed themselves from about 9 on Echo Sustain |
+| Binson Echorec T7E | A magnetic drum with four heads, 75 ms apart, in 12 combinations | Repeats feed themselves from about 7 on Swell |
+| Roland RE-201 Space Echo | Three heads, 69 to 489 ms, with bass, treble and a spring reverb | Repeats feed themselves from about 6 on Intensity |
+
+- Changing the time of a tape echo bends the pitch of what is on the tape.
+- They follow [Teletronix's drawing of 1965](http://www.steampoweredradio.com/), [Gyraf's Pultec drawing](https://gyraf.dk/), Fairchild's manual of the 660, Roland's and Maestro's service notes (archive.org) and [Effectrode's Echorec drawing](https://www.effectrode.com/). The Fairchild's 6386 tube uses Peter Raffensperger's published equation (DAFx 2012).
+- Estimated where no source had it: most transformers, the tape's levels and wear, the LA-2A's light cell and Limit switch, and how the Fairchild's DC Threshold is wired.
+- `tools/make_rack.py` draws them. On the command line: `leveler=1 "Peak Reduction=5"`, `tapeEcho=RE-201 Mode=8`, `rack=limiter,tapeEcho`.
+
+### VST plugins
+
+**+ VST plugin** in the empty space at the bottom puts a VST3 effect from this computer in the rack, up to four of them. Like the other units they can be dragged, switched with **IN** and taken out.
+
+- The list shows what is in the usual VST3 folders (on a Mac `/Library/Audio/Plug-Ins/VST3` and the same in your home folder), by file name. Nothing is scanned: a plugin is only started when you choose it. **Choose a file...** takes one from somewhere else.
+- **Open** shows the plugin's own window. **Mix** blends it with the sound before it. **Change...** puts another one in its place.
+- Projects and rigs keep the plugin and its settings. On a computer without that plugin, the sound goes past it, the settings are kept, and **Try again** looks for it after you install it.
+- A plugin that delays the sound says by how much. The DAW is told, so its tracks stay in time, but you feel it when you play.
+- Plugins follow the DAW's tempo and position. In the app they follow the tempo of the delay.
+- If Solder crashes while it starts a plugin, it leaves that plugin out the next time, and offers to try again.
+- Only VST3 effects in stereo or mono: no instruments, older VST2 plugins or Audio Units. Their knobs can't be automated from the DAW, only **IN** and **Mix**. A plugin runs inside Solder, so if it crashes, Solder does too.
+- On the command line: `plugin="Plugin name"` or `plugin=file.vst3`.
 
 ### Delay and reverb
 

@@ -234,7 +234,7 @@ void RackPlugin::process (float* left, float* right, int n, bool on, float mix, 
     for (int i = 0; i < n; ++i)
     {
         w = juce::jlimit (0.0f, 1.0f, w + (want > 0 ? step : -step)); blend += juce::jlimit (-smooth, smooth, mix - blend); const float k = w * blend;
-        for (int c = 0; c < 2; ++c) { auto& q = past[(size_t) c]; q[(size_t) pos] = side[c][i]; const float dry = q[(size_t) ((pos - late) & mask)], y = run ? got[c][i] : 0.0f; side[c][i] = dry + k * ((std::isfinite (y) ? juce::jlimit (-64.0f, 64.0f, y) : 0.0f) - dry); }
+        for (int c = 0; c < 2; ++c) { auto& q = past[(size_t) c]; q[(size_t) pos] = side[c][i]; const float dry = q[(size_t) ((pos - late) & mask)], y = run ? got[c][i] : dry; side[c][i] = dry + k * ((std::isfinite (y) ? juce::jlimit (-64.0f, 64.0f, y) : dry) - dry); }        // some send out nonsense: then the sound goes past them
         pos = (pos + 1) & mask;
     }
     wet = w;

@@ -176,6 +176,6 @@ void CircuitSlot::processRack (float* l, float* r, int n, float volts) noexcept
 {
     const bool on1 = filled.load (std::memory_order_relaxed) && isOn(); if ((! on1 && mix == 0) || n > (int) wet.size()) { engine.cpuLoad.store (0, std::memory_order_relaxed); return; }
     engine.process (l, wet.data(), n, volts, wetRight.data(), r); const auto* now = engine.live(); if (now == nullptr) { mix = 0; return; }
-    const float want = on1 && ! engine.swapping() ? 1.0f : 0.0f, g = now->outputVolts() / volts;
+    const float want = on1 && ! engine.swapping() ? 1.0f : 0.0f, g = now->outputVolts() * now->outputGain() / volts;        // volts at OUT, and its level
     for (int i = 0; i < n; ++i) { if (mix != want) mix = want > mix ? juce::jmin (want, mix + step) : juce::jmax (want, mix - step); l[i] += mix * (wet[(size_t) i] * g - l[i]); r[i] += mix * (wetRight[(size_t) i] * g - r[i]); }
 }

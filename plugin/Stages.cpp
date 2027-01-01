@@ -35,7 +35,8 @@ struct Bell
 struct StageThreads::Worker : public juce::Thread
 {
     Worker (StageThreads& o, int s) : Thread (s == pedals ? "Solder pedals" : "Solder rack"), owner (o), stage (s) {}
-    ~Worker() override { signalThreadShouldExit(); bell.ring(); stopThread (5000); }
+    ~Worker() override { finish(); }
+    void finish() { if (! isThreadRunning()) return; signalThreadShouldExit(); bell.ring(); stopThread (5000); }
 
     void run() override
     {
@@ -58,7 +59,7 @@ struct StageThreads::Worker : public juce::Thread
 
 StageThreads::StageThreads() = default;
 StageThreads::~StageThreads() { stop(); }
-void StageThreads::stop() { for (auto& w : workers) w = nullptr; period = 0; }
+void StageThreads::stop() { for (auto& w : workers) if (w) w->finish(); for (auto& w : workers) w = nullptr; period = 0; }       // both first: they ring for each other
 
 void StageThreads::prepare (double rate, int block)
 {

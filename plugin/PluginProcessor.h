@@ -211,6 +211,7 @@ private:
         own: playPedals the guitar, the pedals and the feedback, playAmp the amp and a NAM model of it, playRest the cabinet, the equalizer, the rack and the output. */
     struct Passage
     {
+        float *const *work = nullptr, *const *side = nullptr;          // the buffers themselves: asking an AudioBuffer for them writes to it, and that's for one thread only
         int n = 0, piece = 0, region = 0, late = 0, start = 0; bool ring = false, free = false, match = false; solder::AmpFeedback::Settings near; DelaySettings echo; ReverbSettings space; RackPlugin::Clock clock; Equalizer::Bands points; float hushStep = 0, top = 0;
         struct Piece { GuitarPlug plug; bool two = false, ownCab = false; }; std::array<Piece, StageThreads::mostPieces> pieces;        // what one stage tells the next
         int from (int k) const noexcept { return k * piece; } int size (int k) const noexcept { return juce::jmin (piece, n - k * piece); }
