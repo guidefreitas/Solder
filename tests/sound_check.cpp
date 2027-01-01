@@ -261,10 +261,10 @@ static void one()
 static void load()
 {
     say ("amp", "quality", "block", "average %", "99.9 % of blocks", "slowest %", "over 75 %", "blocks", "average % in silence after");
-    for (auto& a : amps()) if (mine (a.name)) for (int m : { (int) QualityMode::best, (int) QualityMode::eco })
+    for (auto& a : amps()) if (mine (a.name)) for (int m : { (int) QualityMode::best, (int) QualityMode::eco, 4 })          // 4: Best with 4x oversampling
     {
-        Rig r (m); r.amp (a.amp); r.prepare (48000, 128); r.settle(); const auto x = riff (48000, 0.06, 6, 1.4f); Audio b (2, 128); std::vector<double> t; auto run = [&] (const float* d) { b.clear(); if (d != nullptr) b.copyFrom (0, 0, d, 128); const auto t0 = juce::Time::getHighResolutionTicks(); r.p->processBlock (b, r.midi); return juce::Time::highResolutionTicksToSeconds (juce::Time::getHighResolutionTicks() - t0) / (128.0 / 48000) * 100; };
-        for (int i = 0; i < 100; ++i) run (nullptr); for (size_t i = 0; i + 128 <= x.size(); i += 128) t.push_back (run (x.data() + i)); double s = 0, q = 0; for (double v : t) s += v; for (int i = 0; i < 1500; ++i) { const double v = run (nullptr); if (i >= 1000) q += v / 500; } const auto over = std::count_if (t.begin(), t.end(), [] (double v) { return v > 75; }); const double n = (double) t.size(); std::sort (t.begin(), t.end()); say (a.name, QualityMode::names()[m], 128, s / n, t[(size_t) (n * 0.999)], t.back(), over, (int) n, q);
+        Rig r (m == 4 ? (int) QualityMode::best : m); if (m == 4) ui ([&] { r.p->set ("quality", 2); }); r.amp (a.amp); r.prepare (48000, 128); r.settle(); const auto x = riff (48000, 0.06, 6, 1.4f); Audio b (2, 128); std::vector<double> t; auto run = [&] (const float* d) { b.clear(); if (d != nullptr) b.copyFrom (0, 0, d, 128); const auto t0 = juce::Time::getHighResolutionTicks(); r.p->processBlock (b, r.midi); return juce::Time::highResolutionTicksToSeconds (juce::Time::getHighResolutionTicks() - t0) / (128.0 / 48000) * 100; };
+        for (int i = 0; i < 100; ++i) run (nullptr); for (size_t i = 0; i + 128 <= x.size(); i += 128) t.push_back (run (x.data() + i)); double s = 0, q = 0; for (double v : t) s += v; for (int i = 0; i < 1500; ++i) { const double v = run (nullptr); if (i >= 1000) q += v / 500; } const auto over = std::count_if (t.begin(), t.end(), [] (double v) { return v > 75; }); const double n = (double) t.size(); std::sort (t.begin(), t.end()); say (a.name, m == 4 ? juce::String ("Best, 4x") : juce::String (QualityMode::names()[m]), 128, s / n, t[(size_t) (n * 0.999)], t.back(), over, (int) n, q);
     }
 }
 
@@ -297,7 +297,7 @@ static void alias()
     constexpr int order = 16, N = 1 << order; static juce::dsp::FFT fft (order);
     for (auto& [name, s] : everything()) if (mine (name))
     {
-        struct Q { const char* n; double fs; SimQuality q; }; std::vector<Q> all { { "48k", 48000, {} } }; if (! s->rack) { all.push_back ({ "48k Eco", 48000, { 0, false, 1, false } }); all.push_back ({ "48k 8x", 48000, { 3, false, 0, false } }); } else all.push_back ({ "96k", 96000, {} });
+        struct Q { const char* n; double fs; SimQuality q; }; std::vector<Q> all { { "48k", 48000, {} } }; if (! s->rack) { all.push_back ({ "48k Eco", 48000, { 0, false, 1, false } }); all.push_back ({ "48k 4x", 48000, { 2, false, 0, false } }); all.push_back ({ "48k 8x", 48000, { 3, false, 0, false } }); } else all.push_back ({ "96k", 96000, {} });
         for (auto& q : all)
         {
             Alone a (*s, q.fs, q.q);
