@@ -1,5 +1,6 @@
 // solder-live: plays guitar-like chords through the whole plugin at the pace of a real audio device, without one, and prints how close
 // each second came to its deadline and what Auto did about it.
+//   SOLDER_RACK="compressor delay reverb" switches those in, SOLDER_ONE_CORE=1 keeps everything on the audio thread, to compare
 //   solder_live [amp name] [rate] [block] [seconds] [mode: 0 Auto, 1 Eco, 2 Normal, 3 Best] [peak volts] [pedal name ...]
 #include "../plugin/PluginProcessor.h"
 #include <iostream>
@@ -42,6 +43,7 @@ int main (int argc, char** argv)
     auto p = std::make_unique<SolderProcessor>(); p->setQualityMode (mode); bool found = false;
     for (auto& f : SolderProcessor::factoryAmps()) if (! found && f.name.containsIgnoreCase (name)) { p->amp().setSchematic (f.amp, CircuitSlot::newAmp); found = true; } if (! found) { std::cout << "no amp called " << name << std::endl; return 1; }
     for (int i = 7; i < argc && i < 7 + SolderProcessor::numPedals; ++i) for (auto& f : SolderProcessor::factoryPedals()) if (f.name.containsIgnoreCase (argv[i])) { p->pedal (i - 7).setSchematic (f.amp, CircuitSlot::newAmp); break; }
+    if (getenv ("SOLDER_ONE_CORE") != nullptr) p->sharing = SolderProcessor::whole; if (const auto rack = juce::StringArray::fromTokens (juce::String (getenv ("SOLDER_RACK")), true); ! rack.isEmpty()) for (auto& id : rack) p->set (id, 1);
     p->setRateAndBufferSizeDetails (rate, block); p->prepareToPlay (rate, block); std::cout << p->amp().title() << ", " << rate << " Hz, " << block << " samples, " << QualityMode::names()[mode] << std::endl;
     struct Audio : public juce::Thread
     {
@@ -67,5 +69,5 @@ int main (int argc, char** argv)
         SolderProcessor& p; double rate; int block, seconds; float peak;
     } audio (*p, rate, block, seconds, peak);
     if (! audio.startRealtimeThread (juce::Thread::RealtimeOptions().withPeriodMs (1000.0 * block / rate))) audio.startThread (juce::Thread::Priority::highest);
-    juce::MessageManager::getInstance()->runDispatchLoop(); audio.stopThread (2000); if (p->dropouts().count > 0) std::cout << p->dropouts().count << " dropouts. " << p->dropouts().reason << std::endl; p = nullptr; settings.deleteFile(); return 0;
+    juce::MessageManager::getInstance()->runDispatchLoop(); audio.stopThread (2000); for (int i : { (int) StageThreads::pedals, (int) StageThreads::rack }) { const auto c = p->threads.count (i); if (c.own + c.helped > 0) std::cout << (i == StageThreads::pedals ? "pedals: " : "rack: ") << 100 * c.own / (c.own + c.helped) << "% of the pieces on their own thread" << std::endl; } if (p->dropouts().count > 0) std::cout << p->dropouts().count << " dropouts. " << p->dropouts().reason << std::endl; p = nullptr; settings.deleteFile(); return 0;
 }

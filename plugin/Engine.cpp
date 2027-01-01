@@ -87,10 +87,9 @@ void Runner::takeOver (Runner& o) noexcept
 
 void Runner::process (const float* in, float* out, float* right, int n, const std::array<std::atomic<float>, 16>& knobs, double volts, ScopeBuffer* scope, int probe, const GuitarPlug& plug, bool turnKnobs, const float* inRight) noexcept
 {
-    const float maxStep = (float) (64.0 / (hostRate * 0.05));          // full sweep in 50 ms
     while (n > 0)
     {
-        const int m = juce::jmin (n, 64);
+        const int m = juce::jmin (n, 64); const float maxStep = (float) (m / (hostRate * 0.05));          // full sweep in 50 ms
         if (turnKnobs) for (size_t i = 0; i < slots.size(); ++i)
         {
             const float target = knobs[i].load (std::memory_order_relaxed);
@@ -325,7 +324,7 @@ bool AmpEngine::process (const float* in, float* out, int n, double volts, float
                     // Another cabinet takes the long fade: a different box pushes back differently, and the cone needs a moment to settle in it. Otherwise only
                     // the quality changes: carry on from the same voltages. The two then differ so little that a very short fade will do. It has to
                     // be short, because both run during it: within a quarter of the block, that costs less than going on with a heavier version would.
-                    nx->takeOver (*cur); if (nx->load == cur->load) fadeLen = juce::jlimit (juce::jmax (32, longFade / 30), juce::jmax (32, longFade / 7), n / 4); settle = fadeLen / 2;        // settle: its filters start empty
+                    nx->takeOver (*cur); if (nx->load == cur->load) fadeLen = juce::jlimit (juce::jmax (32, longFade / 30), juce::jmax (32, longFade / 7), juce::jmax (n, whole) / 4); settle = fadeLen / 2;        // settle: its filters start empty
                 }
                 cur = nx;
             }
@@ -368,5 +367,5 @@ bool AmpEngine::process (const float* in, float* out, int n, double volts, float
     }
     const double el = juce::Time::highResolutionTicksToSeconds (juce::Time::getHighResolutionTicks() - t0);
     const float load = (float) (el * hostRate / juce::jmax (1, total));
-    cpuLoad.store (cpuLoad.load (std::memory_order_relaxed) * 0.95f + 0.05f * load, std::memory_order_relaxed); return two;
+    const float part = 1 - std::exp (-(float) total / (float) (hostRate * 0.1)); cpuLoad.store (cpuLoad.load (std::memory_order_relaxed) * (1 - part) + part * load, std::memory_order_relaxed); return two;
 }

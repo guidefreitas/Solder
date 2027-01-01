@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "CircuitSlot.h"
+#include "Stages.h"
 #include "AiWriter.h"
 #include "Cabinet.h"
 #include "NamPlayer.h"
@@ -20,12 +21,13 @@ public:
     static constexpr float autoVolts = 0.5f;       // where the automatic input level puts the loudest peaks
 
     SolderProcessor();
-    ~SolderProcessor() override { stopTimer(); }
+    ~SolderProcessor() override { stopTimer(); threads.stop(); }
 
     void prepareToPlay (double, int) override;
     void releaseResources() override {}
     bool isBusesLayoutSupported (const BusesLayout&) const override;
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    void audioWorkgroupContextChanged (const juce::AudioWorkgroup& g) override { threads.setWorkgroup (g); }
     using juce::AudioProcessor::processBlock;
 
     juce::AudioProcessorEditor* createEditor() override;
@@ -159,6 +161,7 @@ public:
     void clearDropouts() { drops = {}; }
     std::function<int()> deviceDropouts;                      // the app sets this: what the audio device has counted. Without it, blocks that took too long count
     LoadMeter meter;
+    StageThreads threads; enum Sharing { cores, pieces, whole }; std::atomic<int> sharing { cores };       // for tests and timing, everything on the audio thread: in the same pieces, or each block whole
     std::optional<SimQuality> forced;                         // for tests: the amp's quality, whatever the mode says
 
 private:
@@ -177,7 +180,19 @@ private:
     static constexpr juce::uint32 wholeRack = (compressorFx + 1) | (delayFx + 1) << 4 | (reverbFx + 1) << 8;
     static juce::uint32 pack (const std::vector<int>&); static std::vector<int> unpack (juce::uint32); juce::String rackText() const; void setRack (const std::vector<int>&);
     void playRack (float* left, float* right, int n, const DelaySettings&, const ReverbSettings&) noexcept;
+    /** Whether anything in the rack is at work, so that a core of its own pays. */
+    bool rackBusy (const DelaySettings&, const ReverbSettings&) noexcept;
     std::atomic<juce::uint32> rackOrder { wholeRack }; juce::uint32 rackPlaying = wholeRack; float rackGain = 1; solder::Schematic putAside;      // putAside: the compressor that was taken out
+    /** One block, or as much of it as fits in the buffers, on its way through the chain. Each stage has its own thread (see Stages.h) and may only touch what is its
+        own: playPedals the guitar, the pedals and the feedback, playAmp the amp and a NAM model of it, playRest the cabinet, the equalizer, the rack and the output. */
+    struct Passage
+    {
+        int n = 0, piece = 0, region = 0, late = 0; bool ring = false, free = false, match = false; solder::AmpFeedback::Settings near; DelaySettings echo; ReverbSettings space; Equalizer::Bands points; float hushStep = 0, top = 0;
+        struct Piece { GuitarPlug plug; bool two = false, ownCab = false; }; std::array<Piece, StageThreads::mostPieces> pieces;        // what one stage tells the next
+        int from (int k) const noexcept { return k * piece; } int size (int k) const noexcept { return juce::jmin (piece, n - k * piece); }
+    } passage;
+    void playPedals (float* x, int at, int n, GuitarPlug& ampPlug) noexcept; bool playAmp (float* x, float* right, int n) noexcept;
+    void playFront (int k) noexcept; void playMiddle (int k) noexcept; void playRest (int k) noexcept;
     /** Mixes a NAM model with the part of the chain it stands in for. */
     bool compare (const float* in, float* circuit, float* scratch, int n, int delay) noexcept;
 

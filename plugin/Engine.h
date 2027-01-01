@@ -132,6 +132,7 @@ public:
     void leaveKnobsOf (const Runner& r) { if (r.drawing > knobsFrom.load()) knobsFrom = r.drawing; }
     std::atomic<int> probeNode { 0 };
     GuitarPlug plug;                                  // audio thread: set before process()
+    int whole = 0;                                    // audio thread: how long the host's block is, when process() gets it in pieces
     ScopeBuffer scope;
     std::atomic<float> cpuLoad { 0 };
 

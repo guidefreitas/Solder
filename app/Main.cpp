@@ -21,9 +21,9 @@ public:
     {
         rate = d->getCurrentSampleRate(); block = juce::jmax (16, d->getCurrentBufferSizeSamples());
         buffer.setSize (2, block); guard.prepare (rate); transport.prepareToPlay (block, rate); generator.prepare (rate);
-        processor.setRateAndBufferSizeDetails (rate, block); processor.prepareToPlay (rate, block);
+        processor.audioWorkgroupContextChanged (d->getWorkgroup()); processor.setRateAndBufferSizeDetails (rate, block); processor.prepareToPlay (rate, block);
     }
-    void audioDeviceStopped() override { transport.releaseResources(); }
+    void audioDeviceStopped() override { processor.audioWorkgroupContextChanged ({}); transport.releaseResources(); }
     void audioDeviceIOCallbackWithContext (const float* const* in, int nIn, float* const* out, int nOut, int total, const juce::AudioIODeviceCallbackContext&) override
     {
         for (int pos = 0; pos < total;)

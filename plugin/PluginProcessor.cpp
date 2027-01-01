@@ -289,7 +289,7 @@ void SolderProcessor::prepareToPlay (double rate, int block)
     guitarStage.prepare (rate, guitarSpec(), guitarOn()); level.prepare (rate); inGain.reset (rate, 0.02); outGain.reset (rate, 0.02); cabGain.reset (rate, 0.02); cabGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pCabLevel->load())); cabMix = pCab->load() > 0.5f ? 1.0f : 0.0f;
     inGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pIn->load())); outGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pOut->load() - 6.0f));
     if (juce::MessageManager::existsAndIsCurrentThread()) for (auto& q : slots) q->engine.finishNow();        // so the delay reported below is this circuit's, also for the first render
-    tellLatency();
+    tellLatency(); if (offline) threads.stop(); else threads.prepare (rate, block);
 }
 
 std::vector<SolderProcessor::Step> SolderProcessor::steps() const
@@ -362,6 +362,78 @@ static juce::PropertiesFile::Options plainFile() { juce::PropertiesFile::Options
 void SolderProcessor::rememberSetup() { QualityMode::file().getParentDirectory().createDirectory(); juce::PropertiesFile f (QualityMode::file(), plainFile()); for (auto* id : { "myPickup", "myCable", "myInput" }) f.setValue (id, get (id)); f.save(); }
 void SolderProcessor::recallSetup() { if (! QualityMode::file().existsAsFile()) return; juce::PropertiesFile f (QualityMode::file(), plainFile()); for (auto* id : { "myPickup", "myCable", "myInput" }) if (f.containsKey (id)) set (id, (float) f.getDoubleValue (id)); }
 
+static int delayOf (CircuitSlot& q) noexcept { const auto* now = q.engine.live(); return q.loaded() && now != nullptr ? now->latencySamples() : 0; }       // only for the thread that plays it
+static constexpr int smallestPiece = 16;
+
+/** The guitar through the cable and the pedals, ending at the amp's input. */
+void SolderProcessor::playPedals (float* x, int at, int n, GuitarPlug& ampPlug) noexcept
+{
+    // Up to here this is what the strings do. From here on it's the voltage at the end of the cable
+    guitarStage.process (x, n, guitarSpec(), guitarOn()); const int first = guitarOn() ? pluggedInto() : -1; auto plug = [&] (int i) { return GuitarPlug { guitarStage.spec(), guitarStage.version(), i == first }; };
+    ampPlug = plug (0); for (int i = 1; i <= numPedals; ++i) slots[(size_t) i]->engine.plug = plug (i);
+    float *guitar = side.getWritePointer (0, at), *mod = side.getWritePointer (1, at), *ampIn = side.getWritePointer (2, at); juce::FloatVectorOperations::copy (guitar, x, n);
+    for (int i = 0; i < numPedals; ++i) pedal (i).processPedal (x, n, voltsAtFullScale);
+    if (passage.region == NamPlayer::pedals) compare (guitar, x, mod, n, passage.late);
+    for (int i = 0; i < n; ++i) { x[i] = juce::jlimit (-100.0f, 100.0f, x[i]); waves.put (3, at + i, x[i] * voltsAtFullScale); }
+    juce::FloatVectorOperations::copy (ampIn, x, n);
+}
+
+/** In place. An amp with two outputs keeps them apart up to the speakers, except next to a NAM model of it, which has only one. Returns whether it did. */
+bool SolderProcessor::playAmp (float* x, float* right, int n) noexcept { return amp().engine.process (x, x, n, voltsAtFullScale, mixAmp || (passage.region != NamPlayer::pedals && nam.ready.load()) ? nullptr : right); }
+
+void SolderProcessor::playFront (int k) noexcept
+{
+    if (auto& w = passage; ! w.ring) playPedals (work.getWritePointer (0, w.from (k)), w.from (k), w.size (k), w.pieces[(size_t) k].plug);
+}
+
+void SolderProcessor::playMiddle (int k) noexcept
+{
+    auto& w = passage; auto& p = w.pieces[(size_t) k]; const int at = w.from (k), n = w.size (k); float *m = work.getWritePointer (0, at), *r = work.getWritePointer (1, at); p.two = false;
+    if (! w.ring) { amp().engine.plug = p.plug; p.two = playAmp (m, r, n); }
+    else for (int from = 0, some = 0; from < n; from += some)
+    {
+        // With amp feedback the pedals and the amp take turns, in even shorter pieces: the amp's sound has to be back at the guitar for the next one
+        some = juce::jmin (n - from, AmpFeedback::piece); float *x = m + from, *y = r + from; if (const auto* now = amp().engine.live(); now != nullptr && (now->drawing != rang || amp().engine.swapping())) { rang = now->drawing; feedback.letGo(); }
+        feedback.add (x, some, w.near, w.late + delayOf (amp()), w.free); playPedals (x, at + from, some, amp().engine.plug);
+        const bool apart = playAmp (x, y, some); if (apart && ! p.two && from > 0) juce::FloatVectorOperations::copy (r, m, from); else if (p.two && ! apart) juce::FloatVectorOperations::copy (y, x, some);
+        p.two = p.two || apart; const auto* now = amp().engine.live(); feedback.hear (x, apart ? y : nullptr, some, now != nullptr ? 1 / now->outputGain() : 1.0f);      // the level is for the listener: the amp in the room is as loud as ever
+    }
+    float* mod = side.getWritePointer (1, at); p.ownCab = w.region != NamPlayer::pedals && compare (side.getReadPointer (w.region == NamPlayer::rig ? 0 : 2, at), m, mod, n, delayOf (amp()) + (w.region == NamPlayer::rig ? w.late : 0));
+    for (int i = 0; i < n; ++i) waves.put (1, at + i, m[i] + (p.ownCab ? mod[i] : 0.0f));
+    if (! p.two) juce::FloatVectorOperations::copy (r, m, n);
+}
+
+void SolderProcessor::playRest (int k) noexcept
+{
+    auto& w = passage; const auto& p = w.pieces[(size_t) k]; const int at = w.from (k), n = w.size (k); float *left = work.getWritePointer (0, at), *right = work.getWritePointer (1, at), *mod = side.getWritePointer (1, at); juce::AudioBuffer<float> out (work.getArrayOfWritePointers(), 2, at, n);
+    cabGain.setTargetValue (juce::Decibels::decibelsToGain (pCabLevel->load()));
+    if (const bool on = pCab->load() > 0.5f; on || cabMix > 0)
+    {
+        float *a = side.getWritePointer (2, at), *c = side.getWritePointer (0, at); juce::FloatVectorOperations::copy (a, left, n); juce::FloatVectorOperations::copy (c, right, n); cab.process (a, p.two ? c : nullptr, out, n, mix(), pLow->load(), pHigh->load(), pc.inRoom->load() > 0.5f);
+        // Switching it fades between the speaker's sound and the amp's own, still in a and c
+        const float step = (float) (1.0 / (0.01 * getSampleRate()));
+        for (int i = 0; i < n; ++i) { const float g = cabGain.getNextValue(); cabMix = juce::jlimit (0.0f, 1.0f, cabMix + (on ? step : -step)); left[i] = a[i] + cabMix * (left[i] * g - a[i]); right[i] = c[i] + cabMix * (right[i] * g - c[i]); }
+    }
+    else { cab.rest(); cabGain.setCurrentAndTargetValue (cabGain.getTargetValue()); }
+    if (p.ownCab)                        // the model already has a cabinet in it: matched and mixed after ours
+    {
+        if (w.match && nam.listen.load() == NamPlayer::circuit) nam.match (left, mod, n);
+        for (auto* d : { left, right }) juce::FloatVectorOperations::add (d, mod, n);
+    }
+    auto tap = [&] (int ch) { for (int c = 0; c < 2; ++c) { const float* d = out.getReadPointer (c); for (int i = 0; i < n; ++i) eqWaves.put (ch + c, at + i, d[i]); } };
+    tap (0); eq.process (left, right, n, w.points, eqOn(), pEqLevel->load()); tap (2);
+    if (hushGain == 0 && hush.load (std::memory_order_relaxed)) { compressor().restRack(); delay.rest(); reverb.rest(); rackPlaying = rackOrder.load(); }       // the last rig's echoes don't ring on into the next one
+    else playRack (left, right, n, w.echo, w.space);
+    for (int i = 0; i < n; ++i)
+    {
+        hushGain = juce::jlimit (0.0f, 1.0f, hushGain + (hush.load (std::memory_order_relaxed) ? -w.hushStep : w.hushStep)); const float g = outGain.getNextValue() * hushGain;
+        for (auto* d : { left, right }) { d[i] *= g; w.top = juce::jmax (w.top, std::abs (d[i])); }
+        waves.put (2, at + i, 0.5f * (left[i] + right[i]));
+    }
+}
+
+bool SolderProcessor::rackBusy (const DelaySettings& echo, const ReverbSettings& space) noexcept { return compressor().playing() || echo.on || space.on || delay.isRinging() || reverb.isRinging(); }
+
 void SolderProcessor::processBlock (juce::AudioBuffer<float>& b, juce::MidiBuffer&)
 {
     juce::ScopedNoDenormals nd;
@@ -380,9 +452,9 @@ void SolderProcessor::processBlock (juce::AudioBuffer<float>& b, juce::MidiBuffe
     if (autoLevelOn() != levelling) { levelling = ! levelling; if (levelling) level.start (inGain.getCurrentValue()); else { inGain.setCurrentAndTargetValue (level.gain()); inGain.setTargetValue (juce::Decibels::decibelsToGain (pIn->load())); } }      // no jump either way
 
     tuner.listen (b, inCh, total);
-    const float hushStep = (float) (1.0 / (0.012 * getSampleRate())); const juce::ScopeGuard faded { [&] { silent = hushGain == 0 || (hush.load() && bypassed == 1.0f); } };
-    float pkIn = 0, pkOut = 0, pkRaw = 0; const auto points = eqBands();
-    { double bpm = 0; if (auto* h = getPlayHead()) if (const auto at = h->getPosition()) if (const auto t = at->getBpm(); t && std::isfinite (*t) && *t > 1) bpm = *t; hostTempo = bpm; } const auto echo = delaySettings(); const auto space = reverbSettings();
+    passage.hushStep = (float) (1.0 / (0.012 * getSampleRate())); const juce::ScopeGuard faded { [&] { silent = hushGain == 0 || (hush.load() && bypassed == 1.0f); } };
+    float pkIn = 0, pkOut = 0, pkRaw = 0; passage.points = eqBands(); passage.top = 0;
+    { double bpm = 0; if (auto* h = getPlayHead()) if (const auto at = h->getPosition()) if (const auto t = at->getBpm(); t && std::isfinite (*t) && *t > 1) bpm = *t; hostTempo = bpm; } passage.echo = delaySettings(); passage.space = reverbSettings();
     for (int pos = 0; pos < total;)
     {
         const int n = juce::jmin (total - pos, work.getNumSamples());
@@ -392,65 +464,24 @@ void SolderProcessor::processBlock (juce::AudioBuffer<float>& b, juce::MidiBuffe
         juce::FloatVectorOperations::copy (m, b.getReadPointer (0, pos), n);
         if (inCh > 1) { juce::FloatVectorOperations::add (m, b.getReadPointer (1, pos), n); juce::FloatVectorOperations::multiply (m, 0.5f, n); }
         for (int i = 0; i < n; ++i) { const float x = std::isfinite (m[i]) ? m[i] : 0.0f; pkRaw = juce::jmax (pkRaw, std::abs (x)); m[i] = levelling ? level.process (juce::jlimit (-16.0f, 16.0f, x), autoVolts / voltsAtFullScale) : juce::jlimit (-16.0f, 16.0f, x * inGain.getNextValue()); pkIn = juce::jmax (pkIn, std::abs (m[i])); waves.put (0, i, m[i] * voltsAtFullScale); }
-        float *guitar = side.getWritePointer (0), *mod = side.getWritePointer (1), *ampIn = side.getWritePointer (2), *r = work.getWritePointer (1);
-        const int region = nam.region.load(); int late = 0; auto lat = [] (CircuitSlot& q) { const auto* now = q.engine.live(); return q.loaded() && now != nullptr ? now->latencySamples() : 0; };
-        for (int i = 0; i < numPedals; ++i) late += lat (pedal (i));
-        // The guitar through the pedals and the amp. With amp feedback, in short pieces: the amp's sound has to be back at the guitar for the next one
-        const auto near = feedbackSettings(); const bool ring = ! pedalsOnly && feedback.active (near); bool two = false;
-        for (int at = 0, some = 0; at < n; at += some)
-        {
-            some = ring ? juce::jmin (n - at, AmpFeedback::piece) : n; float* x = m + at;
-            if (ring) { if (const auto* now = amp().engine.live(); now != nullptr && (now->drawing != rang || amp().engine.swapping())) { rang = now->drawing; feedback.letGo(); } feedback.add (x, some, near, late + lat (amp()), wantBypass == 0 && ! hush.load (std::memory_order_relaxed) && (offline || ! tuner.on.load())); }
-            // Up to here this is what the strings do. From here on it's the voltage at the end of the cable
-            guitarStage.process (x, some, guitarSpec(), guitarOn());
-            for (int i = 0, first = guitarOn() ? pluggedInto() : -1; i <= numPedals; ++i) { auto& to = slots[(size_t) i]->engine.plug; to = { guitarStage.spec(), guitarStage.version(), i == first }; }
-            juce::FloatVectorOperations::copy (guitar + at, x, some);
-            for (int i = 0; i < numPedals; ++i) pedal (i).processPedal (x, some, voltsAtFullScale);
-            if (region == NamPlayer::pedals) compare (guitar + at, x, mod + at, some, late);
-            for (int i = 0; i < some; ++i) { x[i] = juce::jlimit (-100.0f, 100.0f, x[i]); waves.put (3, at + i, x[i] * voltsAtFullScale); }
-            if (pedalsOnly) continue;
-            juce::FloatVectorOperations::copy (ampIn + at, x, some);
-            // An amp with two outputs keeps them apart up to the speakers, except next to a NAM model of it, which has only one
-            const bool apart = amp().engine.process (x, x, some, voltsAtFullScale, mixAmp || (region != NamPlayer::pedals && nam.ready.load()) ? nullptr : r + at);
-            if (apart && ! two && at > 0) juce::FloatVectorOperations::copy (r, m, at); else if (two && ! apart) juce::FloatVectorOperations::copy (r + at, x, some);
-            two = two || apart; if (const auto* now = amp().engine.live(); ring) feedback.hear (x, apart ? r + at : nullptr, some, now != nullptr ? 1 / now->outputGain() : 1.0f);      // the level is for the listener: the amp in the room is as loud as ever
-        }
-        if (pedalsOnly) { for (int i = 0; i < n; ++i) pkOut = juce::jmax (pkOut, std::abs (m[i])); for (int c = 0; c < outCh; ++c) b.copyFrom (c, pos, m, n); pos += n; continue; }
-        const bool ownCab = region != NamPlayer::pedals && compare (region == NamPlayer::rig ? guitar : ampIn, m, mod, n, lat (amp()) + (region == NamPlayer::rig ? late : 0));
-        const int listen = nam.listen.load();
-        for (int i = 0; i < n; ++i) waves.put (1, i, m[i] + (ownCab ? mod[i] : 0.0f));
-        if (! two) work.copyFrom (1, 0, work, 0, 0, n);
-        cabGain.setTargetValue (juce::Decibels::decibelsToGain (pCabLevel->load()));
-        if (const bool on = pCab->load() > 0.5f; on || cabMix > 0)
-        {
-            juce::FloatVectorOperations::copy (ampIn, m, n); juce::FloatVectorOperations::copy (guitar, r, n); cab.process (ampIn, two ? guitar : nullptr, work, n, mix(), pLow->load(), pHigh->load(), pc.inRoom->load() > 0.5f);
-            // Switching it fades between the speaker's sound and the amp's own, still in ampIn and guitar
-            const float step = (float) (1.0 / (0.01 * getSampleRate())); float *left = work.getWritePointer (0), *right = work.getWritePointer (1);
-            for (int i = 0; i < n; ++i) { const float g = cabGain.getNextValue(); cabMix = juce::jlimit (0.0f, 1.0f, cabMix + (on ? step : -step)); left[i] = ampIn[i] + cabMix * (left[i] * g - ampIn[i]); right[i] = guitar[i] + cabMix * (right[i] * g - guitar[i]); }
-        }
-        else { cab.rest(); cabGain.setCurrentAndTargetValue (cabGain.getTargetValue()); }
-        if (ownCab)                      // the model already has a cabinet in it: matched and mixed after ours
-        {
-            if (listen == NamPlayer::circuit) nam.match (work.getReadPointer (0), mod, n);
-            for (int c = 0; c < 2; ++c) work.addFrom (c, 0, side, 1, 0, n);
-        }
-        auto tap = [&] (int ch) { for (int c = 0; c < 2; ++c) { const float* d = work.getReadPointer (c); for (int i = 0; i < n; ++i) eqWaves.put (ch + c, i, d[i]); } };
-        tap (0); eq.process (work.getWritePointer (0), work.getWritePointer (1), n, points, eqOn(), pEqLevel->load()); tap (2); eqWaves.advance (n);
-        if (hushGain == 0 && hush.load (std::memory_order_relaxed)) { compressor().restRack(); delay.rest(); reverb.rest(); rackPlaying = rackOrder.load(); }       // the last rig's echoes don't ring on into the next one
-        else playRack (work.getWritePointer (0), work.getWritePointer (1), n, echo, space);
-        for (int i = 0; i < n; ++i)
-        {
-            hushGain = juce::jlimit (0.0f, 1.0f, hushGain + (hush.load (std::memory_order_relaxed) ? -hushStep : hushStep)); const float g = outGain.getNextValue() * hushGain;
-            for (int c = 0; c < 2; ++c) { float* d = work.getWritePointer (c); d[i] *= g; pkOut = juce::jmax (pkOut, std::abs (d[i])); }
-            waves.put (2, i, 0.5f * (work.getSample (0, i) + work.getSample (1, i)));
-        }
+        auto& w = passage; w.n = n; w.region = nam.region.load(); w.late = 0; for (int i = 0; i < numPedals; ++i) w.late += delayOf (pedal (i));
+        w.near = feedbackSettings(); w.ring = ! pedalsOnly && feedback.active (w.near); w.free = wantBypass == 0 && ! hush.load (std::memory_order_relaxed) && (offline || ! tuner.on.load());
+        // On three cores when there's something to share out. Not in a render, which has the time and should never change, and not with a NAM model that has
+        // a cabinet in it: what it's matched to is known only after our cabinet
+        bool boxes = false; for (int i = 0; i < numPedals; ++i) boxes = boxes || (pedal (i).loaded() && pedal (i).playing()); w.match = w.region != NamPlayer::pedals && nam.ready.load() && nam.cabInside.load();
+        const bool share = threads.ready() && ! offline && ! pedalsOnly && sharing.load() != whole && ! w.match && n >= 2 * smallestPiece && ((boxes && ! w.ring) || rackBusy (w.echo, w.space));
+        w.piece = share ? juce::jmax (smallestPiece, (n + 16 * StageThreads::mostPieces - 1) / (16 * StageThreads::mostPieces) * 16) : n; const int pieces = (n + w.piece - 1) / w.piece; for (auto& q : slots) q->engine.whole = n;
+        if (pedalsOnly) { playFront (0); for (int i = 0; i < n; ++i) pkOut = juce::jmax (pkOut, std::abs (m[i])); for (int c = 0; c < outCh; ++c) b.copyFrom (c, pos, m, n); pos += n; continue; }
+        auto stage = [this] (int which, int k) { if (which == StageThreads::pedals) playFront (k); else if (which == StageThreads::amp) playMiddle (k); else playRest (k); };
+        if (pieces > 1 && sharing.load() == cores) threads.play (pieces, boxes && ! w.ring, stage); else for (int k = 0; k < pieces; ++k) for (int i = 0; i < StageThreads::numStages; ++i) stage (i, k);
+        eqWaves.advance (n);
         waves.advance (n);
         if (outCh == 1) { b.copyFrom (0, pos, work.getReadPointer (0), n, 0.5f); b.addFrom (0, pos, work.getReadPointer (1), n, 0.5f); }
         else for (int c = 0; c < outCh; ++c) b.copyFrom (c, pos, work, juce::jmin (c, 1), 0, n);
         if (wantBypass > 0 || bypassed > 0) for (int i = 0; i < n; ++i) { bypassed += juce::jlimit (-bypassStep, bypassStep, wantBypass - bypassed); for (int c = 0; c < outCh; ++c) { auto* o = b.getWritePointer (c, pos); o[i] += bypassed * (dry.getSample (juce::jmin (c, 1), i) - o[i]); } }
         pos += n;
     }
-    pkOut *= tuner.mute (b, outCh, total, hostRate, offline);        // after everything, bypass included
+    pkOut = juce::jmax (pkOut, passage.top) * tuner.mute (b, outCh, total, hostRate, offline);        // after everything, bypass included
     auto hold = [] (std::atomic<float>& a, float v) { if (v > a.load (std::memory_order_relaxed)) a.store (v, std::memory_order_relaxed); };
     feedbackNow = feedback.strength(); hold (playing, pkIn); hold (inPeak, pkIn); hold (rawPeak, pkRaw); autoGain = level.gain(); autoLearning = levelling && level.learning(); hold (outPeak, pkOut);
 }
