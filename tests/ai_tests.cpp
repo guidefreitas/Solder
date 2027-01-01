@@ -134,7 +134,7 @@ static void trouble()
 }
 static void keysAndModels()
 {
-    Service net; use (at ("gemini"), "gemini-x"); const auto c = AiChoice::load(); check (c.provider == 3 && c.model == "gemini-x" && c.key() == "test-key-123", "remembers the provider, its model and its key"); check (! AiChoice::file().loadFileAsString().contains ("test-key"), "the key isn't in the settings"); check (AiChoice::load (0).model == "claude-opus-5-6", "each provider has its own model");
+    Service net; use (at ("gemini"), "gemini-x"); const auto c = AiChoice::load(); check (c.provider == at ("gemini") && c.model == "gemini-x" && c.key() == "test-key-123", "remembers the provider, its model and its key"); check (! AiChoice::file().loadFileAsString().contains ("test-key"), "the key isn't in the settings"); check (AiChoice::load (0).model == "claude-opus-5-6", "each provider has its own model");
     { const auto p = std::make_unique<SolderProcessor>();        // too big for the stack of a thread on a Mac
       juce::MemoryBlock m; p->getStateInformation (m); check (! m.toString().contains ("test-key") && ! m.toBase64Encoding().contains (juce::MemoryBlock ("test-key-123", 12).toBase64Encoding()), "nor in a project"); }
    #if ! JUCE_WINDOWS
