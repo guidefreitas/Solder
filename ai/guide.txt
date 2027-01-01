@@ -44,7 +44,7 @@ WHAT OFTEN GOES WRONG
 - Negative feedback from S1 to the wrong place, which then oscillates. If that happens, swap P1 and P2.
 - A level that's far too low after a tone control, which loses 10 to 20 dB. Make it up with a gain stage behind it.
 - Everything louder than the supply: the output of a 9 V pedal can't swing more than about 4 V up and down.
-- Time-varying effects need an oscillator that really starts. The tremolo below shows one that does: a Schmitt trigger and an integrator. Use its pattern for LFOs, with VCA for volume, or BBD for delays up to some tens of milliseconds (chorus, flanger, vibrato; set its bias to the DC voltage at its input, and give it a low-pass filter before and after). There's no part for long echoes, and a SPRING is the only reverb.
+- Time-varying effects need an oscillator that really starts. The tremolo below shows one that does: a Schmitt trigger and an integrator. Use its pattern for LFOs, with VCA for volume, or BBD for delays up to some tens of milliseconds (chorus, flanger, vibrato; set its bias to the DC voltage at its input, and give it a low-pass filter before and after). For long echoes use TAPE, which draws no more than its record head: drive it with a few volts through some kilohms, give its speed pin a DC voltage from 0 to 1 V, amplify a head's millivolts about 200 times and mix them back in. A SPRING is the only reverb.
 
 THE TESTS
 

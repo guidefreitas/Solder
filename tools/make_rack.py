@@ -98,7 +98,7 @@ s=S('Teletronix LA-2A',NOTES,rack=('C9','T4A','R6'))
 s.part('IN','IN1',4,20,rs='50'); s.wire((6,20),(8,20)); s.part('XFMR','T1',10,22,zp='600',zs='50k',lp='12',ll='0.4m',rp='35',rs='2.5k',cp='200p',watts='0.05',fsat='20'); s.wire((8,24),(8,25)); s.gnd(8,25); s.wire((12,24),(12,25)); s.gnd(12,25)
 s.wire((12,20),(18,20)); drop(s,'R','R5',15,20,'68k'); s.wire((17,20),(17,17)); s.net(17,17,'Before'); s.R('R6',20,20,'68k'); s.wire((22,20),(26,20)); s.wire((24,20),(24,17)); s.net(24,17,'After'); s.R('R7',28,20,'2.7k'); s.wire((30,20),(40,20),(40,21))
 s.part('CELL','T4A',33,25,0,True,rlit='18k',vlit='100',law='3.5',rdark='5M',attack='14m',release='42m',memory='1.6',rest='42'); s.wire((31,23),(31,20)); s.wire((31,27),(31,28)); s.gnd(31,28); s.wire((35,23),(36,23)); s.net(36,23,'Panel',1); s.wire((35,27),(35,28)); s.gnd(35,28)
-pot(s,'R1',40,23,'100k',taper='audio',mid='8',knob='Gain',order=2,set=2.7); s.wire((40,25),(40,26)); s.gnd(40,26); s.wire((42,23),(44,23))
+pot(s,'R1',40,23,'100k',taper='audio',mid='8',knob='Gain',order=2,set=3.3); s.wire((40,25),(40,26)); s.gnd(40,26); s.wire((42,23),(44,23))
 # ---- voltage amplifier
 s.part('TRIODE','V1A',47,23,model='12AX7'); s.R('R9',47,16,'220k',1); s.wire((47,18),(47,20)); up(s,47,14,13,'B2'); s.wire((47,26),(47,28)); s.R('R10',47,30,'1.5k',1); s.wire((47,32),(47,33)); s.gnd(47,33)
 s.wire((47,27),(50,27),(50,33),(51,33)); s.R('R11',53,33,'68k'); s.wire((55,33),(57,33)); s.net(57,33,'Feedback',1)

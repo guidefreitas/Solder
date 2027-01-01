@@ -124,7 +124,7 @@ ReverbSettings SolderProcessor::reverbSettings() const noexcept
 {
     ReverbSettings s; s.on = pv.on->load() > 0.5f && inRack (reverbFx); s.type = juce::roundToInt (pv.type->load()); s.decay = pv.decay->load(); s.pre = pv.pre->load() * 0.001; s.damp = pv.damp->load() * 0.01; s.lowCut = pv.low->load(); s.highCut = pv.high->load(); s.width = pv.width->load() * 0.01; s.mix = pv.mix->load() * 0.01; return s;
 }
-double SolderProcessor::effectsTail() const { const auto r = reverbSettings(); return delaySettings().tail() + (! r.on ? 0.0 : r.pre + (r.type == ReverbSettings::impulse ? reverb.impulseSeconds() : r.decay)); }
+double SolderProcessor::effectsTail() const { const auto r = reverbSettings(); auto& tape = *slots[(size_t) slotOf (tapeFx)]; return delaySettings().tail() + (tape.loaded() && tape.isOn() ? 6.0 : 0.0) + (! r.on ? 0.0 : r.pre + (r.type == ReverbSettings::impulse ? reverb.impulseSeconds() : r.decay)); }
 juce::Result SolderProcessor::loadReverbIR (const juce::File& f) { const auto r = reverb.loadFile (f); if (r.wasOk()) { set ("reverbType", ReverbSettings::impulse); if (! inRack (reverbFx)) addToRack (reverbFx, numEffects); set ("reverb", 1); } return r; }
 
 Equalizer::Bands SolderProcessor::eqBands() const noexcept

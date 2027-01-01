@@ -18,7 +18,7 @@ part CELL T4A 33 25 r0m rlit=18k vlit=100 law=3.5 rdark=5M attack=14m release=42
 part GND GND 31 28 r0
 part NET NET 36 23 r1 value=Panel
 part GND GND 35 28 r0
-part POT R1 40 23 r3m value=100k taper=audio mid=8 knob=Gain order=2 set=2.7
+part POT R1 40 23 r3m value=100k taper=audio mid=8 knob=Gain order=2 set=3.3
 part GND GND 40 26 r0
 part TRIODE V1A 47 23 r0 model=12AX7
 part R R9 47 16 r1 value=220k

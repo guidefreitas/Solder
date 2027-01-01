@@ -16,7 +16,7 @@ A guitar amp and pedal simulator that simulates the actual circuits. Every resis
 - **Cabinet, microphones and room, calculated from acoustics.** Choose the box size, open or closed back and one to four speakers, drag two mics around in front of it, add a room mic in a room you describe, and mix them. Your own impulse responses still work, alone or in the mix.
 - **In the room, for headphones.** Instead of listening through microphones, stand in the room with the amp: each ear hears the cabinet and every reflection from its own direction. Walk around on the floor plan and turn your head.
 - **Parametric equalizer** after the cabinet: up to ten points, drawn over live spectra of the sound before and after it.
-- **Effects rack** after the cabinet, in any order: a UREI 1176LN compressor simulated from its schematic like the amps, digital or tape echoes that follow the DAW's tempo, a plate, a hall, or a reverb impulse response of your own.
+- **Effects rack** after the cabinet, in any order: studio classics simulated from their schematics like the amps (UREI 1176LN, Teletronix LA-2A, Fairchild 670, Pultec EQP-1A, Echoplex EP-3, Binson Echorec and Roland Space Echo), digital or tape echoes that follow the DAW's tempo, a plate, a hall, or a reverb impulse response of your own.
 - **Tuner** that mutes the sound while you tune.
 - **Standalone app** with three sources: your audio interface, an audio file (a real guitar DI is built in), or a signal generator.
 - **Tolerance and wear.** Real amps of the same model differ. Give every part a value within its tolerance, age it, and see which parts matter.
@@ -296,6 +296,7 @@ The Effects page comes last, after the cabinet and the equalizer. It's a studio 
 - **Drag** a unit by any bare spot to change the order. The arrows on its right do the same.
 - **IN** switches a unit in or out. The delay and the reverb ring out.
 - **x** takes a unit out of the rack, and the buttons in the empty space put it back. There is one of each. The order and what's in the rack belong to the project and to rigs.
+- The **leveler**, the **tube EQ**, the **limiter** and the **tape echo** wait outside the rack until you add them. Until then they cost nothing.
 
 ### Compressor
 
@@ -307,6 +308,24 @@ A UREI 1176LN, solved from its schematic by the same engine as the amps. **Circu
 - The parts list and the voltages it's checked against come from [UREI's drawing](https://gyraf.dk/gy_pd/1176/1176sch.gif). The compression curves were compared by eye with UREI's published ones. Attack measures 20 to 330 microseconds and release 60 ms to 1.2 s on short peaks, against UREI's 20 to 800 microseconds and 50 ms to 1.1 s. After a loud passage it lets go more slowly, as the real one does.
 - Its distortion comes mostly from the FET that turns the sound down, and from a fast release on low notes, not from the output transformer. At 1 kHz, turned down 10 dB, ours measures 0.27 % at 4:1 and 1.1 % with all buttons, against 0.25 % and 1.6 % [measured on a real one](https://doi.org/10.3390/app10072350). For more of it, press **All**, turn Release and Input up and Output down.
 - The circuit's own notes say what is estimated and what is left out.
+
+### Leveler, limiter, tube EQ and tape echo
+
+All of them are circuits like the 1176, one for each side, with a **Circuit** button and their sources and estimates in their notes. The compressor, the leveler and the limiter can hold any of the three compressors, from the **...** button.
+
+| Unit | What it does | Measured here |
+| --- | --- | --- |
+| Teletronix LA-2A | Smooth leveling with a light cell. Turn up **Peak Reduction**, then **Gain** | 41 dB of gain (Teletronix: 40), lets go of half in about 60 ms and of the rest in seconds |
+| Fairchild 670 | Turns down with its tubes' own gain. **DC Threshold** goes from gentle to firm, **Time Constant** from quick to slow | 10 dB more in bring 4 to 7 dB more out when gentle, less than 3 when firm |
+| Pultec EQP-1A | Coils, capacitors and a tube amplifier. **Low Boost** and **Low Atten** work together | 0.5 dB below unity with its knobs at zero, 3 dB down at 20 kHz |
+| Maestro Echoplex EP-3 | One head that slides along the tape | Repeats feed themselves from about 9 on Echo Sustain |
+| Binson Echorec T7E | A magnetic drum with four heads, 75 ms apart, in 12 combinations | Repeats feed themselves from about 7 on Swell |
+| Roland RE-201 Space Echo | Three heads, 69 to 489 ms, with bass, treble and a spring reverb | Repeats feed themselves from about 6 on Intensity |
+
+- Changing the time of a tape echo bends the pitch of what is on the tape.
+- They follow [Teletronix's drawing of 1965](http://www.steampoweredradio.com/), [Gyraf's Pultec drawing](https://gyraf.dk/), Fairchild's manual of the 660, Roland's and Maestro's service notes (archive.org) and [Effectrode's Echorec drawing](https://www.effectrode.com/). The Fairchild's 6386 tube uses Peter Raffensperger's published equation (DAFx 2012).
+- Estimated where no source had it: most transformers, the tape's levels and wear, the LA-2A's light cell and Limit switch, and how the Fairchild's DC Threshold is wired.
+- `tools/make_rack.py` draws them. On the command line: `leveler=1 "Peak Reduction=5"`, `tapeEcho=RE-201 Mode=8`, `rack=limiter,tapeEcho`.
 
 ### Delay and reverb
 

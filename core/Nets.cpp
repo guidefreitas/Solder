@@ -82,7 +82,7 @@ bool fromNets (const std::string& text, Schematic& out, std::vector<std::string>
                 }
                 if (! known) { std::string pins, sets; for (size_t k = 0; k < d->pins.size(); ++k) pins += " " + pinName (*d, k); for (auto& q : d->params) sets += std::string (" ") + q.key; wrong (p.name + ": " + d->id + " has no pin or setting called " + key + ". Pins:" + pins + ". Settings:" + sets + "."); }
             }
-            if (p.type != PartType::Rotary) for (size_t k = 0; k < given.size(); ++k) if (! given[k]) wrong (p.name + ": pin " + pinName (*d, k) + " isn't connected to anything.");
+            if (p.type != PartType::Rotary) for (size_t k = 0; k < given.size(); ++k) if (! given[k] && ! (p.type == PartType::Tape && k > 3)) wrong (p.name + ": pin " + pinName (*d, k) + " isn't connected to anything.");
             c.s.parts.push_back (std::move (p)); c.nets.push_back (std::move (nets));
         }
         else wrong ("\"" + t[0].substr (0, 40) + "\" isn't title, kind, notes, cab or part.");
@@ -91,7 +91,7 @@ bool fromNets (const std::string& text, Schematic& out, std::vector<std::string>
     if (! kind) problems.push_back ("The line that says kind amp, pedal or rack is missing.");
     if (c.s.parts.size() > 250) problems.push_back ("The circuit has more than 250 parts, too many to run in real time.");
     std::map<std::string, std::pair<int, std::string>> uses; for (size_t i = 0; i < c.nets.size(); ++i) for (auto& n : c.nets[i]) if (! n.empty() && n != "0") { auto& u = uses[n]; ++u.first; u.second = c.s.parts[i].name; }
-    for (auto& [n, u] : uses) if (u.first == 1 && c.s.parts[(size_t) c.s.findPart (u.second)].type != PartType::Rotary && problems.size() < before + 60) problems.push_back ("Net " + n + " only touches " + u.second + ", so nothing flows there. Is its name misspelt?");
+    for (auto& [n, u] : uses) if (u.first == 1 && c.s.parts[(size_t) c.s.findPart (u.second)].type != PartType::Rotary && c.s.parts[(size_t) c.s.findPart (u.second)].type != PartType::Tape && problems.size() < before + 60) problems.push_back ("Net " + n + " only touches " + u.second + ", so nothing flows there. Is its name misspelt?");
     if (problems.size() != before) return false;
     if (c.s.title.empty()) c.s.title = c.s.pedal ? "New pedal" : c.s.rack ? "New effect" : "New amp";
     if (c.s.title.size() > 80) { size_t n = 80; while (n > 0 && ((unsigned char) c.s.title[n] & 0xC0) == 0x80) --n; c.s.title.resize (n); }
