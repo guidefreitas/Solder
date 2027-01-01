@@ -143,6 +143,7 @@ static void keysAndModels()
     juce::String rest; check (AiWriter::circuitIn ("Hello.\n```circuit\ntitle \"A\"\npart R R1 1=a 2=0\n```\nBye.", &rest).startsWith ("title") && rest == "Hello.\n\nBye.", "finds the circuit in an answer"); check (AiWriter::circuitIn ("Hi\ntitle \"A\"\nkind pedal\npart R R1 1=a 2=0", &rest).startsWith ("title") && rest == "Hi", "without a fence too"); check (AiWriter::circuitIn ("Just ```code``` here", &rest).isEmpty(), "and none where there is none");
     const auto& i = AiWriter::instructions(); for (int t = 0; t < (int) PartType::Ground; ++t) check (i.contains (juce::String ("\n") + partDef ((PartType) t).id + ": "), "the instructions list every part"); check (i.contains ("\"12AX7\"") && i.contains ("Tremolo") && i.length() < 60000, "and the models: " + juce::String (i.length()));
     Schematic s; std::vector<std::string> w; const bool ok = fromNets (std::string (BinaryData::Tremolo_txt, (size_t) BinaryData::Tremolo_txtSize), s, w); check (ok, "the tremolo example can be drawn"); const auto r = solder::check (s); check (r.works() && r.report.find ("up and down by") != std::string::npos, "and moves");
+    for (auto& q : s.parts) if (q.get ("knob") == "Speed") q.params["set"] = "1"; const auto slow = solder::check (s); check (slow.report.find ("up and down by") != std::string::npos, "and is timed when it's slow, too");
 }
 #if ! JUCE_WINDOWS
 /** Claude Code, played by a shell script that writes down what it gets and prints prepared answers. */

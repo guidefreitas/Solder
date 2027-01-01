@@ -131,10 +131,15 @@ CircuitCheck check (const Schematic& drawn, const std::atomic<bool>* stop)
     int low = top, high = top; while (low > 0 && band[low - 1] > band[top] - 6) --low; while (high < tones - 1 && band[high + 1] > band[top] - 6) ++high;
 
     // Movement: tremolo, vibrato, chorus
-    std::vector<double> held ((size_t) (1.8 * rate)); for (size_t i = 0; i < held.size(); ++i) held[i] = std::sin (2 * pi * 400 * (double) i / rate); p.back(); const auto moved = p.play (held, in); double wobble = 0, speed = 0, bend = 0;
-    { const size_t w = (size_t) (rate / 100), first = 30; std::vector<double> a, f; double last = 0; for (size_t k = 0; (k + 1) * w <= moved.size(); ++k) { double re = 0, im = 0; for (size_t i = k * w; i < (k + 1) * w; ++i) { re += moved[i] * std::cos (2 * pi * 400 * (double) i / rate); im -= moved[i] * std::sin (2 * pi * 400 * (double) i / rate); } const double ph = std::atan2 (im, re); if (k >= first) { a.push_back (std::hypot (re, im)); f.push_back (std::remainder (ph - last, 2 * pi) / (2 * pi) * 100); } last = ph; }
-      const double hi = *std::max_element (a.begin(), a.end()), lo = *std::min_element (a.begin(), a.end()); wobble = std::min (60.0, dB (hi / std::max (lo, hi * 1e-3))); const double mid = (hi + lo) / 2; int cross = 0; size_t one = 0, end = 0; bool up = a[0] > mid; for (size_t i = 1; i < a.size(); ++i) { const bool is = up ? a[i] > mid - (hi - lo) * 0.15 : a[i] > mid + (hi - lo) * 0.15; if (is != up) { up = is; if (up) { if (cross++ == 0) one = i; end = i; } } } if (cross > 2) speed = (cross - 1) * 100.0 / (double) (end - one);
-      if (lo > hi * 0.05) { const double fh = *std::max_element (f.begin(), f.end()), fl = *std::min_element (f.begin(), f.end()); bend = 1200 * (fh - fl) / 2 / 400 / std::log (2.0); } }
+    double wobble = 0, speed = 0, bend = 0;
+    for (double seconds : { 1.8, 6.0 })      // the second time only for something that moved too slowly to time
+    {
+        std::vector<double> held ((size_t) (seconds * rate)); for (size_t i = 0; i < held.size(); ++i) held[i] = std::sin (2 * pi * 400 * (double) i / rate); p.back(); const auto moved = p.play (held, in); if (p.stopped()) break; bend = 0;
+        { const size_t w = (size_t) (rate / 100), first = 30; std::vector<double> a, f; double last = 0; for (size_t k = 0; (k + 1) * w <= moved.size(); ++k) { double re = 0, im = 0; for (size_t i = k * w; i < (k + 1) * w; ++i) { re += moved[i] * std::cos (2 * pi * 400 * (double) i / rate); im -= moved[i] * std::sin (2 * pi * 400 * (double) i / rate); } const double ph = std::atan2 (im, re); if (k >= first) { a.push_back (std::hypot (re, im)); f.push_back (std::remainder (ph - last, 2 * pi) / (2 * pi) * 100); } last = ph; }
+          const double hi = *std::max_element (a.begin(), a.end()), lo = *std::min_element (a.begin(), a.end()); wobble = std::min (60.0, dB (hi / std::max (lo, hi * 1e-3))); const double mid = (hi + lo) / 2; int cross = 0; size_t one = 0, end = 0; bool up = a[0] > mid; for (size_t i = 1; i < a.size(); ++i) { const bool is = up ? a[i] > mid - (hi - lo) * 0.15 : a[i] > mid + (hi - lo) * 0.15; if (is != up) { up = is; if (up) { if (cross++ == 0) one = i; end = i; } } } if (cross > 2) speed = (cross - 1) * 100.0 / (double) (end - one);
+          if (lo > hi * 0.05) { const double fh = *std::max_element (f.begin(), f.end()), fl = *std::min_element (f.begin(), f.end()); bend = 1200 * (fh - fl) / 2 / 400 / std::log (2.0); } }
+        if (wobble <= 1 || speed > 0) break;
+    }
     const bool moves = wobble > 1 && speed > 0; if (moves) line (say ("A steady tone goes up and down by %.1f dB, about %.1f times a second. So the gains above are those of one moment in that movement.", wobble, speed)); else line ("A steady tone stays steady: no tremolo."); if (bend > 3 && moves) line (say ("Its pitch moves by about %.0f cents each way.", bend));
 
     // Loudness
