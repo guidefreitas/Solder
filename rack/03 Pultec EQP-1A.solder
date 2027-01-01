@@ -1,7 +1,7 @@
 solder 1
 title "Pultec EQP-1A"
 notes "The studio equalizer, Pultec's EQP-1A. Coils, capacitors and resistors do the equalizing, without any amplifier, and lose a lot of level doing it. A tube amplifier then brings exactly that back, which is why people run sound through it with every knob at zero.\n\nLow Boost and Low Atten both work at the Low Freq (20, 30, 60 or 100 Hz), but not on quite the same notes. Turned up together they thicken the lowest bass and clear out the low mids just above: the famous Pultec trick. High Boost makes a peak at the High Freq (3, 4, 5, 8, 10, 12 or 16 kHz), wide or narrow as Bandwidth says. High Atten takes the top off, from the Atten Freq upwards (5, 10 or 20 kHz).\n\nFollows the drawing of the Pultec filter with its tube amplifier by Gyraf Audio (gyraf.dk, 2001), made from the original. 0 dBFS is 8.7 V peak, so -18 dBFS is 0 dBu.\n\nEstimated: the coil for 8 kHz, which the drawing has as 6 kHz; the tapers; the transformers beyond their drawn ratios and resistances; and the output tubes' bias, set for about 9 mA each. The amplifier's feedback is set so that the unit gives back what the filter loses.\n\nOne coil with taps does all high frequencies, as in the real one. Left and right are set together."
-cab 0
+kind rack
 
 part IN IN1 4 20 r0 rs=50
 part XFMR T1 10 22 r0 zp=600 zs=600 lp=12 ll=0.05m rp=62 rs=62 cp=300p watts=0.5 fsat=20
@@ -15,35 +15,35 @@ part POT P3 20 43 r3m value=10k taper=linear knob="Low Boost" order=2 set=0
 part GND GND 20 46 r0
 part NET NET 36 38 r1 value=Foot
 part C CH1 34 23 r0 value=3.3n
-part SW SH1 30 18 r0 knob="High Freq" order=5 steps=7 pos=5 from=7 on=open set=open
+part SW SH1 30 18 r0 knob="High Freq" order=5 steps=7 pos=5 names=3k|4k|5k|8k|10k|12k|16k from=7 on=open set=open
 part C CH2 36 18 r0 value=3.5n
-part SW SH2 30 13 r0 knob="High Freq" order=5 steps=7 pos=5 from=5 on=open set=open
+part SW SH2 30 13 r0 knob="High Freq" order=5 steps=7 pos=5 names=3k|4k|5k|8k|10k|12k|16k from=5 on=open set=open
 part C CH3 36 13 r0 value=3.2n
-part SW SH3 30 8 r0 knob="High Freq" order=5 steps=7 pos=5 from=3 on=open set=open
+part SW SH3 30 8 r0 knob="High Freq" order=5 steps=7 pos=5 names=3k|4k|5k|8k|10k|12k|16k from=3 on=open set=open
 part C CH4 36 8 r0 value=5n
 part L LH1 45 23 r0 value=75m r=30
-part SW SL1 45 18 r0 knob="High Freq" order=5 steps=7 pos=5 from=2
+part SW SL1 45 18 r0 knob="High Freq" order=5 steps=7 pos=5 names=3k|4k|5k|8k|10k|12k|16k from=2
 part L LH2 51 23 r0 value=10m r=5
-part SW SL2 51 18 r0 knob="High Freq" order=5 steps=7 pos=5 from=3
+part SW SL2 51 18 r0 knob="High Freq" order=5 steps=7 pos=5 names=3k|4k|5k|8k|10k|12k|16k from=3
 part L LH3 57 23 r0 value=50m r=20
-part SW SL3 57 18 r0 knob="High Freq" order=5 steps=7 pos=5 from=4
+part SW SL3 57 18 r0 knob="High Freq" order=5 steps=7 pos=5 names=3k|4k|5k|8k|10k|12k|16k from=4
 part L LH4 63 23 r0 value=5m r=3
-part SW SL4 63 18 r0 knob="High Freq" order=5 steps=7 pos=5 from=5
+part SW SL4 63 18 r0 knob="High Freq" order=5 steps=7 pos=5 names=3k|4k|5k|8k|10k|12k|16k from=5
 part L LH5 69 23 r0 value=12m r=6
-part SW SL5 69 18 r0 knob="High Freq" order=5 steps=7 pos=5 from=6
+part SW SL5 69 18 r0 knob="High Freq" order=5 steps=7 pos=5 names=3k|4k|5k|8k|10k|12k|16k from=6
 part L LH6 75 23 r0 value=4m r=2
-part SW SL6 75 18 r0 knob="High Freq" order=5 steps=7 pos=5 from=7
+part SW SL6 75 18 r0 knob="High Freq" order=5 steps=7 pos=5 names=3k|4k|5k|8k|10k|12k|16k from=7
 part L LH7 81 23 r0 value=19m r=9
 part POT P5 87 23 r0m value=2k taper=linear knob=Bandwidth order=6 set=5
 part NET NET 92 23 r1 value=X
 part R R2 26 33 r0 value=75
-part ROTARY SA 34 33 r0m positions=3 knob="Atten Freq" order=8 set=2
+part ROTARY SA 34 33 r0m positions=3 knob="Atten Freq" order=8 set=2 names=5k|10k|20k
 part C CA1 41 28 r0 value=150n
 part C CA2 41 30 r0 value=47n
 part C CA3 41 32 r0 value=22n
 part NET NET 43 38 r3 value=Foot
 part POT P4 22 53 r0m value=100k taper=audio mid=15 knob="Low Atten" order=3 set=0
-part ROTARY SB 34 66 r0 positions=4 knob="Low Freq" order=1 set=3
+part ROTARY SB 34 66 r0 positions=4 knob="Low Freq" order=1 set=3 names="20 Hz|30 Hz|60 Hz|100 Hz"
 part C CC1 26 61 r0 value=100n
 part C CC2 26 63 r0 value=47n
 part C CC3 26 65 r0 value=22n
@@ -53,7 +53,7 @@ part NET NET 60 53 r1 value=X
 part R R4 52 57 r1 value=10k
 part NET NET 52 60 r2 value=Foot
 part NET NET 54 67 r3 value=Foot
-part ROTARY SC 58 67 r0m positions=4 knob="Low Freq" order=1 set=3
+part ROTARY SC 58 67 r0m positions=4 knob="Low Freq" order=1 set=3 names="20 Hz|30 Hz|60 Hz|100 Hz"
 part C CB1 66 62 r0 value=2.2u
 part C CB2 66 64 r0 value=1u
 part C CB3 66 66 r0 value=0.47u

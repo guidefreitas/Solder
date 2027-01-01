@@ -33,9 +33,10 @@ SolderEditor::SolderEditor (SolderProcessor& p) : juce::AudioProcessorEditor (p)
     { juce::StringArray m; for (auto& n : QualityMode::names()) m.add ("Quality: " + n); mode.addItemList (m, 1); } mode.setTitle ("Quality"); mode.setSelectedId (proc.qualityMode() + 1, juce::dontSendNotification); mode.onChange = [this] { proc.setQualityMode (mode.getSelectedId() - 1); };
     mode.setTooltip ("For this computer, not saved with the project. Files are always rendered at Best.\n\nAuto: the best this computer can keep up with. Uses a lighter simulation when the load gets close to the limit.\nEco: always the lightest. For Low Power Mode or many tracks.\nNormal: about 96 kHz at most, with split simulation where the amp has it.\nBest: always the full simulation the project asks for."); addAndMakeVisible (mode); addAndMakeVisible (load);
     addAndMakeVisible (amp); addChildComponent (circuit); addChildComponent (cab); addChildComponent (equalizer); addChildComponent (effects); addChildComponent (parts2); parts2.addAndMakeVisible (wear); addChildComponent (nam); addChildComponent (pedals); addChildComponent (guitar); addChildComponent (rigs); addChildComponent (ai); ai.onPlay = [this] (const Schematic& s, CircuitSlot::Kind k) { playDesigned (s, k); };
-    for (auto* c : { &focusC, &focusP }) { c->setTitle ("Circuit to show"); c->setTooltip ("Which circuit to show: the amp, one of the pedals or the compressor"); c->onChange = [this, c] { if (c->getSelectedId() > 0) focusOn (c->getSelectedId() - 1); }; } circuit.addAndMakeVisible (focusC); parts2.addAndMakeVisible (focusP);
+    for (auto* c : { &focusC, &focusP }) { c->setTitle ("Circuit to show"); c->setTooltip ("Which circuit to show: the amp, one of the pedals or a unit in the effects rack"); c->onChange = [this, c] { if (c->getSelectedId() > 0) focusOn (c->getSelectedId() - 1); }; } circuit.addAndMakeVisible (focusC); parts2.addAndMakeVisible (focusP);
     for (int i = 0; i < SolderProcessor::numPedals; ++i) { auto& b = pedals.box (i); b.onMenu = [this] (int n, juce::Component* c) { menu (proc.pedal (n), c); }; b.onEdit = [this] (int n) { focusOn (n + 1); showPage (circuitPage); }; b.onMove = [this] (int n) { proc.swapPedals (n, n + 1); }; b.onRemove = [this] (int n) { confirmDiscard (proc.pedal (n), [this, n] { if (proc.focused() == n + 1) focusOn (0); proc.pedal (n).clear(); }); }; }
-    effects.onMenu = [this] (juce::Component* c) { menu (proc.compressor(), c); }; effects.onEdit = [this] { focusOn (SolderProcessor::rackSlot); showPage (circuitPage); }; effects.onRemove = [this] { confirmDiscard (proc.compressor(), [this] { if (proc.focused() == SolderProcessor::rackSlot) focusOn (0); proc.takeFromRack (SolderProcessor::compressorFx); }); };
+    effects.onMenu = [this] (int fx, juce::Component* c) { menu (proc.gear (fx), c); }; effects.onEdit = [this] (int fx) { focusOn (SolderProcessor::slotOf (fx)); showPage (circuitPage); }; effects.onRemove = [this] (int fx) { confirmDiscard (proc.gear (fx), [this, fx] { if (proc.focused() == SolderProcessor::slotOf (fx)) focusOn (0); proc.takeFromRack (fx); }); };
+    effects.onChoose = [this] (int fx, int i) { auto& t = proc.gear (fx); confirmDiscard (t, [this, &t, i] { put (t, SolderProcessor::factoryFor (t)[(size_t) i].amp, false); }); };
     wear.onShowPart = [this] (const juce::String& n) { const int i = proc.edit().schematic().findPart (n.toStdString()); if (i >= 0) { showPage (circuitPage); view.selectPart (i, true); } };
     const char* ln[] = { "Circuit", "NAM", "Difference" }; for (int i = 0; i < 3; ++i) { listenB[i].setButtonText (ln[i]); listenB[i].onClick = [this, i] { nam.setListen (i); }; addChildComponent (listenB[i]); } nam.onChange = [this] { const bool was = listenB[0].isVisible(); for (int i = 0; i < 3; ++i) { listenB[i].setVisible (proc.nam.loaded()); listenB[i].setToggleState (proc.nam.listen.load() == i, juce::dontSendNotification); } if (was != proc.nam.loaded()) resized(); }; nam.onChange();
     for (auto* c : std::initializer_list<juce::Component*> { &view, &palette, &inspector, &parts, &mods, &scope, &tBack, &tWire, &tUndo, &tRedo, &tFit, &tVolts, &problems }) circuit.addAndMakeVisible (c);
@@ -50,7 +51,7 @@ SolderEditor::SolderEditor (SolderProcessor& p) : juce::AudioProcessorEditor (p)
 SolderEditor::~SolderEditor() { proc.amp().audition (nullptr); proc.edit().engine.probeNode = 0; proc.removeChangeListener (this); setLookAndFeel (nullptr); }
 
 void SolderEditor::showPage (int i) { showTuner (false); page = i; if (i != circuitPage) proc.amp().audition (nullptr); juce::Component* pages[] = { &rigs, &guitar, &pedals, &amp, &circuit, &parts2, &cab, &equalizer, &effects, &nam, &ai }; for (int k = 0; k < numPages; ++k) { pages[k]->setVisible (k == i); } if (i == rigsPage) rigs.refresh(); refreshFocus(); if (i == circuitPage) view.grabKeyboardFocus(); }
-int SolderEditor::homePage() const { return proc.focused() == SolderProcessor::rackSlot ? (int) effectsPage : proc.focused() > 0 ? (int) pedalsPage : (int) ampPage; }        // where a circuit's knobs are
+int SolderEditor::homePage() const { return proc.focused() >= SolderProcessor::rackSlot ? (int) effectsPage : proc.focused() > 0 ? (int) pedalsPage : (int) ampPage; }        // where a circuit's knobs are
 CircuitSlot& SolderEditor::target() { return page == circuitPage || page == partsPage ? proc.edit() : proc.amp(); }
 void SolderEditor::showSide (int i)
 {
@@ -64,7 +65,7 @@ void SolderEditor::refreshFocus()
     tBack.setButtonText (homePage() == effectsPage ? "< Effects" : homePage() == pedalsPage ? "< Pedals" : "< Amp");
     // The name at the top is always the circuit, or on its page the rig, that Save, the arrows and the menu act on
     ampButton.setButtonText (page == rigsPage ? (proc.rigId().isEmpty() ? juce::String ("Choose a rig") : proc.rigTitle()) : target().title() + (target().modified ? " (edited)" : ""));
-    juce::StringArray names; names.add ("Amp: " + proc.amp().title()); for (int i = 0; i < SolderProcessor::numPedals; ++i) names.add (proc.pedal (i).loaded() ? "Pedal " + juce::String (i + 1) + ": " + proc.pedal (i).title() : juce::String()); names.add (proc.compressor().loaded() ? "Effects rack: " + proc.compressor().title() : juce::String());
+    juce::StringArray names; names.add ("Amp: " + proc.amp().title()); for (int i = 0; i < SolderProcessor::numPedals; ++i) names.add (proc.pedal (i).loaded() ? "Pedal " + juce::String (i + 1) + ": " + proc.pedal (i).title() : juce::String()); for (int i = SolderProcessor::rackSlot; i < SolderProcessor::numSlots; ++i) names.add (proc.slot (i).loaded() ? "Effects rack: " + proc.slot (i).title() : juce::String());
     for (auto* c : { &focusC, &focusP }) { juce::StringArray have; for (int k = 0; k < c->getNumItems(); ++k) have.add (juce::String (c->getItemId (k)) + c->getItemText (k)); juce::StringArray want; for (int k = 0; k < names.size(); ++k) if (names[k].isNotEmpty()) want.add (juce::String (k + 1) + names[k]); if (have != want) { c->clear (juce::dontSendNotification); for (int k = 0; k < names.size(); ++k) if (names[k].isNotEmpty()) c->addItem (names[k], k + 1); } c->setSelectedId (proc.focused() + 1, juce::dontSendNotification); }
     if (proc.focused() != lastFocus) { lastFocus = proc.focused(); view.schematicChanged (true); }
 }
@@ -118,7 +119,7 @@ void SolderEditor::openFile (const juce::File& f)
 {
     if (f.hasFileExtension (RigPreset::ending)) { RigPreset r; if (const auto e = RigPreset::read (f, r); e.failed()) message (e.getErrorMessage(), true); else { showPage (rigsPage); loadRig (r); } return; }
     Schematic s; const auto r = CircuitSlot::read (f, s); if (r.failed()) { message (r.getErrorMessage(), true); return; }
-    if (s.rack) { showPage (effectsPage); auto go = [this, f] { open (proc.compressor(), f); }; if (! proc.inRack (SolderProcessor::compressorFx)) proc.addToRack (SolderProcessor::compressorFx, 0); go(); return; }
+    if (s.rack) { showPage (effectsPage); const int fx = SolderProcessor::effectFor (s); if (! proc.inRack (fx)) proc.addToRack (fx, 0); open (proc.gear (fx), f); return; }
     if (! s.pedal) { open (proc.amp(), f); return; }
     int n = target().isPedal() ? target().index - 1 : -1; for (int i = 0; n < 0 && i < SolderProcessor::numPedals; ++i) if (! proc.pedal (i).loaded()) n = i;
     if (n < 0) { message ("All three pedal positions are in use. Remove one first.", true); showPage (pedalsPage); return; }
@@ -126,7 +127,7 @@ void SolderEditor::openFile (const juce::File& f)
 }
 static std::vector<juce::File> userFiles (CircuitSlot::Kind k) { std::vector<juce::File> v; for (auto& f : SolderProcessor::userFolder (k).findChildFiles (juce::File::findFiles, false, "*.solder")) v.push_back (f); std::sort (v.begin(), v.end(), [] (auto& a, auto& b) { return a.getFileName().compareNatural (b.getFileName()) < 0; }); return v; }
 static const std::vector<SolderProcessor::Factory>& factory (const CircuitSlot& t) { return SolderProcessor::factoryFor (t); }
-static juce::String kindName (const CircuitSlot& t) { return t.isPedal() ? "pedal" : t.isRack() ? "compressor" : "amp"; }
+static juce::String kindName (const CircuitSlot& t) { static const char* const units[] = { "compressor", "delay", "reverb", "leveler", "tube EQ", "limiter", "tape echo" }; return t.isPedal() ? "pedal" : t.isRack() ? units[SolderProcessor::effectIn (t.index)] : "amp"; }
 void SolderEditor::step (int d)
 {
     auto& t = target(); auto& f = factory (t); const auto u = userFiles (t.kind); const int n = (int) (f.size() + u.size()); int cur = 0; for (size_t i = 0; i < f.size(); ++i) if (f[i].amp.title == t.schematic().title) cur = (int) i; for (size_t i = 0; i < u.size(); ++i) if (u[i] == t.file) cur = (int) (f.size() + i);
@@ -134,9 +135,9 @@ void SolderEditor::step (int d)
 }
 void SolderEditor::menu (CircuitSlot& t, juce::Component* at)
 {
-    const bool ped = t.isPedal(), there = t.loaded(); const juce::String kind = kindName (t); juce::PopupMenu m; auto& f = factory (t); m.addSectionHeader (ped ? "Pedals" : t.isRack() ? "Compressors" : "Amps");
+    const bool ped = t.isPedal(), there = t.loaded(); const juce::String kind = kindName (t); juce::PopupMenu m; auto& f = factory (t); m.addSectionHeader (ped ? "Pedals" : t.isRack() ? (t.index == SolderProcessor::slotOf (SolderProcessor::tapeFx) ? "Tape echoes" : t.index == SolderProcessor::slotOf (SolderProcessor::equalizerFx) ? "Equalizers" : "Compressors") : "Amps");
     for (size_t i = 0; i < f.size(); ++i) if (! (ped && i + 1 == f.size())) m.addItem (100 + (int) i, f[i].name, true, there && f[i].amp.title == t.schematic().title && t.file == juce::File());
-    const auto u = userFiles (t.kind); if (! u.empty()) { m.addSectionHeader ("Your " + kind + "s"); for (size_t i = 0; i < u.size() && i < 500; ++i) m.addItem (1000 + (int) i, u[i].getFileNameWithoutExtension(), true, u[i] == t.file); }
+    const auto u = userFiles (t.kind); if (! u.empty()) { m.addSectionHeader (t.isRack() ? "Your studio gear" : "Your " + kind + "s"); for (size_t i = 0; i < u.size() && i < 500; ++i) m.addItem (1000 + (int) i, u[i].getFileNameWithoutExtension(), true, u[i] == t.file); }
     m.addSeparator(); if (ped) m.addItem (6, "New pedal from the starter circuit"); m.addItem (1, "New empty " + kind); m.addItem (7, "Design a new " + juce::String (t.isRack() ? "unit" : kind) + " with AI..."); m.addItem (2, "Open " + kind + " file..."); m.addItem (3, "Save", there); m.addItem (4, "Save as...", there); m.addItem (5, "Export SPICE netlist...", there);
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (at), [this, u, &t, kind] (int r) {
         auto fresh = [this, &t] (const Schematic& s) { confirmDiscard (t, [this, &t, s] { put (t, s, true); focusOn (t.index); showPage (circuitPage); }); };

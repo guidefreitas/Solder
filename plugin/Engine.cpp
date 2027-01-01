@@ -126,7 +126,7 @@ void Runner::process (const float* in, float* out, float* right, int n, const st
                 o[0] = circuit->process (e) * k; const double amps = circuit->inputAmps (e); pickup.close (juce::jlimit (-0.1, 0.1, std::isfinite (amps) ? amps : 0.0) - usual);
             }
             else o[0] = circuit->process (volt) * k;
-            if (twin) o[1] = same ? o[0] : twin->process (other) * k; else if (stereo) o[1] = circuit->right() * k;
+            if (twin) { o[1] = same ? o[0] : twin->process (other) * k; if (! same && std::abs (o[0] - o[1]) > 1e-4) alike = 0; } else if (stereo) o[1] = circuit->right() * k;
             if (scope != nullptr && probe > 0 && steps++ % factor == 0) for (int q = juce::roundToInt (hostRate * factor / rate); --q >= 0;) scope->push ((float) circuit->probe (probe));       // the scope runs at the host's rate
             if (++tapCount >= 41)                                            // node meters: averaged over about 0.35 s
             {

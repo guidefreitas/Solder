@@ -140,7 +140,7 @@ s.wire((12,20),(20,20),(20,21)); drop(s,'R','R1',15,20,'570'); pot(s,'P1',20,23,
 s.wire((20,38),(36,38)); s.net(36,38,'Foot',1)
 def rotary(s,name,x,y,n,**k): s.part('ROTARY',name,x,y,positions=str(n),**k)
 # ---- high boost: capacitor, coil with taps, bandwidth, in series. Each switch drops a capacitor or shorts a turn or two of the coil
-s.wire((22,23),(28,23)); s.wire((26,23),(26,8),(28,8)); HF=dict(knob='High Freq',order=5,steps='7',pos='5')
+s.wire((22,23),(28,23)); s.wire((26,23),(26,8),(28,8)); HF=dict(knob='High Freq',order=5,steps='7',pos='5',names='3k|4k|5k|8k|10k|12k|16k')
 s.C('CH1',34,23,'3.3n'); s.wire((28,23),(32,23)); s.wire((36,23),(40,23))
 for k,(c,v,pos) in enumerate((('CH2','3.5n',7),('CH3','3.2n',5),('CH4','5n',3))):
     y=18-5*k; s.wire((26,y),(28,y)) if y!=8 else None; s.part('SW','SH%d'%(k+1),30,y,**{**HF,'from':str(pos),'on':'open','set':'open'}); s.wire((32,y),(34,y)); s.C(c,36,y,v); s.wire((38,y),(40,y))
@@ -150,11 +150,11 @@ for k,(v,r,pos) in enumerate((('75m','30',2),('10m','5',3),('50m','20',4),('5m',
     s.wire((x,23),(x+1,23)); s.part('L','LH%d'%(k+1),x+3,23,value=v,r=r); s.wire((x+5,23),(x+6,23)); s.wire((x,23),(x,18),(x+1,18)); s.part('SW','SL%d'%(k+1),x+3,18,**{**HF,'from':str(pos)}); s.wire((x+5,18),(x+6,18),(x+6,23)); x+=6
 s.wire((x,23),(x+1,23)); s.part('L','LH7',x+3,23,value='19m',r='9'); s.wire((x+5,23),(x+7,23)); s.part('POT','P5',x+9,23,0,True,value='2k',taper='linear',knob='Bandwidth',order=6,set=5); s.wire((x+9,25),(x+9,26),(x+12,26),(x+12,23)); s.wire((x+11,23),(x+14,23)); s.net(x+14,23,'X',1)
 # ---- high cut: capacitor from that knob's wiper to the foot
-s.wire((22,33),(24,33)); s.R('R2',26,33,'75'); s.wire((28,33),(30,33)); s.part('ROTARY','SA',34,33,0,True,positions='3',knob='Atten Freq',order=8,set='2'); s.wire((30,33),(31,33))
+s.wire((22,33),(24,33)); s.R('R2',26,33,'75'); s.wire((28,33),(30,33)); s.part('ROTARY','SA',34,33,0,True,positions='3',knob='Atten Freq',order=8,set='2',names='5k|10k|20k'); s.wire((30,33),(31,33))
 for k,(c,v) in enumerate((('CA1','150n'),('CA2','47n'),('CA3','22n'))): y=28+2*k; s.wire((37,y),(39,y)); s.C(c,41,y,v); s.wire((43,y),(45,y))
 s.wire((45,28),(45,38)); s.wire((45,38),(43,38)); s.net(43,38,'Foot',3)
 # ---- low cut, and the output of the filter
-s.wire((20,28),(16,28),(16,52),(20,52)); s.wire((20,52),(20,53)); s.part('POT','P4',22,53,0,True,value='100k',taper='audio',mid='15',knob='Low Atten',order=3,set=0); s.wire((22,55),(22,56),(25,56),(25,53)); s.wire((24,53),(44,53)); LF=dict(positions='4',knob='Low Freq',order=1,set='3')
+s.wire((20,28),(16,28),(16,52),(20,52)); s.wire((20,52),(20,53)); s.part('POT','P4',22,53,0,True,value='100k',taper='audio',mid='15',knob='Low Atten',order=3,set=0); s.wire((22,55),(22,56),(25,56),(25,53)); s.wire((24,53),(44,53)); LF=dict(positions='4',knob='Low Freq',order=1,set='3',names='20 Hz|30 Hz|60 Hz|100 Hz')
 s.wire((18,52),(18,66),(20,66)); s.part('ROTARY','SB',34,66,**LF); s.wire((37,66),(40,66),(40,53))
 for k,(c,v) in enumerate((('CC1','100n'),('CC2','47n'),('CC3','22n'),('CC4','15n'))): y=61+2*k; s.wire((20,y),(24,y)); s.C(c,26,y,v); s.wire((28,y),(31,y))
 s.wire((20,61),(20,67)); s.R('R3',46,53,'1k'); s.wire((48,53),(60,53)); s.net(60,53,'X',1); s.wire((52,53),(52,55)); s.R('R4',52,57,'10k',1); s.wire((52,59),(52,60)); s.net(52,60,'Foot',2)

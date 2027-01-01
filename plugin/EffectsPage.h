@@ -51,7 +51,7 @@ class EffectsPage : public juce::Component, public juce::FileDragAndDropTarget, 
 public:
     explicit EffectsPage (SolderProcessor&); ~EffectsPage() override; void refresh(); void paint (juce::Graphics&) override; void paintOverChildren (juce::Graphics&) override; void resized() override;
     void loadIR (const juce::File&); void tap (juce::uint32 milliseconds);        // one press of the Tap button
-    std::function<void (juce::Component*)> onMenu; std::function<void()> onEdit, onRemove;       // the compressor's: other circuits, its schematic, take it out
+    std::function<void (int, juce::Component*)> onMenu; std::function<void (int)> onEdit, onRemove; std::function<void (int, int)> onChoose;       // of a unit that is a circuit: other circuits, its schematic, take it out, and the circuit with this number from the ones that fit in it
     RackUnit& unit (int effect) { return *units[(size_t) effect]; }
     void drag (RackUnit&, int distance, bool drop);          // as with the mouse, in pixels from where it stood
     bool isInterestedInFileDrag (const juce::StringArray& f) override { return f.size() == 1 && juce::File (f[0]).hasFileExtension ("wav;aif;aiff;flac"); } void filesDropped (const juce::StringArray& f, int, int) override { over = false; loadIR (juce::File (f[0])); repaint(); }

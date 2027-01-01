@@ -47,12 +47,14 @@ public:
 
     // --- The signal chain: up to three pedals, then the amp ---------------------------------------
     static constexpr int numPedals = 3, pedalKnobs = 8;
-    static constexpr int rackSlot = numPedals + 1, numSlots = numPedals + 2;       // the compressor in the effects rack comes after the pedals
+    static constexpr int numGear = 5, rackSlot = numPedals + 1, numSlots = numPedals + 1 + numGear;       // the circuits in the effects rack come after the pedals, the compressor first
     CircuitSlot& amp() { return *slots[0]; }
     CircuitSlot& compressor() { return *slots[(size_t) rackSlot]; }
+    /** A unit of the rack that is a circuit. */
+    CircuitSlot& gear (int effect) { return *slots[(size_t) slotOf (effect)]; }
     CircuitSlot& pedal (int i) { return *slots[(size_t) i + 1]; }
     CircuitSlot& slot (int i) { return *slots[(size_t) i]; }
-    /** The circuit being edited: what the Circuit and Parts pages show. 0 = amp, 1.. = pedals, rackSlot = the compressor. */
+    /** The circuit being edited: what the Circuit and Parts pages show. 0 = amp, 1.. = pedals, from rackSlot on the effects rack. */
     CircuitSlot& edit() { return *slots[(size_t) focus]; }
     int focused() const { return focus; }
     void setFocus (int);
@@ -67,7 +69,9 @@ public:
     static const std::vector<solder::Mod>& mods();
     static const std::vector<Factory>& factoryPedals();
     static const std::vector<Factory>& factoryRack();
-    static const std::vector<Factory>& factoryFor (const CircuitSlot& s) { return s.isPedal() ? factoryPedals() : s.isRack() ? factoryRack() : factoryAmps(); }
+    static const std::vector<Factory>& factoryUnits (int effect);           // what fits in this unit: a compressor in any of the three that turn the sound down
+    static const solder::Schematic& factoryUnit (int effect);               // the one it comes with
+    static const std::vector<Factory>& factoryFor (const CircuitSlot& s) { return s.isPedal() ? factoryPedals() : s.isRack() ? factoryUnits (effectIn (s.index)) : factoryAmps(); }
     static juce::File userFolder (CircuitSlot::Kind);
     juce::Result saveSlot (CircuitSlot& s, const juce::File& f) { return s.save (f, cabinetPreset()); }
     int chainLatency();
@@ -111,8 +115,14 @@ public:
 
     // --- The effects rack: after the equalizer, and over a NAM model just the same -----------------------
     // Units play from top to bottom. Each kind fits in once; one that's taken out keeps its settings for when it comes back
-    enum Effect { compressorFx, delayFx, reverbFx, numEffects };
-    static constexpr const char *effectNames[numEffects] = { "compressor", "delay", "reverb" };       // in saved projects, and the parameter that switches each one in
+    enum Effect { compressorFx, delayFx, reverbFx, levelerFx, equalizerFx, limiterFx, tapeFx, numEffects };       // the order of their numbers is in saved projects' parameters only: new ones go last
+    static constexpr const char *effectNames[numEffects] = { "compressor", "delay", "reverb", "leveler", "tubeEq", "limiter", "tapeEcho" };       // in saved projects, and the parameter that switches each one in
+    static constexpr const char *effectTitles[numEffects] = { "Compressor", "Delay", "Reverb", "Leveler", "Tube EQ", "Limiter", "Tape echo" };
+    /** The slot with this unit's circuit, or -1 for the delay and the reverb. */
+    static constexpr int slotOf (int effect) { return effect == compressorFx ? rackSlot : effect >= levelerFx && effect < numEffects ? rackSlot + 1 + effect - levelerFx : -1; }
+    static constexpr int effectIn (int slot) { return slot == rackSlot ? (int) compressorFx : slot > rackSlot && slot < numSlots ? levelerFx + slot - rackSlot - 1 : -1; }
+    /** The unit that a drawing of studio gear belongs to. */
+    static int effectFor (const solder::Schematic&);
     std::vector<int> rack() const { return unpack (rackOrder.load()); }
     bool inRack (int effect) const noexcept { for (auto r = rackOrder.load(); r != 0; r >>= 4) if ((int) (r & 15) == effect + 1) return true; return false; }
     /** Puts a unit in at this position, 0 being the top, and switches it in. */
@@ -132,7 +142,7 @@ public:
     NamPlayer nam;
     AiWriter ai;                                              // designs new circuits. Here and not in the window, because it goes on when that is closed
     std::array<KnobParameter*, 16> knobParams {};     // filled while params is constructed: keep this order
-    std::array<KnobParameter*, (size_t) pedalKnobs> compressorParams {}; juce::AudioParameterBool* compressorOn = nullptr;
+    std::array<std::array<KnobParameter*, (size_t) pedalKnobs>, (size_t) numGear> gearParams {}; std::array<juce::AudioParameterBool*, (size_t) numGear> gearOn {};
     std::array<KnobParameter*, (size_t) (numPedals * pedalKnobs)> pedalParams {}; std::array<juce::AudioParameterBool*, (size_t) numPedals> pedalOn {};
     juce::AudioParameterChoice* lineVoltage = nullptr;       // before params, whose texts read it
     juce::AudioProcessorValueTreeState params;
@@ -182,7 +192,9 @@ private:
     void playRack (float* left, float* right, int n, const DelaySettings&, const ReverbSettings&) noexcept;
     /** Whether anything in the rack is at work, so that a core of its own pays. */
     bool rackBusy (const DelaySettings&, const ReverbSettings&) noexcept;
-    std::atomic<juce::uint32> rackOrder { wholeRack }; juce::uint32 rackPlaying = wholeRack; float rackGain = 1; solder::Schematic putAside;      // putAside: the compressor that was taken out
+    std::atomic<juce::uint32> rackOrder { wholeRack }; juce::uint32 rackPlaying = wholeRack; float rackGain = 1; std::array<solder::Schematic, (size_t) numEffects> putAside;      // putAside: the circuits that were taken out
+    void restGear() noexcept { for (int i = rackSlot; i < numSlots; ++i) slot (i).restRack(); }
+    bool gearPlaying() noexcept { for (int i = rackSlot; i < numSlots; ++i) if (slot (i).playing()) return true; return false; }
     /** One block, or as much of it as fits in the buffers, on its way through the chain. Each stage has its own thread (see Stages.h) and may only touch what is its
         own: playPedals the guitar, the pedals and the feedback, playAmp the amp and a NAM model of it, playRest the cabinet, the equalizer, the rack and the output. */
     struct Passage

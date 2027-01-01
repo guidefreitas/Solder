@@ -1,7 +1,7 @@
 solder 1
 title "Maestro Echoplex EP-3"
 notes "The tape echo of Jimmy Page, Brian May and Eddie Van Halen: Maestro's solid-state Echoplex EP-3. A loop of tape runs at one speed. Echo Delay slides the record head along it, so the delay glides when you move it, and new notes bend while it moves.\n\nEcho Sustain sets how many repeats there are, and far up they feed themselves until they run away into a howl, limited by the tape. Echo Volume goes from the dry sound to the echo alone. The preamp colours the dry sound as well, with the unit in the rack and Echo Volume down. Record Level is the trimmer inside: higher is thicker and more distorted.\n\nFollows the circuit in Maestro's service manual for serial numbers 9451 to 12960 (archive.org), with the voltages printed on it. Delay from 80 to 700 ms.\n\nEstimated: what the heads give and when the tape is full, set so that the record amplifier runs out of room just after the tape does; the wobble, within the manual's 0.3 %; and the transistors, close relatives of the ones on the drawing.\n\nLeft out: the bias oscillator, the erase head, sound-on-sound and tape noise. A pad in front and a level at the end, which the real one doesn't have, fit its instrument level to the studio level in the rack."
-cab 0
+kind rack
 
 part IN IN1 4 20 r0 rs=50
 part R PAD1 9 20 r0 value=10k
